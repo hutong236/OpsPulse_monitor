@@ -10,4 +10,4 @@ python prototype/uat/browser/test_browser.py -v
 
 如已安装系统 Chromium，可设置 `CHROMIUM_EXECUTABLE` 为其路径；若需要截图，设置 `UX_ARTIFACT_DIR` 为本地目录。截图只包含合成数据，不要将真实参与者记录加入测试文件。
 
-GitHub Actions 工作流仅测试 prototype 目录变更；以实际 Actions 日志为准。测试成功仅表示对应 Chromium 自动化断言成立，不代表真实参与者的任务完成率、全部浏览器兼容或 WCAG 合规。当前执行环境无法将 GitHub 源下载到本地 Chromium，需 CI 或持有仓库文件的测试环境运行；未返回真实运行证据时保持未执行。
+GitHub Actions 工作流仅测试 prototype 目录变更；以实际 Actions 日志为准。测试成功仅表示对应 Chromium 自动化断言成立，不代表真实参与者的任务完成率、全部浏览器兼容或 WCAG 合规。本地下载源码受阻，但已通过 [GitHub Actions](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50024781836) 在 Ubuntu 24.04 上真实运行 17/17 项用例（7.326s，代码基线 `9b78137`）。首轮 Ubuntu 26.04 不兼容导致浏览器安装失败，已固定运行器版本。
