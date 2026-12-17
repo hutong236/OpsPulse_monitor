@@ -10,13 +10,95 @@ from uuid import UUID
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-_STATUS_RANK = """
-CASE COALESCE(h.status, 'UNKNOWN')
-  WHEN 'CRITICAL' THEN 1
-  WHEN 'WARNING' THEN 2
-  WHEN 'UNKNOWN' THEN 3
-  ELSE 4
+_TARGET_LATERAL = """
+LEFT JOIN LATERAL (
+    SELECT MIN(t.scrape_interval_seconds) FILTER (WHERE t.enabled AND t.critical)
+               AS scrape_interval_seconds,
+           COUNT(*) FILTER (WHERE t.enabled AND t.critical) AS critical_count
+    FROM resource_targets t
+    WHERE t.resource_id = r.id AND t.deleted_at IS NULL
+) age_target ON true
+"""
+
+_EVIDENCE_CRITICAL = """
+EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(COALESCE(h.active_source_evidence, '[]'::jsonb)) item
+    WHERE item->>'source_state' = 'ACTIVE'
+      AND item->>'severity' IN ('P1', 'P2')
+      AND item->>'source_type' IN ('AUTO', 'MANUAL')
+      AND (
+          item->>'source_type' = 'AUTO'
+          OR item->>'lifecycle_status' IN ('FIRING', 'PROCESSING')
+      )
+)
+"""
+
+_EVIDENCE_WARNING = """
+EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(COALESCE(h.active_source_evidence, '[]'::jsonb)) item
+    WHERE item->>'source_state' = 'ACTIVE'
+      AND item->>'severity' IN ('P3', 'P4')
+      AND item->>'source_type' IN ('AUTO', 'MANUAL')
+      AND (
+          item->>'source_type' = 'AUTO'
+          OR item->>'lifecycle_status' IN ('FIRING', 'PROCESSING')
+      )
+)
+"""
+
+
+def _metric_expired(name: str) -> str:
+    observed = f"h.metrics -> '{name}' ->> 'observed_at'"
+    return f"""
+    (
+        CASE
+            WHEN NOT jsonb_exists(COALESCE(h.metrics, '{{}}'::jsonb), '{name}') THEN true
+            WHEN COALESCE({observed}, '') = '' THEN true
+            ELSE CAST({observed} AS timestamptz)
+                 < now() - make_interval(secs => age_target.scrape_interval_seconds * 2)
+        END
+    )
+    """
+
+
+_SAMPLE_STALE = f"""
+(
+    h.metrics_observed_at IS NULL
+    OR age_target.scrape_interval_seconds IS NULL
+    OR h.metrics_observed_at < now() - make_interval(secs => age_target.scrape_interval_seconds * 2)
+    OR {_metric_expired("cpu")}
+    OR {_metric_expired("memory")}
+    OR {_metric_expired("up")}
+)
+"""
+
+# 读路径有效状态：停用、无关键目标，或样本已超过 2 个 scrape 周期时不再沿用落库的正常/超阈。
+_EFFECTIVE_STATUS = f"""
+CASE
+    WHEN r.enabled IS NOT TRUE OR COALESCE(age_target.critical_count, 0) = 0 THEN 'UNKNOWN'
+    WHEN NOT ({_SAMPLE_STALE}) THEN COALESCE(h.status, 'UNKNOWN')
+    WHEN {_EVIDENCE_CRITICAL} THEN 'CRITICAL'
+    WHEN {_EVIDENCE_WARNING} THEN 'WARNING'
+    ELSE 'UNKNOWN'
 END
+"""
+
+_STATUS_RANK = f"""
+CASE ({_EFFECTIVE_STATUS})
+    WHEN 'CRITICAL' THEN 1
+    WHEN 'WARNING' THEN 2
+    WHEN 'UNKNOWN' THEN 3
+    ELSE 4
+END
+"""
+
+_RESOURCE_FROM = f"""
+FROM resources r
+LEFT JOIN resource_health h ON h.resource_id = r.id
+LEFT JOIN users u ON u.id = r.owner_id
+{_TARGET_LATERAL}
 """
 
 
@@ -222,6 +304,61 @@ def soft_delete_resource(conn: Connection, *, resource_id: UUID, version: int) -
     return int(row[0])
 
 
+def lock_resource(conn: Connection, resource_id: UUID) -> dict[str, Any] | None:
+    row = (
+        conn.execute(
+            text(
+                """
+            SELECT r.id, r.scope_id, r.name, r.type, host(r.ip) AS ip, r.owner_id,
+                   u.display_name AS owner_display_name, r.environment, r.enabled,
+                   r.deleted_at, r.version,
+                   h.status AS health_status, h.observed_at, h.metrics_observed_at,
+                   h.freshness, h.reason, h.metrics, h.last_good_metrics,
+                   h.active_source_evidence, h.refresh_error_code, h.projection_version
+            FROM resources r
+            JOIN resource_health h ON h.resource_id = r.id
+            LEFT JOIN users u ON u.id = r.owner_id
+            WHERE r.id = :id
+            FOR UPDATE OF r, h
+            """
+            ),
+            {"id": resource_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    return dict(row) if row is not None else None
+
+
+def supersede_projection(conn: Connection, resource_id: UUID, *, code: str) -> int | None:
+    """推进投影令牌并立即写成未知。保留 last_good，拒绝仍持旧令牌的刷新。"""
+    row = conn.execute(
+        text(
+            """
+            UPDATE resource_health
+            SET projection_version = projection_version + 1,
+                applied_version = projection_version + 1,
+                status = 'UNKNOWN',
+                observed_at = now(),
+                metrics_observed_at = NULL,
+                freshness = CASE
+                    WHEN last_good_metrics <> '{}'::jsonb THEN 'STALE'
+                    ELSE 'MISSING'
+                END,
+                reason = CAST(:reason AS jsonb),
+                metrics = '{}'::jsonb,
+                refresh_error_code = NULL
+            WHERE resource_id = :id
+            RETURNING projection_version
+            """
+        ),
+        {"id": resource_id, "reason": _json({"codes": [code], "targets": []})},
+    ).one_or_none()
+    if row is None:
+        return None
+    return int(row[0])
+
+
 def get_resource(conn: Connection, resource_id: UUID) -> dict[str, Any] | None:
     row = (
         conn.execute(
@@ -286,9 +423,7 @@ def list_resources(
     count_sql = text(
         f"""
         SELECT count(*)
-        FROM resources r
-        LEFT JOIN resource_health h ON h.resource_id = r.id
-        LEFT JOIN users u ON u.id = r.owner_id
+        {_RESOURCE_FROM}
         WHERE {where}
         """
     ).bindparams(bindparam("scope_ids", expanding=True))
@@ -301,9 +436,7 @@ def list_resources(
                h.status AS health_status, h.observed_at, h.metrics_observed_at,
                h.freshness, h.reason, h.metrics, h.last_good_metrics,
                h.active_source_evidence, h.refresh_error_code, h.projection_version
-        FROM resources r
-        LEFT JOIN resource_health h ON h.resource_id = r.id
-        LEFT JOIN users u ON u.id = r.owner_id
+        {_RESOURCE_FROM}
         WHERE {where}
         ORDER BY {order}
         LIMIT :limit OFFSET :offset
@@ -323,8 +456,7 @@ def ids_for_refresh(
         text(
             f"""
             SELECT r.id
-            FROM resources r
-            LEFT JOIN resource_health h ON h.resource_id = r.id
+            {_RESOURCE_FROM}
             WHERE r.deleted_at IS NULL AND r.scope_id IN :scope_ids
             ORDER BY {_STATUS_RANK} ASC, r.name ASC, r.id ASC
             LIMIT :limit
@@ -449,7 +581,7 @@ def _filters(
         params["search"] = search
         params["escape"] = "\\"
     if status is not None:
-        clauses.append("COALESCE(h.status, 'UNKNOWN') = :status")
+        clauses.append(f"({_EFFECTIVE_STATUS}) = :status")
         params["status"] = status
     if environment is not None:
         clauses.append("r.environment = :environment")

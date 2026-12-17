@@ -131,7 +131,7 @@ class MetricSeriesModel(ApiModel):
 
 class RefreshRequest(ApiModel):
     scope_id: UUID | None = None
-    resource_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
 
 class RefreshFailureModel(ApiModel):

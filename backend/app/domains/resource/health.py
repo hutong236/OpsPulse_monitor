@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.domains.resource.templates import (
@@ -50,6 +50,53 @@ def is_fresh(observed_at: datetime, now: datetime, scrape_interval_seconds: int)
     age = (now - observed_at).total_seconds()
     limit = max(scrape_interval_seconds, 1) * STALE_SCRAPE_MULTIPLIER
     return -limit <= age <= limit
+
+
+def age_health(
+    *,
+    enabled: bool,
+    has_critical_target: bool,
+    scrape_interval_seconds: int | None,
+    stored_status: str,
+    stored_freshness: str,
+    metrics_observed_at: datetime | None,
+    metrics: dict[str, Any] | None,
+    evidence: Any,
+    reason: dict[str, Any] | None,
+    last_good_present: bool,
+    now: datetime,
+) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    """读路径按当前时间重算。过期样本不能继续充当正常或超阈证据。"""
+    stored_metrics = metrics if isinstance(metrics, dict) else {}
+    interval = None
+    if scrape_interval_seconds and scrape_interval_seconds > 0:
+        interval = scrape_interval_seconds
+    observed = _as_aware(metrics_observed_at)
+    stale = _snapshot_stale(
+        enabled=enabled,
+        has_critical_target=has_critical_target,
+        interval=interval,
+        metrics_observed_at=observed,
+        metrics=stored_metrics,
+        now=now,
+    )
+    if not enabled or not has_critical_target:
+        status = "UNKNOWN"
+        freshness = "STALE" if last_good_present or observed is not None else "MISSING"
+    elif stale:
+        status = _evidence_level(evidence) or "UNKNOWN"
+        freshness = "STALE"
+    else:
+        status = stored_status or "UNKNOWN"
+        freshness = stored_freshness or "FRESH"
+    aged_metrics = _aged_metrics(
+        stored_metrics,
+        now=now,
+        interval=interval,
+        usable=enabled and has_critical_target and not stale,
+    )
+    aged_reason = _aged_reason(reason, evidence, stale=stale, status=status)
+    return status, freshness, aged_metrics, aged_reason
 
 
 def parse_number(raw: str | None) -> float | None:
@@ -142,6 +189,90 @@ def _samples_support_normal(targets: list[TargetObservation]) -> bool:
         if target.memory is None or not target.memory.fresh:
             return False
     return True
+
+
+def _snapshot_stale(
+    *,
+    enabled: bool,
+    has_critical_target: bool,
+    interval: int | None,
+    metrics_observed_at: datetime | None,
+    metrics: dict[str, Any],
+    now: datetime,
+) -> bool:
+    if not enabled or not has_critical_target or interval is None:
+        return True
+    if metrics_observed_at is None or not is_fresh(metrics_observed_at, now, interval):
+        return True
+    for name in ("cpu", "memory", "up"):
+        item = metrics.get(name)
+        if not isinstance(item, dict):
+            return True
+        observed = _as_aware(item.get("observed_at"))
+        if observed is None or not is_fresh(observed, now, interval):
+            return True
+    return False
+
+
+def _aged_metrics(
+    metrics: dict[str, Any],
+    *,
+    now: datetime,
+    interval: int | None,
+    usable: bool,
+) -> dict[str, Any]:
+    aged: dict[str, Any] = {}
+    for name in ("cpu", "memory", "up"):
+        item = metrics.get(name)
+        if not isinstance(item, dict) or not isinstance(item.get("value"), str):
+            aged[name] = None
+            continue
+        observed = _as_aware(item.get("observed_at"))
+        fresh = False
+        if usable and interval is not None and observed is not None:
+            fresh = is_fresh(observed, now, interval)
+        aged[name] = {
+            "value": item["value"],
+            "observed_at": observed if observed is not None else item.get("observed_at"),
+            "fresh": fresh,
+            "unit": item.get("unit") or ("up" if name == "up" else "percent"),
+        }
+    return aged
+
+
+def _aged_reason(
+    reason: dict[str, Any] | None,
+    evidence: Any,
+    *,
+    stale: bool,
+    status: str,
+) -> dict[str, Any]:
+    base = dict(reason) if isinstance(reason, dict) else {}
+    codes = [code for code in base.get("codes", []) if isinstance(code, str)]
+    if stale:
+        codes = [code for code in codes if not code.startswith("threshold_")]
+        if "stale" not in codes:
+            codes.append("stale")
+        level = _evidence_level(evidence)
+        if level == "CRITICAL" and "evidence_critical" not in codes:
+            codes.append("evidence_critical")
+        elif level == "WARNING" and "evidence_warning" not in codes:
+            codes.append("evidence_warning")
+        if status == "UNKNOWN" and "disabled" not in codes and "no_target" not in codes:
+            pass
+    base["codes"] = codes
+    return base
+
+
+def _as_aware(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+    if isinstance(value, str) and value.strip():
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed
+    return None
 
 
 def _evidence_level(evidence: Any) -> str | None:

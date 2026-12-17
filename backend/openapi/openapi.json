@@ -1263,7 +1263,7 @@
               "format": "uuid",
               "type": "string"
             },
-            "maxItems": 100,
+            "maxItems": 20,
             "title": "Resource Ids",
             "type": "array"
           },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -39,7 +40,12 @@ from app.domains.integration.probe import ProbeResponse, RealTlsProbe
 from app.domains.resource.health import MetricPoint, TargetObservation, project
 from app.domains.resource.query import authorize_query
 from app.domains.resource.repository import commit_projection, schedule
-from app.domains.resource.templates import escape_label, render_expr, validate_window
+from app.domains.resource.templates import (
+    closed_point_count,
+    escape_label,
+    render_expr,
+    validate_window,
+)
 from app.main import create_app
 
 # 测试文件在 backend/tests/。parents[2] 才是仓库根。
@@ -64,7 +70,19 @@ def test_template_rejects_raw_promql_and_escapes_labels() -> None:
     assert rejected.value.code == "TEMPLATE_REJECTED"
 
 
-def test_query_budget_rejects_long_range_and_tiny_step() -> None:
+def test_closed_hour_range_stays_inside_budget() -> None:
+    start = datetime(2026, 12, 17, tzinfo=UTC)
+    window = validate_window("range", start, start + timedelta(seconds=3600), 15)
+    assert window.step == 15
+    assert closed_point_count(3600, 15) == 241
+    with pytest.raises(AppError) as naive:
+        validate_window(
+            "range",
+            datetime(2026, 12, 17),
+            datetime(2026, 12, 17, 0, 15),
+            15,
+        )
+    assert naive.value.code == "VALIDATION_ERROR"
     start = datetime(2026, 12, 17, tzinfo=UTC)
     with pytest.raises(AppError) as wide:
         validate_window("range", start, start + timedelta(hours=2), 15)
@@ -161,6 +179,17 @@ def _observation(
     return TargetObservation("node", INSTANCE, up, cpu, memory)
 
 
+def _fresh_metrics() -> tuple[dict[str, dict[str, object]], datetime]:
+    observed = datetime.now(UTC)
+    stamp = observed.isoformat()
+    metrics = {
+        "cpu": {"value": "95", "observed_at": stamp, "fresh": True, "unit": "percent"},
+        "memory": {"value": "10", "observed_at": stamp, "fresh": True, "unit": "percent"},
+        "up": {"value": "1", "observed_at": stamp, "fresh": True, "unit": "up"},
+    }
+    return metrics, observed
+
+
 def _good(value: str) -> dict[str, str]:
     return {"value": value, "observed_at": "2026-12-17T00:00:00+00:00", "unit": "percent"}
 
@@ -215,6 +244,8 @@ def _answers(
 ):
     def query(path: str) -> ProbeResponse:
         expr = unquote(parse_qs(urlsplit(path).query)["query"][0])
+        job_match = re.search(r'job="([^"]*)"', expr)
+        job = job_match.group(1) if job_match else "node"
         if expr.startswith("up{"):
             raw = up
         elif "node_cpu_seconds_total" in expr:
@@ -225,18 +256,18 @@ def _answers(
             return ProbeResponse(200, _empty(), None, False)
         result = []
         if raw is not None:
-            result.append(_series(INSTANCE, raw, stamp))
+            result.append(_series(INSTANCE, raw, stamp, job))
         if extra_instance is not None:
-            result.append(_series(extra_instance, "99", stamp))
+            result.append(_series(extra_instance, "99", stamp, job))
         body = {"status": "success", "data": {"resultType": "vector", "result": result}}
         return ProbeResponse(200, json.dumps(body).encode(), None, False)
 
     return query
 
 
-def _series(instance: str, raw: str, stamp: float | None) -> dict[str, object]:
+def _series(instance: str, raw: str, stamp: float | None, job: str = "node") -> dict[str, object]:
     return {
-        "metric": {"job": "node", "instance": instance},
+        "metric": {"job": job, "instance": instance},
         "value": [stamp if stamp is not None else time.time(), raw],
     }
 
@@ -493,9 +524,19 @@ def test_list_search_or_status_and_and_pagination(resources) -> None:
         ip="10.12.0.22",
     )
     with engine.begin() as conn:
+        metrics, observed = _fresh_metrics()
         conn.execute(
-            text("UPDATE resource_health SET status = 'CRITICAL' WHERE resource_id = :id"),
-            {"id": db["id"]},
+            text(
+                """
+                UPDATE resource_health
+                SET status = 'CRITICAL',
+                    freshness = 'FRESH',
+                    metrics_observed_at = :observed,
+                    metrics = CAST(:metrics AS jsonb)
+                WHERE resource_id = :id
+                """
+            ),
+            {"id": db["id"], "observed": observed, "metrics": json.dumps(metrics)},
         )
         conn.execute(
             text("UPDATE resource_health SET status = 'UNKNOWN' WHERE resource_id = :id"),
@@ -679,16 +720,17 @@ def test_projection_cas_does_not_regress(resources) -> None:
             metrics_observed_at=None,
             refresh_error_code=None,
         )
+        metrics, observed = _fresh_metrics()
         newer = commit_projection(
             conn,
             resource_id=resource_id,
             token=int(second["token"]),
             status="CRITICAL",
-            freshness="STALE",
-            reason={"codes": ["evidence_critical"]},
-            metrics={},
+            freshness="FRESH",
+            reason={"codes": ["threshold_critical"]},
+            metrics=metrics,
             last_good_metrics={"cpu": _good("9")},
-            metrics_observed_at=None,
+            metrics_observed_at=observed,
             refresh_error_code=None,
         )
         repeat = commit_projection(
@@ -790,6 +832,223 @@ def test_delete_rejects_active_evidence_and_patch_keeps_scope(resources) -> None
     assert blocked.json()["code"] == "ACTIVE_REFERENCE"
     detail = client.get(f"/api/v1/resources/{created['id']}")
     assert detail.json()["health"]["active_source_evidence"][0]["source_state"] == "ACTIVE"
+
+
+def test_read_path_ages_normal_into_unknown(resources) -> None:
+    client, engine, _settings_obj, probe = resources
+    user, scope_id = _operator(client, engine)
+    csrf = str(user["csrf_token"])
+    prom_id = _cluster(client, csrf, scope_id)
+    target_id = _bind(client, csrf, scope_id, prom_id, "node")
+    created = _resource(client, csrf, scope_id, target_id, name="fresh-node")
+    probe.query = _answers()
+    refreshed = client.post(f"/api/v1/resources/{created['id']}/refresh", headers=_headers(csrf))
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["health"]["status"] == "NORMAL"
+    old = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    with engine.begin() as conn:
+        metrics = dict(
+            conn.execute(
+                text("SELECT metrics FROM resource_health WHERE resource_id = :id"),
+                {"id": created["id"]},
+            ).scalar_one()
+        )
+        for name in ("cpu", "memory", "up"):
+            metrics[name]["observed_at"] = old
+            metrics[name]["fresh"] = True
+        conn.execute(
+            text(
+                """
+                UPDATE resource_health
+                SET metrics_observed_at = CAST(:old AS timestamptz),
+                    metrics = CAST(:metrics AS jsonb)
+                WHERE resource_id = :id
+                """
+            ),
+            {"id": created["id"], "old": old, "metrics": json.dumps(metrics)},
+        )
+    detail = client.get(f"/api/v1/resources/{created['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["health"]["status"] == "UNKNOWN"
+    assert detail.json()["health"]["freshness"] == "STALE"
+    assert detail.json()["health"]["last_good_metrics"]["cpu"]["value"] == "10"
+    assert detail.json()["health"]["metrics"]["cpu"]["fresh"] is False
+    normal = client.get("/api/v1/resources", params={"status": "NORMAL", "search": "fresh-node"})
+    assert normal.json()["items"] == []
+    unknown = client.get("/api/v1/resources", params={"status": "UNKNOWN", "search": "fresh-node"})
+    assert [item["id"] for item in unknown.json()["items"]] == [created["id"]]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                UPDATE resource_health
+                SET active_source_evidence = CAST(:evidence AS jsonb)
+                WHERE resource_id = :id
+                """
+            ),
+            {
+                "id": created["id"],
+                "evidence": json.dumps(
+                    [
+                        {
+                            "severity": "P1",
+                            "source_state": "ACTIVE",
+                            "source_type": "AUTO",
+                            "lifecycle_status": "CLOSED",
+                            "source_key": "lab.prom",
+                            "identity_key": "k",
+                        }
+                    ]
+                ),
+            },
+        )
+    kept = client.get(f"/api/v1/resources/{created['id']}")
+    assert kept.json()["health"]["status"] == "CRITICAL"
+    assert kept.json()["health"]["freshness"] == "STALE"
+
+
+def test_inflight_refresh_loses_to_patch_and_delete(resources) -> None:
+    client, _engine, _settings_obj, probe = resources
+    user, scope_id = _operator(client, _engine)
+    csrf = str(user["csrf_token"])
+    prom_id = _cluster(client, csrf, scope_id)
+    first = _bind(client, csrf, scope_id, prom_id, "node")
+    second = _bind(client, csrf, scope_id, prom_id, "db")
+    kept = _resource(client, csrf, scope_id, first, name="kept")
+    removed = _resource(client, csrf, scope_id, second, name="removed")
+    probe.query = _answers()
+    for resource_id in (kept["id"], removed["id"]):
+        warmed = client.post(f"/api/v1/resources/{resource_id}/refresh", headers=_headers(csrf))
+        assert warmed.json()["health"]["status"] == "NORMAL", warmed.text
+    probe.release = threading.Event()
+    probe.entered = threading.Event()
+    probe.gate = threading.Event()
+    result: dict[str, object] = {}
+
+    def refresh_kept() -> None:
+        response = client.post(f"/api/v1/resources/{kept['id']}/refresh", headers=_headers(csrf))
+        result["status"] = response.status_code
+        result["body"] = response.json()
+
+    worker = threading.Thread(target=refresh_kept)
+    worker.start()
+    assert probe.entered.wait(5)
+    patched = client.patch(
+        f"/api/v1/resources/{kept['id']}",
+        json={"enabled": False},
+        headers=_headers(csrf, int(kept["version"])),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["health"]["status"] == "UNKNOWN"
+    probe.release.set()
+    worker.join(5)
+    assert result["status"] == 200
+    assert result["body"]["health"]["status"] == "UNKNOWN"
+    current = client.get(f"/api/v1/resources/{kept['id']}")
+    assert current.json()["enabled"] is False
+    assert current.json()["health"]["status"] == "UNKNOWN"
+    assert (
+        current.json()["health"]["projection_version"]
+        == (patched.json()["health"]["projection_version"])
+    )
+    assert current.json()["health"]["last_good_metrics"]["cpu"]["value"] == "10"
+
+    probe.release = threading.Event()
+    probe.entered = threading.Event()
+    deleted_result: dict[str, object] = {}
+
+    def refresh_removed() -> None:
+        response = client.post(
+            f"/api/v1/resources/{removed['id']}/refresh",
+            headers=_headers(csrf),
+        )
+        deleted_result["status"] = response.status_code
+        deleted_result["body"] = response.json()
+
+    worker = threading.Thread(target=refresh_removed)
+    worker.start()
+    assert probe.entered.wait(5)
+    with _engine.begin() as conn:
+        before = conn.execute(
+            text("SELECT projection_version FROM resource_health WHERE resource_id = :id"),
+            {"id": removed["id"]},
+        ).scalar_one()
+    gone = client.delete(
+        f"/api/v1/resources/{removed['id']}",
+        headers=_headers(csrf, int(removed["version"])),
+    )
+    assert gone.status_code == 204, gone.text
+    with _engine.begin() as conn:
+        during = conn.execute(
+            text("SELECT status, projection_version FROM resource_health WHERE resource_id = :id"),
+            {"id": removed["id"]},
+        ).one()
+    probe.release.set()
+    worker.join(5)
+    with _engine.begin() as conn:
+        after = conn.execute(
+            text("SELECT status, projection_version FROM resource_health WHERE resource_id = :id"),
+            {"id": removed["id"]},
+        ).one()
+    assert int(during[1]) > int(before)
+    assert during[0] == "UNKNOWN"
+    assert after[0] == "UNKNOWN"
+    assert int(after[1]) == int(during[1])
+    assert deleted_result["status"] == 404
+
+
+def test_hour_range_returns_closed_interval(resources) -> None:
+    client, _engine, _settings_obj, probe = resources
+    user, scope_id = _operator(client, _engine)
+    csrf = str(user["csrf_token"])
+    prom_id = _cluster(client, csrf, scope_id)
+    target_id = _bind(client, csrf, scope_id, prom_id, "node")
+    created = _resource(client, csrf, scope_id, target_id)
+    start = datetime(2026, 12, 17, tzinfo=UTC)
+    points = [[(start + timedelta(seconds=15 * index)).timestamp(), "11"] for index in range(241)]
+
+    def query(path: str) -> ProbeResponse:
+        del path
+        body = {
+            "status": "success",
+            "data": {
+                "resultType": "matrix",
+                "result": [
+                    {
+                        "metric": {"job": "node", "instance": INSTANCE},
+                        "values": points,
+                    }
+                ],
+            },
+        }
+        return ProbeResponse(200, json.dumps(body).encode(), None, False)
+
+    probe.query = query
+    series = client.get(
+        f"/api/v1/resources/{created['id']}/metrics",
+        params={
+            "metric": "cpu",
+            "mode": "range",
+            "start": "2026-12-17T00:00:00Z",
+            "end": "2026-12-17T01:00:00Z",
+            "step": 15,
+        },
+    )
+    assert series.status_code == 200, series.text
+    assert series.json()["error_code"] is None
+    assert len(series.json()["series"][0]["points"]) == 241
+    naive = client.get(
+        f"/api/v1/resources/{created['id']}/metrics",
+        params={
+            "metric": "cpu",
+            "mode": "range",
+            "start": "2026-12-17T00:00:00",
+            "end": "2026-12-17T00:15:00",
+            "step": 15,
+        },
+    )
+    assert naive.status_code == 422, naive.text
+    assert naive.json()["code"] == "VALIDATION_ERROR"
 
 
 def test_ssrf_helper_reuses_integration_policy() -> None:

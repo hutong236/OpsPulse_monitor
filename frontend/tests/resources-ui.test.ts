@@ -103,7 +103,7 @@ async function mountResources(fetchImpl: typeof fetch) {
     global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
   });
   await flushPromises();
-  return { wrapper, pinia };
+  return { wrapper, pinia, session };
 }
 
 describe("resource monitoring page", () => {
@@ -187,5 +187,49 @@ describe("resource monitoring page", () => {
     const after = calls.filter((item) => item.includes("/resources/refresh")).length;
     expect(after).toBeGreaterThan(before);
     expect(useRefreshStore(pinia).intervalSeconds).toBe(15);
+  });
+
+  it("does not send the create-form scope and caps refresh ids at 20", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const items = Array.from({ length: 21 }, (_, index) =>
+      resource({
+        id: `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
+        name: `node-${index}`,
+      }),
+    );
+    const { wrapper } = await mountResources(
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (method === "POST") {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return json({ items: [], failures: [] });
+        }
+        return json(page(items));
+      }),
+    );
+    await wrapper.get("[data-field=scope-id]").setValue(SCOPE);
+    await wrapper.get("[data-action=global-refresh]").trigger("click");
+    await flushPromises();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.scope_id).toBeUndefined();
+    expect(bodies[0]?.resource_ids).toHaveLength(20);
+  });
+
+  it("stops the auto refresh timer after logout", async () => {
+    const calls: string[] = [];
+    const { wrapper, pinia, session } = await mountResources(
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${String(_input)}`);
+        return json(page());
+      }),
+    );
+    vi.useFakeTimers();
+    await wrapper.get("[data-field=refresh-interval]").setValue("15");
+    const tick = useRefreshStore(pinia).tick;
+    session.clear();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(useRefreshStore(pinia).tick).toBe(tick);
+    expect(calls.filter((item) => item.includes("/resources/refresh"))).toHaveLength(0);
   });
 });

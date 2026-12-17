@@ -21,6 +21,7 @@ from app.domains.resource.health import (
     Decision,
     MetricPoint,
     TargetObservation,
+    age_health,
     has_blocking_reference,
     is_fresh,
     parse_number,
@@ -39,9 +40,11 @@ from app.domains.resource.repository import (
     insert_resource,
     list_resources,
     list_targets,
+    lock_resource,
     retire_links,
     schedule,
     soft_delete_resource,
+    supersede_projection,
     update_resource,
 )
 from app.domains.resource.templates import (
@@ -101,7 +104,7 @@ def list_resource_page(
         targets = list_targets(conn, [row["id"] for row in rows])
         as_of = db_now(conn)
     grouped = _group_targets(targets)
-    items = [_payload(row, grouped.get(row["id"], [])) for row in rows]
+    items = [_payload(row, grouped.get(row["id"], []), as_of) for row in rows]
     return _page(items, total, page, page_size, as_of, settings.business_tz)
 
 
@@ -141,7 +144,7 @@ def create_resource(
         row = get_resource(conn, resource_id)
         if row is None:
             raise AppError(500, "INTERNAL_ERROR")
-        body = _payload(row, list_targets(conn, [resource_id]))
+        body = _payload(row, list_targets(conn, [resource_id]), db_now(conn))
         insert_audit(
             conn,
             scope_id=scope_id,
@@ -170,7 +173,8 @@ def get_resource_detail(
         if row is None or row["deleted_at"] is not None or not _can_read(caller, row["scope_id"]):
             raise AppError(404, "NOT_FOUND")
         targets = list_targets(conn, [resource_id])
-    return _payload(row, targets)
+        now = db_now(conn)
+    return _payload(row, targets, now)
 
 
 def patch_resource(
@@ -228,10 +232,21 @@ def patch_resource(
             retire_links(conn, resource_id)
             if target_id is not None:
                 _link(conn, scope_id=row["scope_id"], resource_id=resource_id, target_id=target_id)
+        if (enabled is not None and bool(enabled) != bool(row["enabled"])) or target_set:
+            linked = list_targets(conn, [resource_id])
+            critical = [item for item in linked if item["enabled"] and item["critical"]]
+            if not next_enabled:
+                code = "disabled"
+            elif not critical:
+                code = "no_target"
+            else:
+                code = "stale"
+            if supersede_projection(conn, resource_id, code=code) is None:
+                raise AppError(500, "INTERNAL_ERROR")
         fresh = get_resource(conn, resource_id)
         if fresh is None:
             raise AppError(500, "INTERNAL_ERROR")
-        body = _payload(fresh, list_targets(conn, [resource_id]))
+        body = _payload(fresh, list_targets(conn, [resource_id]), db_now(conn))
         insert_audit(
             conn,
             scope_id=row["scope_id"],
@@ -275,6 +290,8 @@ def delete_resource(
                 details={"current_version": int(row["version"])},
             )
         retire_links(conn, resource_id)
+        if supersede_projection(conn, resource_id, code="disabled") is None:
+            raise AppError(500, "INTERNAL_ERROR")
         insert_audit(
             conn,
             scope_id=row["scope_id"],
@@ -649,7 +666,7 @@ def _locked_visible(
     *,
     manage: bool,
 ) -> dict[str, Any]:
-    row = get_resource(conn, resource_id)
+    row = lock_resource(conn, resource_id)
     if row is None or row["deleted_at"] is not None:
         raise AppError(404, "NOT_FOUND")
     if manage:
@@ -663,7 +680,7 @@ def _locked_visible(
     return row
 
 
-def _payload(row: dict[str, Any], targets: list[dict[str, Any]]) -> dict[str, Any]:
+def _payload(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
     return {
         "id": row["id"],
         "scope_id": row["scope_id"],
@@ -688,13 +705,11 @@ def _payload(row: dict[str, Any], targets: list[dict[str, Any]]) -> dict[str, An
             }
             for item in targets
         ],
-        "health": _health(row),
+        "health": _health(row, targets, now),
     }
 
 
-def _health(row: dict[str, Any]) -> dict[str, Any]:
-    status = row.get("health_status") or "UNKNOWN"
-    freshness = row.get("freshness") or "MISSING"
+def _health(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
     metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
     raw_last_good = row.get("last_good_metrics")
     last_good = raw_last_good if isinstance(raw_last_good, dict) else {}
@@ -702,16 +717,31 @@ def _health(row: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(evidence, list):
         evidence = []
     reason = row.get("reason") if isinstance(row.get("reason"), dict) else {"codes": ["no_target"]}
+    critical = [item for item in targets if item["enabled"] and item["critical"]]
+    interval = min((int(item["scrape_interval_seconds"]) for item in critical), default=None)
+    status, freshness, aged_metrics, aged_reason = age_health(
+        enabled=bool(row.get("enabled")),
+        has_critical_target=bool(critical),
+        scrape_interval_seconds=interval,
+        stored_status=str(row.get("health_status") or "UNKNOWN"),
+        stored_freshness=str(row.get("freshness") or "MISSING"),
+        metrics_observed_at=row.get("metrics_observed_at"),
+        metrics=metrics,
+        evidence=evidence,
+        reason=reason,
+        last_good_present=bool(last_good.get("cpu") or last_good.get("memory")),
+        now=now,
+    )
     return {
         "status": status,
-        "observed_at": row.get("observed_at"),
+        "observed_at": row.get("observed_at") or now,
         "metrics_observed_at": row.get("metrics_observed_at"),
         "freshness": freshness,
-        "reason": reason,
+        "reason": aged_reason,
         "metrics": {
-            "cpu": _metric_value(metrics.get("cpu")),
-            "memory": _metric_value(metrics.get("memory")),
-            "up": _metric_value(metrics.get("up")),
+            "cpu": _metric_value(aged_metrics.get("cpu")),
+            "memory": _metric_value(aged_metrics.get("memory")),
+            "up": _metric_value(aged_metrics.get("up")),
         },
         "last_good_metrics": {
             "cpu": _last_good_value(last_good.get("cpu")),

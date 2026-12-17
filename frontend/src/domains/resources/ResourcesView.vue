@@ -86,10 +86,10 @@ async function load(refreshProjection: boolean): Promise<void> {
   if (refreshProjection) refresh.error = null;
   try {
     if (refreshProjection) {
-      const ids = items.value.map((item) => item.id);
+      const ids = items.value.slice(0, 20).map((item) => item.id);
       await api.request("/api/v1/resources/refresh", {
         method: "POST",
-        body: { resource_ids: ids, scope_id: scopeId.value || null },
+        body: { resource_ids: ids },
         signal,
         csrfToken: session.csrfToken(),
       });

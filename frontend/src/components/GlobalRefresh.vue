@@ -22,7 +22,7 @@ function arm(seconds: number): void {
 }
 
 watch(
-  () => refresh.intervalSeconds,
+  () => (authenticated.value ? refresh.intervalSeconds : 0),
   (seconds) => {
     arm(seconds);
   },

@@ -11,7 +11,8 @@ from app.core.failures import AppError
 METRICS = frozenset({"cpu", "memory", "up"})
 MAX_RANGE_SECONDS = 3600
 MIN_STEP_SECONDS = 15
-MAX_POINTS = 240
+# Prometheus query_range 含两端，3600s/15s 实际是 241 个点。
+MAX_POINTS = 241
 MAX_SERIES = 8
 MAX_REFRESH_IDS = 20
 WARNING_THRESHOLD = 80.0
@@ -57,6 +58,11 @@ def escape_label(value: str) -> str:
     return value.replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
 
 
+def closed_point_count(span_seconds: float, step_seconds: int) -> int:
+    """query_range 是闭区间，点数为 floor(span/step)+1。"""
+    return math.floor(span_seconds / step_seconds) + 1
+
+
 def validate_window(
     mode: str,
     start: datetime | None,
@@ -71,6 +77,8 @@ def validate_window(
         return QueryWindow("instant", None, None, None)
     if start is None or end is None:
         raise _budget("range")
+    start = _require_aware(start, "start")
+    end = _require_aware(end, "end")
     if end <= start:
         raise _budget("range")
     span = (end - start).total_seconds()
@@ -78,13 +86,23 @@ def validate_window(
         raise _budget("range")
     resolved = step
     if resolved is None:
-        resolved = max(MIN_STEP_SECONDS, math.ceil(span / MAX_POINTS))
+        resolved = max(MIN_STEP_SECONDS, math.ceil(span / (MAX_POINTS - 1)))
     if resolved < MIN_STEP_SECONDS:
         raise _budget("step")
-    points = math.ceil(span / resolved)
+    points = closed_point_count(span, resolved)
     if points > MAX_POINTS:
         raise _budget("points")
     return QueryWindow("range", start, end, resolved)
+
+
+def _require_aware(value: datetime, field: str) -> datetime:
+    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            details={"errors": [{"field": field, "reason": "timezone"}]},
+        )
+    return value
 
 
 def default_range(now: datetime) -> QueryWindow:
