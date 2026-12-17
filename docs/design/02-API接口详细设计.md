@@ -32,7 +32,7 @@
 | User/Role | id,username,display_name,enabled,version,role_ids[]；Role(id,code,name,permission_codes[],scope_ids[],version) |
 | Resource | id,scope_id,name,type,ip?,owner_id?,environment,enabled,version,health{status,observed_at,freshness,reason,last_good_metrics} |
 | ResourceWrite | scope_id,name,type,ip?,owner_id?,environment,enabled；PATCH不允许直接迁移scope |
-| Group | id,scope_id,name,resource_ids[],version |
+| ResourceGroup | id,scope_id,name,resource_ids[],version |
 | Integration | id,kind,logical_source_id?,name,endpoint,credential_ref?（脱敏）,adapter_type?,config_epoch,ready_epoch?,status,checks[],version |
 | IntegrationWrite | name,endpoint,credential_ref?,logical_source_id?（Prom创建）,adapter_type?,config_locator_ref?,scope_ids[]；AM另机器凭证轮换专用操作 |
 | CheckResult | epoch,step,ok,error_code?,detail?,checked_at,observed_state? |
@@ -48,9 +48,10 @@
 | Timeline | event_id,seq,action,actor_type,actor_display?,occurred_at,metadata（脱敏） |
 | ManualInput | title 1..256,severity,resource_id?,node_ids[],description? 0..4096；至少资源/节点之一、同域 |
 | Notification | id,event_id,stage,channel_kind,recipient_display,status,scheduled_at,attempt_count,last_error?,provider_ref_masked?,sent_at? |
-| Contact/Group/Channel | id,scope_id?,user_id?,name,endpoint_refs?,enabled,version；组members[{contact_id,duty_role}]；渠道kind,credential_ref_masked,verified_epoch,config_epoch |
+| Contact/OncallGroup/Channel | id,scope_id?,user_id?,name,endpoint_refs?,enabled,version；组members[{contact_id,duty_role}]；渠道kind,credential_ref_masked,verified_epoch,config_epoch |
 | Policy | id,scope_id?（默认null）,enabled,version,active_version,stage_routes[],recovery_enabled,validation_status |
-| Window | id,scope_id,starts_at,ends_at,matcher,state,targets[{am_id,silence_id?,desired_state,applied_state,error_code?}],version |
+| NotificationWindow | id,scope_id,starts_at,ends_at,matchers,enabled,version（仅通知，不含AM状态） |
+| MaintenanceWindow | id,scope_id,starts_at,ends_at,matcher,state,targets[{am_id,silence_id?,desired_state,applied_state,error_code?}],version |
 | Topology | id,scope_id,name,version,nodes[{id,name,type,health,layout,resource_ids[],version}],edges[{id,from_node_id,to_node_id,affected,version}] |
 | Summary | as_of,business_timezone,resource_total,health_rate|null,health_counts,active_total,muted_active,actionable_active,pending_archive,closed_source_active,trend[],risk_resources[],latest_alerts[] |
 | Report | window_start,window_end,as_of,timezone,created_count,closed_throughput,cohort_closed,completion_rate|null,raw_firing_count,new_event_raw_count,compression_rate|null,raw_pending,raw_dead_letter,settled,avg_response_seconds|null,high_severity_rate|null,avg_recovery_seconds|null,breakdowns[] |
@@ -76,11 +77,12 @@
 | GET; POST /admin/roles | Q search；code,name,permission_codes[],scope_ids[] | 200 page<Role>；201 Role | role.manage；系统角色保护 |
 | GET; PATCH /admin/roles/{id} | V name,permission_codes[] | 200 Role | role.manage；越权403 |
 | PUT /admin/roles/{id}/scopes | V scope_ids[] | 200 Role | role.manage；原子重授范围 |
-| GET /admin/scopes | Q search | 200 page<Scope> | role.manage；不暴露隔离域给普通角色 |
+| GET; POST /admin/scopes | Q search；code,name | 200 page<Scope>；201 Scope | role.manage+全局委派；不暴露隔离域给普通角色 |
+| PATCH /admin/scopes/{id} | V name,enabled | 200 Scope | role.manage+全局委派；禁止禁用仍有活动引用的scope，隔离域不可改 |
 | GET; POST /resources | Q scope_id,search,status,environment,group_id；ResourceWrite | 200 page<Resource>；201 Resource | resource.read/manage；映射冲突409 |
 | GET; PATCH; DELETE /resources/{id} | V ResourceWrite部分字段；V | 200 Resource；204 | resource.read/manage；活动引用409 |
-| GET; POST /resource-groups | Q scope_id,search；scope_id,name,resource_ids[] | 200 page<Group>；201 Group | resource.read/manage；同域约束 |
-| GET; PATCH; DELETE /resource-groups/{id} | V name,resource_ids[]；V | 200 Group；204 | resource.read/manage；引用409 |
+| GET; POST /resource-groups | Q scope_id,search；scope_id,name,resource_ids[] | 200 page<ResourceGroup>；201 ResourceGroup | resource.read/manage；同域约束 |
+| GET; PATCH; DELETE /resource-groups/{id} | V name,resource_ids[]；V | 200 ResourceGroup；204 | resource.read/manage；引用409 |
 | GET /resources/{id}/metrics | Q metric,start?,end?,step?,mode=instant/range | 200 MetricSeries | resource.read；模板、预算；超限422 |
 | GET; POST /integrations/prometheus | Q scope_id,status；IntegrationWrite | 200 page<Integration>；201 Integration | integration.manage |
 | GET; POST /integrations/alertmanager | 同上，AM字段 | 200 page<Integration>；201 Integration | integration.manage |
@@ -123,9 +125,9 @@
 | POST /alerts/{id}/source-check | I expected_version | 202 JobAccepted | source.check；无数据不恢复 |
 | GET; POST /contacts | Q scope_id,search；scope_id,user_id,endpoint_refs,enabled | 200 page<Contact>；201 Contact | contact.manage |
 | GET; PATCH; DELETE /contacts/{id} | V 可变字段；V | 200 Contact；204 | contact.manage；引用409 |
-| GET; POST /oncall-groups | Q scope_id；scope_id,name | 200 page<Group>；201 Group | contact.manage |
-| GET; PATCH; DELETE /oncall-groups/{id} | V name；V | 200 Group；204 | contact.manage |
-| PUT /oncall-groups/{id}/members | V members[{contact_id,duty_role}] | 200 Group | contact.manage；全量替换同域 |
+| GET; POST /oncall-groups | Q scope_id；scope_id,name | 200 page<OncallGroup>；201 OncallGroup | contact.manage |
+| GET; PATCH; DELETE /oncall-groups/{id} | V name；V | 200 OncallGroup；204 | contact.manage |
+| PUT /oncall-groups/{id}/members | V members[{contact_id,duty_role}] | 200 OncallGroup | contact.manage；全量替换同域 |
 | GET; POST /channels | Q kind,enabled；kind,name,credential_ref,endpoint_ref,enabled | 200 page<Channel>；201 Channel | channel.manage |
 | GET; PATCH; DELETE /channels/{id} | V 可变字段；V | 200 Channel；204 | channel.manage；配置epoch失效 |
 | POST /channels/{id}/test | I expected_epoch,test_contact_id | 202 JobAccepted | channel.manage；标TEST |
@@ -135,13 +137,13 @@
 | GET /notification-jobs | Q scope_id,event_id,status,stage | 200 page<Notification> | notification.retry/reconcile授权 |
 | POST /notification-jobs/{id}/retry | I V reason | 202 JobAccepted | notification.retry；SENT禁止 |
 | POST /notification-jobs/{id}/reconcile | I V outcome,evidence_ref,reason | 200 Notification | notification.reconcile；UNKNOWN专用 |
-| GET; POST /notification-windows | Q scope_id,active；I scope_id,starts_at,ends_at,matchers | 200 page<Window>；201 Window | policy.manage；同域、合法时段 |
-| GET; PATCH; DELETE /notification-windows/{id} | V starts_at,ends_at,matchers,enabled；V | 200 Window；204 | policy.manage；删除为停用并对账区间 |
+| GET; POST /notification-windows | Q scope_id,active；I scope_id,starts_at,ends_at,matchers | 200 page<NotificationWindow>；201 NotificationWindow | policy.manage；同域、合法时段 |
+| GET; PATCH; DELETE /notification-windows/{id} | V starts_at,ends_at,matchers,enabled；V | 200 NotificationWindow；204 | policy.manage；删除为停用并对账区间 |
 | GET /inbox | Q unread,page,page_size | 200 {items,total,unread_count,...page} | inbox.read；本人 |
 | PATCH /inbox/{id}/read | read=true | 200 {id,read_at} | inbox.mark_read；天然幂等 |
-| GET; POST /maintenance-windows | Q scope_id,state；I preview_hash,scope_id,starts_at,ends_at,matcher,am_ids[] | 200 page<Window>；202 JobAccepted | maintenance.manage |
+| GET; POST /maintenance-windows | Q scope_id,state；I preview_hash,scope_id,starts_at,ends_at,matcher,am_ids[] | 200 page<MaintenanceWindow>；202 JobAccepted | maintenance.manage |
 | POST /maintenance-windows/preview | scope_id,starts_at,ends_at,resource_ids[]/group_id | 200 {matcher,am_ids,resource_count,warnings,preview_hash,expires_at} | maintenance.manage |
-| GET /maintenance-windows/{id} | 无 | 200 Window | maintenance.manage |
+| GET /maintenance-windows/{id} | 无 | 200 MaintenanceWindow | maintenance.manage |
 | POST /maintenance-windows/{id}/retry | I V am_ids[],reason | 202 JobAccepted | maintenance.manage |
 | POST /maintenance-windows/{id}/end | I V reason | 202 JobAccepted | maintenance.manage |
 | GET; POST /topologies | Q scope_id；scope_id,name | 200 page<TopologySummary>；201 Topology | topology.read/manage |
@@ -167,19 +169,19 @@ GET /health/live、/health/ready 在业务前缀之外，最小响应；ready DB
 
 ## 4. 核心交互示例与一致性
 
-~~~json
+~~~jsonc
 // POST /alerts/{id}/claim
 {"expected_version":3}
 // 200 (节选)
 {"id":"6d83a650-fac2-4b73-a069-ad74fe3d0a99","lifecycle_status":"PROCESSING","owner_id":"e41cb20b-c2e2-4f23-ac0e-65b4b6210192","claimed_at":"2026-12-17T02:05:00Z","version":4}
 ~~~
 
-~~~json
+~~~jsonc
 // POST /alerts/manual (Idempotency-Key required)
 {"title":"入口网关巡检异常","severity":"P2","resource_id":null,"node_ids":["e41cb20b-c2e2-4f23-ac0e-65b4b6210192"],"description":"模拟场景"}
 ~~~
 
-~~~json
+~~~jsonc
 // GET /dashboard/summary (节选，构造数据)
 {"as_of":"2026-12-17T02:10:00Z","business_timezone":"Asia/Shanghai","resource_total":4,"health_rate":0.5,"active_total":1,"muted_active":0,"actionable_active":1,"pending_archive":1,"closed_source_active":0}
 ~~~
