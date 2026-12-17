@@ -1,0 +1,4 @@
+# Alertmanager web TLS 模板。把证书路径换成部署时的真实文件，不要关闭证书校验。
+tls_server_config:
+  cert_file: /etc/opspulse/am/server.pem
+  key_file: /etc/opspulse/am/server.key

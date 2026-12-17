@@ -36,6 +36,8 @@ make openapi-check
 
 身份与 RBAC 的计划见 [docs/plans/issue-10.md](docs/plans/issue-10.md)。第一个管理员用 `python -m app.cli.bootstrap_admin` 创建，口令只来自 `OPSPULSE_BOOTSTRAP_PASSWORD` 或 `--password-stdin`，仓库里没有默认口令。本地 HTTP 的 Cookie 名是 `opspulse_session`；`stage`/`prod` 使用 `__Host-opspulse` 且 `Secure`。DD-02 与 DD-06 仍是 Proposed。
 
+Alertmanager 纳管与 Webhook inbox 的计划见 [docs/plans/issue-14.md](docs/plans/issue-14.md)。`deploy/alertmanager/` 提供 `send_resolved: true` 的模板，以及 Alertmanager 0.28.1 的发行包校验值。Webhook 202 只表示 raw 已提交。DD-03 仍是 Proposed。Issue #14 不因 inbox 存在而关闭。
+
 Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)。`deploy/prometheus/` 提供最小 scrape 模板、web TLS 模板，以及 Prometheus 2.55.1 与 node_exporter 1.8.2 的发行包校验值。控制面默认不放行任何地址，必须配置 `OPSPULSE_PROM_ALLOWLIST`、`OPSPULSE_PROM_ALLOW_CIDRS` 和绝对的 `OPSPULSE_PROM_CONFIG_ROOT`。Exporter scrape 在 Prometheus 配置里使用 http；平台访问 Prometheus 只使用 https 并校验证书。DD-07 仍是 Proposed。Issue #12 不因这套最小发布存在而关闭。
 
 资源监控的计划见 [docs/plans/issue-13.md](docs/plans/issue-13.md)。`0004_resources` 在接入表之上增加资源、目标关联和健康投影。指标查询只接受 `cpu`、`memory`、`up` 模板，并沿用同一套地址白名单。`up=0`、空样本和陈旧样本不会被记成正常；刷新失败保留 `last_good_metrics`。查询超时由 `OPSPULSE_PROM_QUERY_TIMEOUT_SECONDS` 控制，默认 5 秒，并发默认 4。D04 仍是 Proposed。Issue #13 不因这套投影存在而关闭。

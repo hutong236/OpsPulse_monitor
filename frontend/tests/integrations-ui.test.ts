@@ -195,3 +195,102 @@ describe("prometheus integration page", () => {
     expect(posted?.match).toBe("4");
   });
 });
+
+const AM = "00000000-0000-4000-8000-0000000000a2";
+
+function alertmanager(status = "REGISTERED") {
+  return {
+    id: AM,
+    name: "实验室 AM",
+    api_endpoint: "https://10.14.0.14:19093",
+    credential_ref: null,
+    config_epoch: 2,
+    ready_epoch: null,
+    status,
+    version: 5,
+    scope_ids: [SCOPE],
+    prom_ids: [CLUSTER],
+  };
+}
+
+describe("alertmanager integration page", () => {
+  it("shows token rotation once and the test receipt status", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown; match: string | null }> = [];
+    const api = createApiClient({
+      csrfToken: () => "csrf-token",
+      fetchImpl: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        calls.push({
+          url,
+          method,
+          body,
+          match: new Headers(init?.headers).get("If-Match"),
+        });
+        if (url.endsWith("/integrations/alertmanager") && method === "GET") {
+          return json({
+            items: [alertmanager()],
+            total: 1,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-17T00:00:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        if (url.endsWith("/rotate-token") && method === "POST") {
+          return json({
+            token_once: "shown-once-token",
+            expires_old_at: "2026-12-17T00:05:00Z",
+            version: 6,
+            config_epoch: 3,
+          });
+        }
+        if (url.endsWith("/test-receipts") && method === "GET") {
+          return json({
+            items: [
+              {
+                id: "00000000-0000-4000-8000-0000000000e1",
+                prom_id: CLUSTER,
+                config_epoch: 2,
+                status: "RECEIVED",
+                created_at: "2026-12-17T00:00:00Z",
+                received_at: "2026-12-17T00:00:02Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/integrations/prometheus") && method === "GET") {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-17T00:00:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json({ items: [] });
+      }),
+    });
+    const wrapper = mount(IntegrationsView, {
+      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("实验室 AM");
+    expect(wrapper.text()).toContain("am epoch 2");
+    const choose = wrapper.findAll("button").find((button) => button.text() === "实验室 AM");
+    await choose?.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("RECEIVED");
+    const rotate = wrapper.findAll("button").find((button) => button.text() === "轮换 token");
+    await rotate?.trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid='token-once']").text()).toContain("shown-once-token");
+    const posted = calls.find((call) => call.url.endsWith("/rotate-token"));
+    expect(posted?.body).toEqual({ overlap_seconds: 300, reason: "页面轮换" });
+    expect(posted?.match).toBe("5");
+    const isolate = wrapper.findAll("button").find((button) => button.text() === "隔离");
+    expect(isolate).toBeTruthy();
+  });
+});

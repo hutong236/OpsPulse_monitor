@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     prom_query_concurrency: int = Field(default=4, ge=1, le=32)
     prom_verify_attempts: int = Field(default=20, ge=1, le=60)
     prom_verify_interval_seconds: float = Field(default=0.5, ge=0, le=5)
+    max_webhook_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=8 * 1024 * 1024)
+    max_alerts_per_batch: int = Field(default=500, ge=1, le=5000)
+    raw_lease_seconds: int = Field(default=30, ge=1, le=600)
 
     @field_validator("database_url")
     @classmethod

@@ -19,8 +19,9 @@ from app.domains.integration.probe import RealTlsProbe
 
 _DESCRIPTION = (
     "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC、"
-    "Prometheus 接入，以及资源监控、模板指标查询和健康投影。"
-    "DD-02、DD-04、DD-06 与 DD-07 仍是 Proposed。"
+    "Prometheus 接入、资源监控，以及 Alertmanager 纳管和 Webhook v4 原始收件。"
+    "202 只表示 raw 已提交，不是事件或通知成功。"
+    "DD-02、DD-03、DD-04、DD-06 与 DD-07 仍是 Proposed。"
 )
 
 
