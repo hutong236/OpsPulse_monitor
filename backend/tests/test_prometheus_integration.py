@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 import ssl
 import subprocess
@@ -30,8 +31,11 @@ from app.domains.integration.probe import ProbeResponse, RealTlsProbe
 from app.domains.integration.service import create_target
 from app.main import create_app
 
-ROOT = BACKEND.parents[1]
-SHA_FILE = ROOT / "deploy" / "prometheus" / "SHA256SUMS"
+# conftest 里的 BACKEND 是 backend/。仓库根是它的父目录。
+# parents[1] 会落到 checkout 的上一级；GitHub Actions 上那是
+# /home/runner/work/OpsPulse_monitor，里面没有 deploy/。
+REPO_ROOT = BACKEND.parent
+SHA_FILE = REPO_ROOT / "deploy" / "prometheus" / "SHA256SUMS"
 BIN_ROOT = Path("/tmp/opspulse-bin")
 TEST_IP = "10.12.0.12"
 PROM_PORT = 19090
@@ -281,6 +285,12 @@ def test_adapter_rejects_escape_and_keeps_previous(tmp_path: Path) -> None:
         adapter.restore_live(cluster, previous_live)
     assert adapter.read_live(cluster) == first
     assert (tmp_path / f"clusters/{cluster}/revisions/1/prometheus.yml").read_bytes() == first
+
+
+def test_checksum_file_resolves_inside_repo() -> None:
+    assert SHA_FILE.is_file()
+    assert SHA_FILE.relative_to(REPO_ROOT) == Path("deploy/prometheus/SHA256SUMS")
+    assert (REPO_ROOT / "backend" / "pyproject.toml").is_file()
 
 
 def test_tls_is_not_disabled_in_source() -> None:
@@ -741,20 +751,33 @@ def test_real_node_exporter_scrape_up(prom, tmp_path: Path) -> None:
         client.app.state.settings = _settings_obj
 
 
+def _ip_executable() -> str:
+    found = shutil.which("ip")
+    if found:
+        return found
+    for candidate in ("/usr/sbin/ip", "/sbin/ip"):
+        if Path(candidate).is_file():
+            return candidate
+    raise RuntimeError("需要 iproute2 的 ip 命令才能配置 10.12.0.12")
+
+
 def _ensure_alias() -> None:
+    ip_bin = _ip_executable()
     shown = subprocess.run(
-        ["ip", "-4", "addr", "show", "dev", "lo"], capture_output=True, text=True
+        [ip_bin, "-4", "addr", "show", "dev", "lo"], capture_output=True, text=True
     )
     if TEST_IP in shown.stdout:
         return
+    # ubuntu-24.04 的 GitHub Actions 以 root 运行，第一条就能加上。
+    # 非 root 的本机再用免密 sudo。10.12.0.12/32 不是 127.0.0.0/8。
     commands = (
-        ["ip", "addr", "add", f"{TEST_IP}/32", "dev", "lo"],
-        ["sudo", "-n", "ip", "addr", "add", f"{TEST_IP}/32", "dev", "lo"],
+        [ip_bin, "addr", "add", f"{TEST_IP}/32", "dev", "lo"],
+        ["sudo", "-n", ip_bin, "addr", "add", f"{TEST_IP}/32", "dev", "lo"],
     )
     for command in commands:
         subprocess.run(command, check=False)
     shown = subprocess.run(
-        ["ip", "-4", "addr", "show", "dev", "lo"], capture_output=True, text=True
+        [ip_bin, "-4", "addr", "show", "dev", "lo"], capture_output=True, text=True
     )
     if TEST_IP not in shown.stdout:
         raise RuntimeError("无法配置测试地址 10.12.0.12")
@@ -856,6 +879,8 @@ def _binaries() -> tuple[Path, Path]:
     if prom.exists() and exporter.exists():
         return prom, exporter
     BIN_ROOT.mkdir(parents=True, exist_ok=True)
+    if not SHA_FILE.is_file():
+        raise FileNotFoundError(f"校验文件不在仓库根目录: {SHA_FILE}")
     sums = {
         line.split()[1]: line.split()[0]
         for line in SHA_FILE.read_text(encoding="utf-8").splitlines()
