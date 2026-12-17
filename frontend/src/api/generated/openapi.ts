@@ -386,6 +386,94 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/resources": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** List Resources */
+        readonly get: operations["resource_list"];
+        readonly put?: never;
+        /** Create One */
+        readonly post: operations["resource_create"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/resources/{resource_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get One */
+        readonly get: operations["resource_get"];
+        readonly put?: never;
+        readonly post?: never;
+        /** Delete One */
+        readonly delete: operations["resource_delete"];
+        readonly options?: never;
+        readonly head?: never;
+        /** Patch One */
+        readonly patch: operations["resource_patch"];
+        readonly trace?: never;
+    };
+    readonly "/api/v1/resources/{resource_id}/metrics": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Metrics */
+        readonly get: operations["resource_metrics"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/resources/{resource_id}/refresh": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Refresh One */
+        readonly post: operations["resource_refresh"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/resources/refresh": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Refresh Batch */
+        readonly post: operations["resource_refresh_batch"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/health/live": {
         readonly parameters: {
             readonly query?: never;
@@ -566,6 +654,40 @@ export type components = {
              */
             readonly status: "ok";
         };
+        /** HealthModel */
+        readonly HealthModel: {
+            /** Active Source Evidence */
+            readonly active_source_evidence: readonly {
+                readonly [key: string]: unknown;
+            }[];
+            /**
+             * Freshness
+             * @enum {string}
+             */
+            readonly freshness: "FRESH" | "STALE" | "MISSING";
+            readonly last_good_metrics: components["schemas"]["LastGoodModel"];
+            readonly metrics: components["schemas"]["MetricSnapshotModel"];
+            /** Metrics Observed At */
+            readonly metrics_observed_at: string | null;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            readonly observed_at: string;
+            /** Projection Version */
+            readonly projection_version: number;
+            /** Reason */
+            readonly reason: {
+                readonly [key: string]: unknown;
+            };
+            /** Refresh Error Code */
+            readonly refresh_error_code: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            readonly status: "NORMAL" | "WARNING" | "CRITICAL" | "UNKNOWN";
+        };
         /** HealthReady */
         readonly HealthReady: {
             readonly checks: components["schemas"]["ReadyChecks"];
@@ -660,6 +782,23 @@ export type components = {
             /** Scrape Interval Seconds */
             readonly scrape_interval_seconds: number;
         };
+        /** LastGoodModel */
+        readonly LastGoodModel: {
+            readonly cpu?: components["schemas"]["LastGoodValueModel"] | null;
+            readonly memory?: components["schemas"]["LastGoodValueModel"] | null;
+        };
+        /** LastGoodValueModel */
+        readonly LastGoodValueModel: {
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            readonly observed_at: string;
+            /** Unit */
+            readonly unit: string;
+            /** Value */
+            readonly value: string;
+        };
         /** LoginBody */
         readonly LoginBody: {
             /** Csrf Token */
@@ -713,6 +852,74 @@ export type components = {
              */
             readonly map_label: string;
         };
+        /** MetricPointModel */
+        readonly MetricPointModel: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            readonly timestamp: string;
+            /** Value */
+            readonly value: string | null;
+        };
+        /** MetricSeriesItem */
+        readonly MetricSeriesItem: {
+            /** Labels */
+            readonly labels: {
+                readonly [key: string]: string;
+            };
+            /** Points */
+            readonly points: readonly components["schemas"]["MetricPointModel"][];
+        };
+        /** MetricSeriesModel */
+        readonly MetricSeriesModel: {
+            /** Error Code */
+            readonly error_code: string | null;
+            /**
+             * Freshness
+             * @enum {string}
+             */
+            readonly freshness: "FRESH" | "STALE" | "MISSING";
+            readonly last_good: components["schemas"]["LastGoodValueModel"] | null;
+            /** Metric */
+            readonly metric: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            readonly mode: "instant" | "range";
+            /** Observed At */
+            readonly observed_at: string | null;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            readonly resource_id: string;
+            /** Series */
+            readonly series: readonly components["schemas"]["MetricSeriesItem"][];
+            /** Unit */
+            readonly unit: string;
+        };
+        /** MetricSnapshotModel */
+        readonly MetricSnapshotModel: {
+            readonly cpu: components["schemas"]["MetricValueModel"] | null;
+            readonly memory: components["schemas"]["MetricValueModel"] | null;
+            readonly up: components["schemas"]["MetricValueModel"] | null;
+        };
+        /** MetricValueModel */
+        readonly MetricValueModel: {
+            /** Fresh */
+            readonly fresh: boolean;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            readonly observed_at: string;
+            /** Unit */
+            readonly unit: string;
+            /** Value */
+            readonly value: string;
+        };
         /** PasswordBody */
         readonly PasswordBody: {
             /** Password */
@@ -759,6 +966,150 @@ export type components = {
              * @enum {string}
              */
             readonly schema_state: "ok" | "incompatible" | "unknown";
+        };
+        /** RefreshFailureModel */
+        readonly RefreshFailureModel: {
+            /** Error Code */
+            readonly error_code: string;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            readonly resource_id: string;
+        };
+        /** RefreshRequest */
+        readonly RefreshRequest: {
+            /** Resource Ids */
+            readonly resource_ids?: readonly string[];
+            /** Scope Id */
+            readonly scope_id?: string | null;
+        };
+        /** RefreshResultModel */
+        readonly RefreshResultModel: {
+            /** Failures */
+            readonly failures: readonly components["schemas"]["RefreshFailureModel"][];
+            /** Items */
+            readonly items: readonly components["schemas"]["ResourceModel"][];
+        };
+        /** ResourceModel */
+        readonly ResourceModel: {
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Environment */
+            readonly environment: string;
+            readonly health: components["schemas"]["HealthModel"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Ip */
+            readonly ip: string | null;
+            /** Name */
+            readonly name: string;
+            /** Owner Display Name */
+            readonly owner_display_name: string | null;
+            /** Owner Id */
+            readonly owner_id: string | null;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /** Targets */
+            readonly targets: readonly components["schemas"]["ResourceTargetModel"][];
+            /** Type */
+            readonly type: string;
+            /** Version */
+            readonly version: number;
+        };
+        /** ResourcePage */
+        readonly ResourcePage: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Business Timezone */
+            readonly business_timezone: string;
+            /** Items */
+            readonly items: readonly components["schemas"]["ResourceModel"][];
+            /** Page */
+            readonly page: number;
+            /** Page Size */
+            readonly page_size: number;
+            /** Total */
+            readonly total: number;
+        };
+        /** ResourcePatch */
+        readonly ResourcePatch: {
+            /** Enabled */
+            readonly enabled?: boolean | null;
+            /** Environment */
+            readonly environment?: string | null;
+            /** Ip */
+            readonly ip?: string | null;
+            /** Name */
+            readonly name?: string | null;
+            /** Owner Id */
+            readonly owner_id?: string | null;
+            /** Target Id */
+            readonly target_id?: string | null;
+            /** Type */
+            readonly type?: string | null;
+        };
+        /** ResourceTargetModel */
+        readonly ResourceTargetModel: {
+            /** Critical */
+            readonly critical: boolean;
+            /** Enabled */
+            readonly enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Instance */
+            readonly instance: string;
+            /** Job */
+            readonly job: string;
+            /**
+             * Prom Id
+             * Format: uuid
+             */
+            readonly prom_id: string;
+            /** Scrape Interval Seconds */
+            readonly scrape_interval_seconds: number;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            readonly target_id: string;
+        };
+        /** ResourceWrite */
+        readonly ResourceWrite: {
+            /**
+             * Enabled
+             * @default true
+             */
+            readonly enabled: boolean;
+            /** Environment */
+            readonly environment: string;
+            /** Ip */
+            readonly ip?: string | null;
+            /** Name */
+            readonly name: string;
+            /** Owner Id */
+            readonly owner_id?: string | null;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /** Target Id */
+            readonly target_id?: string | null;
+            /** Type */
+            readonly type: string;
         };
         /** RoleAssignment */
         readonly RoleAssignment: {
@@ -2784,6 +3135,632 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_list: {
+        readonly parameters: {
+            readonly query?: {
+                readonly environment?: string | null;
+                readonly page?: number;
+                readonly page_size?: number;
+                readonly scope_id?: string | null;
+                readonly search?: string | null;
+                readonly sort?: string;
+                readonly status?: string | null;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ResourcePage"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_create: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ResourceWrite"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ResourceModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_get: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly resource_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ResourceModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_delete: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly resource_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_patch: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly resource_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ResourcePatch"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ResourceModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_metrics: {
+        readonly parameters: {
+            readonly query: {
+                readonly end?: string | null;
+                readonly metric: string;
+                readonly mode?: string;
+                readonly start?: string | null;
+                readonly step?: number | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly resource_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MetricSeriesModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_refresh: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly resource_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ResourceModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly resource_refresh_batch: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RefreshResultModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

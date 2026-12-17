@@ -70,7 +70,15 @@ def reset_identity(url: str) -> None:
         conn.execute(
             text(
                 """
-                TRUNCATE TABLE idempotency_keys, audit_logs, sessions, user_roles, users
+                TRUNCATE TABLE
+                    resource_health,
+                    resource_targets,
+                    resources,
+                    idempotency_keys,
+                    audit_logs,
+                    sessions,
+                    user_roles,
+                    users
                 RESTART IDENTITY CASCADE
                 """
             )

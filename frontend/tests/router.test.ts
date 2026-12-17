@@ -50,7 +50,8 @@ describe("module routes", () => {
       expect(record?.meta.requiresAuth).toBe(true);
       expect(typeof record?.meta.permission).toBe("string");
     }
-    expect(router.getRoutes().find((route) => route.path === "/resources")?.meta.delivered).toBe(false);
+    expect(router.getRoutes().find((route) => route.path === "/resources")?.meta.delivered).toBe(true);
+    expect(router.getRoutes().find((route) => route.path === "/alerts")?.meta.delivered).toBe(false);
     expect(router.getRoutes().find((route) => route.path === "/settings/users")?.meta.delivered).toBe(
       true,
     );
@@ -73,18 +74,22 @@ describe("router guard", () => {
     expect(router.currentRoute.value.query.return_to).toBe("/dashboard");
   });
 
-  it("lets an authenticated session reach the undelivered module", async () => {
+  it("lets an authenticated session reach an undelivered module", async () => {
     const router = createAppRouter({
       history: createMemoryHistory(),
-      getSession: () => authenticated,
+      getSession: () => ({
+        status: "authenticated",
+        subject: "synthetic-user",
+        grants: [{ permission: "alert.read", scope: "scope-a" }],
+      }),
     });
 
-    await router.push("/resources");
+    await router.push("/alerts");
     await router.isReady();
     const wrapper = mount(ModulePlaceholderView, { global: { plugins: [router] } });
 
-    expect(router.currentRoute.value.name).toBe("resources");
-    expect(wrapper.text()).toContain("资源监控");
+    expect(router.currentRoute.value.name).toBe("alerts");
+    expect(wrapper.text()).toContain("告警中心");
     expect(wrapper.text()).toContain("未在 Issue #9 交付");
   });
 

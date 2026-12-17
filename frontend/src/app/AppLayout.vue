@@ -3,6 +3,7 @@ import { computed, inject } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 
 import { apiClientKey } from "../api/keys";
+import GlobalRefresh from "../components/GlobalRefresh.vue";
 import { useSessionStore } from "../stores/session";
 import { visibleModuleRoutes } from "./navigation";
 
@@ -38,6 +39,7 @@ async function logout(): Promise<void> {
       <p class="session">
         {{ sessionLabel }}
       </p>
+      <GlobalRefresh />
       <button
         v-if="session.snapshot.status === 'authenticated'"
         type="button"

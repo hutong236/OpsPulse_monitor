@@ -30,13 +30,17 @@ make openapi-check
 
 `GET /health/live` 只表示进程存活。`GET /health/ready` 在数据库连不上或 schema 不是唯一 Alembic head 时返回 503。生产默认 `OPSPULSE_EXPOSE_DOCS=false`；`.env.example` 在本地打开文档。配置只读取环境变量，不自动加载 `.env`。`make` 在文件存在时才会 include 它。
 
-回退：`make downgrade` 执行 `alembic downgrade base`。`0003_prometheus_integration` 会删除 Prometheus 集群、映射、检查和配置制品表；`0002_identity_rbac` 会删除身份、会话、审计和幂等表；`0001_platform_schema` 再删除 `platform_schema_meta`。无关表会保留，Alembic 自己的 `alembic_version` 会留下。已经有身份或接入数据时先备份。应用回退就是停止 API 和 Worker 进程。受控目录里的修订文件不随数据库降级自动删除。
+回退：`make downgrade` 执行 `alembic downgrade base`。`0004_resources` 会删除资源、目标关联和健康投影，并去掉 `prom_targets(scope_id, id)` 唯一约束；`0003_prometheus_integration` 会删除 Prometheus 集群、映射、检查和配置制品表；`0002_identity_rbac` 会删除身份、会话、审计和幂等表；`0001_platform_schema` 再删除 `platform_schema_meta`。无关表会保留，Alembic 自己的 `alembic_version` 会留下。已经有身份、接入或资源数据时先备份。应用回退就是停止 API 和 Worker 进程。受控目录里的修订文件不随数据库降级自动删除。
 
 直接依赖里的 `psycopg` / `psycopg-binary` 元数据为 LGPL-3.0-only。这还没有许可证或 ADR 批准。若评审拒绝，回退方式是更换驱动并修改 `postgresql+psycopg://` 方案。FastAPI 0.168.1 传递依赖 `opentelemetry-api`，本骨架不配置导出端点。
 
 身份与 RBAC 的计划见 [docs/plans/issue-10.md](docs/plans/issue-10.md)。第一个管理员用 `python -m app.cli.bootstrap_admin` 创建，口令只来自 `OPSPULSE_BOOTSTRAP_PASSWORD` 或 `--password-stdin`，仓库里没有默认口令。本地 HTTP 的 Cookie 名是 `opspulse_session`；`stage`/`prod` 使用 `__Host-opspulse` 且 `Secure`。DD-02 与 DD-06 仍是 Proposed。
 
 Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)。`deploy/prometheus/` 提供最小 scrape 模板、web TLS 模板，以及 Prometheus 2.55.1 与 node_exporter 1.8.2 的发行包校验值。控制面默认不放行任何地址，必须配置 `OPSPULSE_PROM_ALLOWLIST`、`OPSPULSE_PROM_ALLOW_CIDRS` 和绝对的 `OPSPULSE_PROM_CONFIG_ROOT`。Exporter scrape 在 Prometheus 配置里使用 http；平台访问 Prometheus 只使用 https 并校验证书。DD-07 仍是 Proposed。Issue #12 不因这套最小发布存在而关闭。
+
+资源监控的计划见 [docs/plans/issue-13.md](docs/plans/issue-13.md)。`0004_resources` 在接入表之上增加资源、目标关联和健康投影。指标查询只接受 `cpu`、`memory`、`up` 模板，并沿用同一套地址白名单。`up=0`、空样本和陈旧样本不会被记成正常；刷新失败保留 `last_good_metrics`。查询超时由 `OPSPULSE_PROM_QUERY_TIMEOUT_SECONDS` 控制，默认 5 秒，并发默认 4。D04 仍是 Proposed。Issue #13 不因这套投影存在而关闭。
+
+回退资源部分：`alembic downgrade 0003_prometheus_integration` 会删除 `resources`、`resource_targets`、`resource_health`，并去掉 `prom_targets` 上为复合外键增加的 `(scope_id, id)` 唯一约束。集群、目标和身份数据保留。已经写入的资源行会丢失，先备份。
 
 生产工程 CI 见下文。Alertmanager 和生产部署仍未创建。Issue #10 不因身份基础存在而关闭。
 
@@ -59,7 +63,7 @@ npm run dev
 
 生产同域反代见 `deploy/nginx/opspulse.conf`。Compose 的 Nginx 使用 profile `frontend`，不改变 `make dev-db` 只启动 PostgreSQL 的行为。镜像是 `nginx:stable`，digest 未钉死。本环境没有 Docker，不能实跑 Compose。若本机没有 `nginx` 二进制，就不能把 `nginx -t` 写成通过。
 
-`/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles`、`/settings/audit` 和 `/settings/integrations` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。没有身份切换。FR-TECH-02、FR-ADMIN-01 与 FR-GLOBAL-04 都未关闭。
+`/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles`、`/settings/audit`、`/settings/integrations` 和 `/resources` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。顶栏「刷新数据」在已登录时重拉当前资源列表，失败保留上一次成功行。没有身份切换。FR-TECH-02、FR-ADMIN-01、FR-GLOBAL-02、FR-GLOBAL-04 与 FR-RES-01～04 都未关闭。
 
 回退：停止 Vite 或 Nginx 进程。删除本分支的 `frontend/` 与 `deploy/nginx/` 即回到只有后端骨架的树。依赖回退是恢复 `frontend/package.json` 与 `frontend/package-lock.json`。
 
