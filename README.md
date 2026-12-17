@@ -43,7 +43,7 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-仓库同时包含 HTML 原型、S0 工程骨架与身份 RBAC，以及 S1 的 Prometheus 接入最小实现。后端提供 FastAPI、真实 PostgreSQL/Alembic、服务端会话、CSRF、五角色授权、集群登记、TLS 白名单、目标映射和受控文件发布。前端提供可构建的 Vue 3 SPA、真实登录页、接入页、由 OpenAPI 生成的类型和按权限显隐的路由。它不包含告警规则编排或生产部署，也没有本地身份切换。生产工程 CI 在 `.github/workflows/engineering.yml`，与原型 CI 分开；CI 通过不是生产验收。20 项 ADR 仍全部为 Proposed。Issue #12 保持打开。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+仓库同时包含 HTML 原型、S0 工程骨架与身份 RBAC，以及 S1 的 Prometheus 接入和资源监控基础。后端提供 FastAPI、真实 PostgreSQL/Alembic、服务端会话、CSRF、五角色授权、集群登记、目标映射、受控文件发布、资源 CRUD、模板指标查询和健康投影。前端提供可构建的 Vue 3 SPA、真实登录页、接入页、资源监控页、顶栏刷新和由 OpenAPI 生成的类型。它不包含告警规则编排、工作台或生产部署，也没有本地身份切换。生产工程 CI 在 `.github/workflows/engineering.yml`，与原型 CI 分开；CI 通过不是生产验收。20 项 ADR 仍全部为 Proposed。Issue #12 与 Issue #13 保持打开。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 与 FR-TECH-02 都不能因骨架存在而视为验收通过。
 

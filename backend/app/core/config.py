@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     prom_allow_cidrs: str = ""
     prom_ca_file: str = ""
     prom_http_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    prom_query_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    prom_query_concurrency: int = Field(default=4, ge=1, le=32)
     prom_verify_attempts: int = Field(default=20, ge=1, le=60)
     prom_verify_interval_seconds: float = Field(default=0.5, ge=0, le=5)
 

@@ -10,6 +10,7 @@ import AuditView from "../domains/admin/AuditView.vue";
 import RolesView from "../domains/admin/RolesView.vue";
 import UsersView from "../domains/admin/UsersView.vue";
 import IntegrationsView from "../domains/integrations/IntegrationsView.vue";
+import ResourcesView from "../domains/resources/ResourcesView.vue";
 import type { SessionState } from "../stores/session";
 import ForbiddenView from "../views/ForbiddenView.vue";
 import LoginView from "../views/LoginView.vue";
@@ -26,6 +27,7 @@ const deliveredViews = {
   "settings-roles": RolesView,
   "settings-audit": AuditView,
   "settings-integrations": IntegrationsView,
+  resources: ResourcesView,
 } as const;
 
 export function createAppRouter(options: {

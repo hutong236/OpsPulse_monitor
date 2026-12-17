@@ -18,9 +18,9 @@ from app.core.logging import configure_logging
 from app.domains.integration.probe import RealTlsProbe
 
 _DESCRIPTION = (
-    "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC，"
-    "以及 Prometheus 接入、目标映射和受控文件发布。"
-    "DD-02、DD-06 与 DD-07 仍是 Proposed。"
+    "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC、"
+    "Prometheus 接入，以及资源监控、模板指标查询和健康投影。"
+    "DD-02、DD-04、DD-06 与 DD-07 仍是 Proposed。"
 )
 
 
