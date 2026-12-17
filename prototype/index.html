@@ -251,6 +251,7 @@ function mount(){
   }
   function render(){
     const oldDrawer=document.querySelector(".drawerbody"),oldScroll=oldDrawer?.scrollTop||0,oldKey=focusKey(document.activeElement),oldLayer=activeLayer;
+    for(const el of document.querySelectorAll?.("body > .toast")||[])el.remove();
     if(!allowed(page))page=m.role==="audit"?"audit":"dashboard";
     const views={dashboard,resources:resourcesPage,alerts:alertsPage,topology,inbox,reports,integrations,"resource-settings":resourceSettings,rules:rulesPage,releases,maintenance,oncall,channels:channelPage,policies,users,system,health:platformHealth,audit:auditPage};
     const navItem=(x)=>`<button class="navitem ${page===x[0]?"selected":""}" data-act="go:${x[0]}"><span>${x[2]||"·"}</span>${esc(x[1])}${x[0]==="inbox"?`<i>${m.notices.filter(n=>n.person===m.role&&n.channel==="inbox"&&!n.read&&n.status==="SENT"&&m.visible(n)).length}</i>`:""}</button>`;
