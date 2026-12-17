@@ -451,7 +451,7 @@ def refresh_resources(
 
 def _schedule(engine: Engine, caller: Principal, resource_id: UUID) -> _Snapshot:
     with engine.begin() as conn:
-        row = get_resource(conn, resource_id)
+        row = lock_resource(conn, resource_id)
         if row is None or row["deleted_at"] is not None or not _can_read(caller, row["scope_id"]):
             raise AppError(404, "NOT_FOUND")
         targets = list_targets(conn, [resource_id])

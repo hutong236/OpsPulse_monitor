@@ -95,7 +95,7 @@ def age_health(
         interval=interval,
         usable=enabled and has_critical_target and not stale,
     )
-    aged_reason = _aged_reason(reason, evidence, stale=stale, status=status)
+    aged_reason = _aged_reason(reason, evidence, stale=stale)
     return status, freshness, aged_metrics, aged_reason
 
 
@@ -245,7 +245,6 @@ def _aged_reason(
     evidence: Any,
     *,
     stale: bool,
-    status: str,
 ) -> dict[str, Any]:
     base = dict(reason) if isinstance(reason, dict) else {}
     codes = [code for code in base.get("codes", []) if isinstance(code, str)]
@@ -258,8 +257,6 @@ def _aged_reason(
             codes.append("evidence_critical")
         elif level == "WARNING" and "evidence_warning" not in codes:
             codes.append("evidence_warning")
-        if status == "UNKNOWN" and "disabled" not in codes and "no_target" not in codes:
-            pass
     base["codes"] = codes
     return base
 

@@ -39,7 +39,7 @@ from app.domains.integration.policy import authorize_endpoint, parse_allowlist, 
 from app.domains.integration.probe import ProbeResponse, RealTlsProbe
 from app.domains.resource.health import MetricPoint, TargetObservation, project
 from app.domains.resource.query import authorize_query
-from app.domains.resource.repository import commit_projection, schedule
+from app.domains.resource.repository import commit_projection, schedule, supersede_projection
 from app.domains.resource.templates import (
     closed_point_count,
     escape_label,
@@ -1049,6 +1049,172 @@ def test_hour_range_returns_closed_interval(resources) -> None:
     )
     assert naive.status_code == 422, naive.text
     assert naive.json()["code"] == "VALIDATION_ERROR"
+
+
+def _wait_for_health_lock(url: str) -> None:
+    deadline = time.time() + 2
+    watcher = create_engine(url, poolclass=NullPool)
+    last = ""
+    try:
+        while time.time() < deadline:
+            with watcher.connect() as conn:
+                waiting = conn.execute(
+                    text(
+                        """
+                        SELECT count(*)
+                        FROM pg_locks
+                        WHERE NOT granted
+                        """
+                    )
+                ).scalar_one()
+                if int(waiting) > 0:
+                    return
+                last = str(
+                    conn.execute(
+                        text(
+                            """
+                            SELECT pid, wait_event_type, wait_event, left(query, 120)
+                            FROM pg_stat_activity
+                            WHERE datname = current_database()
+                              AND pid <> pg_backend_pid()
+                            """
+                        )
+                    ).all()
+                )
+            time.sleep(0.02)
+    finally:
+        watcher.dispose()
+    raise AssertionError(last)
+
+
+def _hold_health_lock(url: str, resource_id: str):
+    held = create_engine(url, poolclass=NullPool)
+    holder = held.connect()
+    transaction = holder.begin()
+    holder.execute(
+        text(
+            """
+            SELECT r.id
+            FROM resources r
+            JOIN resource_health h ON h.resource_id = r.id
+            WHERE r.id = :id
+            FOR UPDATE OF r, h
+            """
+        ),
+        {"id": resource_id},
+    )
+    return held, holder, transaction
+
+
+def test_schedule_reads_snapshot_only_after_lock(resources) -> None:
+    client, engine, settings_obj, probe = resources
+    user, scope_id = _operator(client, engine)
+    csrf = str(user["csrf_token"])
+    prom_id = _cluster(client, csrf, scope_id)
+    kept_target = _bind(client, csrf, scope_id, prom_id, "node")
+    removed_target = _bind(client, csrf, scope_id, prom_id, "db")
+    kept = _resource(client, csrf, scope_id, kept_target, name="kept-lock")
+    removed = _resource(client, csrf, scope_id, removed_target, name="removed-lock")
+    probe.query = _answers()
+    for resource_id in (kept["id"], removed["id"]):
+        warmed = client.post(f"/api/v1/resources/{resource_id}/refresh", headers=_headers(csrf))
+        assert warmed.status_code == 200, warmed.text
+        assert warmed.json()["health"]["status"] == "NORMAL"
+    database_url = settings_obj.database_url or ""
+
+    held, holder, transaction = _hold_health_lock(database_url, kept["id"])
+    disabled: dict[str, object] = {}
+
+    def refresh_kept() -> None:
+        response = client.post(f"/api/v1/resources/{kept['id']}/refresh", headers=_headers(csrf))
+        disabled["status"] = response.status_code
+        disabled["body"] = response.json()
+
+    worker = threading.Thread(target=refresh_kept)
+    worker.start()
+    try:
+        _wait_for_health_lock(database_url)
+        holder.execute(
+            text("UPDATE resources SET enabled = false, updated_at = now() WHERE id = :id"),
+            {"id": kept["id"]},
+        )
+        superseded = supersede_projection(holder, UUID(kept["id"]), code="disabled")
+        assert superseded is not None
+        transaction.commit()
+    finally:
+        holder.close()
+        held.dispose()
+    worker.join(5)
+    assert disabled["status"] == 200
+    body = disabled["body"]
+    assert isinstance(body, dict)
+    assert body["health"]["status"] == "UNKNOWN"
+    assert body["enabled"] is False
+    current = client.get(f"/api/v1/resources/{kept['id']}")
+    assert current.json()["health"]["status"] == "UNKNOWN"
+    assert current.json()["health"]["last_good_metrics"]["cpu"]["value"] == "10"
+    assert current.json()["health"]["projection_version"] == superseded + 1
+
+    held, holder, transaction = _hold_health_lock(database_url, removed["id"])
+    deleted: dict[str, object] = {}
+
+    def refresh_removed() -> None:
+        response = client.post(
+            f"/api/v1/resources/{removed['id']}/refresh",
+            headers=_headers(csrf),
+        )
+        deleted["status"] = response.status_code
+
+    worker = threading.Thread(target=refresh_removed)
+    worker.start()
+    try:
+        _wait_for_health_lock(database_url)
+        holder.execute(
+            text(
+                """
+                UPDATE resources
+                SET enabled = false, deleted_at = now(), updated_at = now()
+                WHERE id = :id
+                """
+            ),
+            {"id": removed["id"]},
+        )
+        deleted_version = supersede_projection(holder, UUID(removed["id"]), code="disabled")
+        assert deleted_version is not None
+        transaction.commit()
+    finally:
+        holder.close()
+        held.dispose()
+    worker.join(5)
+    assert deleted["status"] == 404
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT status, projection_version
+                FROM resource_health
+                WHERE resource_id = :id
+                """
+            ),
+            {"id": removed["id"]},
+        ).one()
+        audits = conn.execute(
+            text(
+                """
+                SELECT count(*)
+                FROM audit_logs
+                WHERE object_id = :id
+                  AND action = 'resource.refresh'
+                  AND result = 'SUCCESS'
+                  AND after->>'status' = 'NORMAL'
+                  AND occurred_at > now() - interval '1 minute'
+                """
+            ),
+            {"id": removed["id"]},
+        ).scalar_one()
+    assert row[0] == "UNKNOWN"
+    assert int(row[1]) == deleted_version
+    assert int(audits) == 1
 
 
 def test_ssrf_helper_reuses_integration_policy() -> None:
