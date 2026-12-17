@@ -43,10 +43,9 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-当前处于 Sprint 0 前的设计阶段。待设计评审通过后，建立工程骨架、数据库迁移、OpenAPI、开发联调环境与自动化测试。原型可下载 prototype/index.html 后直接在浏览器打开；正式应用尚无安装/启动命令。
+仓库同时包含 HTML 原型和 S0-01 后端骨架。骨架提供 FastAPI 进程、真实 PostgreSQL/Alembic、独立 Worker、本地 Compose 和机器可读 OpenAPI。它不包含告警业务、Vue 生产前端、会话鉴权或生产部署。20 项 ADR 仍全部为 Proposed。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
-
-详细设计基于已合并 PR #3/#4/#5 的统一 main 候选基线 `f6329d7`；真实用户UAT和正式需求冻结仍待完成。生产代码、数据库迁移与机器可读 OpenAPI 尚未实现。
+原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 不能因骨架存在而视为验收通过。
 
 
 ## 研发实施入口

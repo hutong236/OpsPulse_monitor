@@ -14,23 +14,38 @@ python prototype/uat/browser/test_browser.py -v
 
 现有CI .github/workflows/prototype-ux.yml，Ubuntu 24.04；历史17/17 Chromium通过，不代表正式应用通过。真实用户记录器仅本地匿名数据，不上传公开仓库。
 
-## 生产工程规划（尚未创建）
+## 后端骨架（S0-01，不是生产完成）
+
+计划与审查见 [docs/plans/issue-8.md](docs/plans/issue-8.md)。需要 Python 3.12、[uv](https://docs.astral.sh/uv/) 和真实 PostgreSQL 16。本环境验收的是 Ubuntu 软件包 PostgreSQL 16.16。`make dev-db` 使用 `deploy/compose/compose.yaml` 启动数据库；实施环境没有 Docker，因此验收使用本机 PostgreSQL，而不是容器。Compose 镜像为 `postgres:16`，digest 未钉死。
+
+~~~bash
+cp .env.example .env
+make venv
+make migrate
+make test
+make api
+make worker
+make openapi-check
+~~~
+
+`GET /health/live` 只表示进程存活。`GET /health/ready` 在数据库连不上或 schema 不是唯一 Alembic head 时返回 503。生产默认 `OPSPULSE_EXPOSE_DOCS=false`；`.env.example` 在本地打开文档。配置只读取环境变量，不自动加载 `.env`。`make` 在文件存在时才会 include 它。
+
+回退：`make downgrade` 执行 `alembic downgrade base`。当前只有修订 `0001_platform_schema`，它只删除 `platform_schema_meta`，不删除无关表。Alembic 自己的 `alembic_version` 会留下。不要对已经含有后续业务迁移的库执行 `downgrade base`。应用回退就是停止 API 和 Worker 进程。
+
+直接依赖里的 `psycopg` / `psycopg-binary` 元数据为 LGPL-3.0-only。这还没有许可证或 ADR 批准。若评审拒绝，回退方式是更换驱动并修改 `postgresql+psycopg://` 方案。FastAPI 0.168.1 传递依赖 `opentelemetry-api`，本骨架不配置导出端点。
+
+仍未创建：Vue 前端（[#9](https://github.com/hutong236/OpsPulse_monitor/issues/9)）、会话与 RBAC（[#10](https://github.com/hutong236/OpsPulse_monitor/issues/10)）、后端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Nginx、Prometheus、Alertmanager 和生产部署。
+
+## 尚未创建的生产工程目录
 
 ~~~text
-backend/
-  pyproject.toml
-  app/{api/v1,core,domains,worker}/
-  migrations/
-  tests/
 frontend/
   package.json
   src/{app,api,stores,domains,components,composables,styles}/
   tests/
-deploy/{compose,nginx,prometheus,alertmanager}/
-docs/{design,adr,acceptance,runbooks}/
+deploy/{nginx,prometheus,alertmanager}/
+docs/{acceptance,runbooks}/
 ~~~
-
-S0-01 [#8](https://github.com/hutong236/OpsPulse_monitor/issues/8) 建立后端配置、真实Postgres/Alembic、独立Worker、Compose、健康探针与OpenAPI；S0-02 [#9](https://github.com/hutong236/OpsPulse_monitor/issues/9) 建Vue SPA/TS与生成客户端；S0-03 [#10](https://github.com/hutong236/OpsPulse_monitor/issues/10) 完成Session/RBAC；S0-04 [#11](https://github.com/hutong236/OpsPulse_monitor/issues/11) 建生产工程CI与真实DB集成基建。依赖版本、镜像digest、包管理器、运行命令由S0实际验证后更新；目前不能运行不存在的make/docker/pytest/npm脚本。建议后续提供 make dev/test/lint/migrate/openapi 统一入口，但不是已存在命令。
 
 ## 工程规则
 
@@ -38,4 +53,4 @@ S0-01 [#8](https://github.com/hutong236/OpsPulse_monitor/issues/8) 建立后端�
 
 ## 实施顺序与测试
 
-从main最新提交创建Issue分支，先Plan、后实现、验证、PR评审。S0锁定支持版本/许可证、真实DB和CI；S1～S6按PLAN垂直交付；S7～S8扩展。命令及测试矩阵以实际仓库脚本为准，记录失败/跳过原因。生产应用尚不存在，所有后端/数据库/API/E2E验收待执行。
+从main最新提交创建Issue分支，先Plan、后实现、验证、PR评审。S0锁定支持版本/许可证、真实DB和CI；S1～S6按PLAN垂直交付；S7～S8扩展。命令及测试矩阵以实际仓库脚本为准，记录失败/跳过原因。后端骨架测试见 `make test`，必须使用真实 PostgreSQL。原型浏览器 CI 不代替后端验收。会话、告警、通知和生产 E2E 仍未执行。ADR 全部保持 Proposed。

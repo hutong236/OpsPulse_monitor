@@ -1,0 +1,134 @@
+{
+  "components": {
+    "schemas": {
+      "HealthLive": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthLive",
+        "type": "object"
+      },
+      "HealthReady": {
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadyChecks"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "HealthReady",
+        "type": "object"
+      },
+      "ReadyChecks": {
+        "properties": {
+          "database": {
+            "enum": [
+              "ok",
+              "down"
+            ],
+            "title": "Database",
+            "type": "string"
+          },
+          "schema_state": {
+            "enum": [
+              "ok",
+              "incompatible",
+              "unknown"
+            ],
+            "title": "Schema State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "schema_state"
+        ],
+        "title": "ReadyChecks",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "OpsPulse Monitor 后端骨架。本修订只提供进程探针与统一错误契约；业务路由、会话鉴权和告警接入不在本契约内。",
+    "title": "OpsPulse Monitor",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "health_live",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLive"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "health_ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReady"
+                }
+              }
+            },
+            "description": "数据库与 schema 可用"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReady"
+                }
+              }
+            },
+            "description": "数据库或 schema 不可用"
+          }
+        },
+        "summary": "Ready",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "local",
+      "url": "http://127.0.0.1:8000"
+    }
+  ]
+}
