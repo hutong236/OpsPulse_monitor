@@ -75,6 +75,18 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     _assert_identity_seed(migrate_database_url)
 
 
+def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
+    run_alembic(migrate_database_url, "upgrade", "head")
+    run_alembic(migrate_database_url, "upgrade", "head")
+    engine = create_engine(migrate_database_url, poolclass=NullPool)
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        users = connection.execute(text("SELECT count(*) FROM users")).scalar()
+    engine.dispose()
+    assert version == "0002_identity_rbac"
+    assert users == 0
+
+
 def test_downgrade_stops_at_platform_revision(migrate_database_url: str) -> None:
     run_alembic(migrate_database_url, "upgrade", "head")
     run_alembic(migrate_database_url, "downgrade", "0001_platform_schema")
