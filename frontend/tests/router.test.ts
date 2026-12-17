@@ -12,7 +12,7 @@ const anonymous: SessionState = { status: "anonymous" };
 const authenticated: SessionState = {
   status: "authenticated",
   subject: "synthetic-user",
-  grants: [],
+  grants: [{ permission: "resource.read", scope: "scope-a" }],
 };
 
 const modulePaths = [
@@ -38,7 +38,7 @@ const modulePaths = [
 ];
 
 describe("module routes", () => {
-  it("matches the FRS navigation table and does not assign permission codes", () => {
+  it("matches the FRS navigation table and gates each route by permission", () => {
     expect(moduleRoutes.map((route) => route.path)).toEqual(modulePaths);
 
     const router = createAppRouter({
@@ -48,9 +48,12 @@ describe("module routes", () => {
     for (const path of modulePaths) {
       const record = router.getRoutes().find((route) => route.path === path);
       expect(record?.meta.requiresAuth).toBe(true);
-      expect(record?.meta.delivered).toBe(false);
-      expect(record?.meta.permission).toBeUndefined();
+      expect(typeof record?.meta.permission).toBe("string");
     }
+    expect(router.getRoutes().find((route) => route.path === "/resources")?.meta.delivered).toBe(false);
+    expect(router.getRoutes().find((route) => route.path === "/settings/users")?.meta.delivered).toBe(
+      true,
+    );
   });
 });
 
@@ -63,7 +66,7 @@ describe("router guard", () => {
 
     await router.push("/dashboard");
 
-    expect(router.currentRoute.value.name).toBe("unauthenticated");
+    expect(router.currentRoute.value.name).toBe("login");
     expect(router.currentRoute.value.query.return_to).toBe("/dashboard");
   });
 
@@ -128,7 +131,7 @@ describe("UnauthenticatedView", () => {
     expect(wrapper.text()).not.toContain("evil.example");
     expect(wrapper.find("form").exists()).toBe(false);
     expect(wrapper.find("input").exists()).toBe(false);
-    expect(wrapper.find("a").exists()).toBe(false);
+    expect(wrapper.find("a").attributes("href")).toBe("/login");
   });
 
   it("shows a safe internal path as text", async () => {
@@ -141,6 +144,7 @@ describe("UnauthenticatedView", () => {
     const wrapper = mount(UnauthenticatedView, { global: { plugins: [router] } });
 
     expect(wrapper.text()).toContain("/alerts?event_id=1");
-    expect(wrapper.find("a").exists()).toBe(false);
+    expect(wrapper.find("a").attributes("href")).toContain("/login?return_to=");
+    expect(wrapper.find("a").attributes("href")).not.toContain("evil.example");
   });
 });

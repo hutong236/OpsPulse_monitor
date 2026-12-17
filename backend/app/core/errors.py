@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.failures import AppError
 from app.core.request_id import request_id_ctx
 
 logger = logging.getLogger("opspulse.errors")
@@ -34,10 +35,14 @@ _STATUS_CODES = {
 _MESSAGES = {
     "MALFORMED_JSON": "请求体不是合法 JSON",
     "AUTH_REQUIRED": "需要身份认证",
+    "INVALID_CREDENTIAL": "用户名或密码不正确",
     "FORBIDDEN": "没有权限执行该操作",
+    "CSRF_INVALID": "跨站请求校验失败",
     "NOT_FOUND": "资源不存在",
     "METHOD_NOT_ALLOWED": "请求方法不被允许",
     "VERSION_CONFLICT": "资源版本冲突",
+    "INVALID_STATE": "当前状态不允许该操作",
+    "IDEMPOTENCY_CONFLICT": "幂等键与已有请求不一致",
     "PAYLOAD_TOO_LARGE": "请求体超过限制",
     "VALIDATION_ERROR": "请求参数校验失败",
     "PRECONDITION_REQUIRED": "缺少前置条件",
@@ -127,6 +132,20 @@ def _validation_body(exc: RequestValidationError, request_id: str) -> tuple[int,
 
 
 def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def application_error(request: Request, exc: AppError) -> JSONResponse:
+        logger.warning("app_error status=%s code=%s", exc.status_code, exc.code)
+        response = error_response(
+            exc.status_code,
+            request_id=current_request_id(request),
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+        )
+        for key, value in exc.headers.items():
+            response.headers[key] = value
+        return response
+
     @app.exception_handler(StarletteHTTPException)
     async def http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         logger.warning("http_error status=%s error_type=%s", exc.status_code, type(exc).__name__)

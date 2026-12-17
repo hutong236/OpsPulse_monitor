@@ -47,6 +47,22 @@ describe("decideAccess", () => {
     });
   });
 
+  it("does not let a global permission satisfy a scoped pair", () => {
+    const admin: SessionState = {
+      status: "authenticated",
+      subject: "synthetic-admin",
+      grants: [],
+      globalPermissions: ["user.manage"],
+    };
+
+    expect(
+      decideAccess({ requiresAuth: true, permission: "alert.read", scope: "scope-a" }, admin),
+    ).toEqual({ kind: "forbidden" });
+    expect(
+      decideAccess({ requiresAuth: true, permission: "user.manage", access: "global" }, admin),
+    ).toEqual({ kind: "allow" });
+  });
+
   it("treats a permission meta as requiring authentication", () => {
     expect(decideAccess({ requiresAuth: false, permission: "audit.read" }, anonymous)).toEqual({
       kind: "unauthenticated",

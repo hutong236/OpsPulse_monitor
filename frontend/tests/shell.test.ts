@@ -37,7 +37,7 @@ describe("shell", () => {
     await wrapper.get("a[href='/dashboard']").trigger("click");
     await flushPromises();
 
-    expect(router.currentRoute.value.name).toBe("unauthenticated");
+    expect(router.currentRoute.value.name).toBe("login");
   });
 
   it("renders the live probe result from the dev server path", async () => {

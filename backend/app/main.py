@@ -17,8 +17,8 @@ from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 
 _DESCRIPTION = (
-    "OpsPulse Monitor 后端骨架。本修订只提供进程探针与统一错误契约；"
-    "业务路由、会话鉴权和告警接入不在本契约内。"
+    "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF 与 RBAC。"
+    "告警接入不在本契约内。DD-02 与 DD-06 仍是 Proposed。"
 )
 
 

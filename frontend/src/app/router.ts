@@ -6,14 +6,25 @@ import {
   type RouterHistory,
 } from "vue-router";
 
+import AuditView from "../domains/admin/AuditView.vue";
+import RolesView from "../domains/admin/RolesView.vue";
+import UsersView from "../domains/admin/UsersView.vue";
 import type { SessionState } from "../stores/session";
 import ForbiddenView from "../views/ForbiddenView.vue";
+import LoginView from "../views/LoginView.vue";
 import ModulePlaceholderView from "../views/ModulePlaceholderView.vue";
 import NotFoundView from "../views/NotFoundView.vue";
 import ShellView from "../views/ShellView.vue";
 import UnauthenticatedView from "../views/UnauthenticatedView.vue";
 import { decideAccess, safeInternalPath } from "./guards";
+import { landingPath } from "./navigation";
 import { moduleRoutes } from "./routes";
+
+const deliveredViews = {
+  "settings-users": UsersView,
+  "settings-roles": RolesView,
+  "settings-audit": AuditView,
+} as const;
 
 export function createAppRouter(options: {
   history?: RouterHistory;
@@ -22,14 +33,24 @@ export function createAppRouter(options: {
 }): Router {
   const records: RouteRecordRaw[] = [
     { path: "/", name: "shell", component: ShellView },
-    ...moduleRoutes.map(
-      (route): RouteRecordRaw => ({
+    { path: "/login", name: "login", component: LoginView },
+    ...moduleRoutes.map((route): RouteRecordRaw => {
+      const delivered = route.name in deliveredViews;
+      return {
         path: route.path,
         name: route.name,
-        component: ModulePlaceholderView,
-        meta: { requiresAuth: true, title: route.title, delivered: false },
-      }),
-    ),
+        component: delivered
+          ? deliveredViews[route.name as keyof typeof deliveredViews]
+          : ModulePlaceholderView,
+        meta: {
+          requiresAuth: true,
+          title: route.title,
+          delivered,
+          permission: route.permission,
+          access: route.access,
+        },
+      };
+    }),
     ...(options.routes ?? []),
     { path: "/unauthenticated", name: "unauthenticated", component: UnauthenticatedView },
     { path: "/forbidden", name: "forbidden", component: ForbiddenView },
@@ -41,24 +62,32 @@ export function createAppRouter(options: {
   });
 
   router.beforeEach((to) => {
+    const session = options.getSession();
+    if (to.name === "login") {
+      if (session.status !== "authenticated") return true;
+      const requested = safeInternalPath(to.query.return_to);
+      return landingPath(session, requested);
+    }
     if (to.name === "unauthenticated" || to.name === "forbidden" || to.name === "not-found") {
       return true;
     }
     const permission = typeof to.meta.permission === "string" ? to.meta.permission : undefined;
     const scope = typeof to.meta.scope === "string" ? to.meta.scope : undefined;
+    const access = to.meta.access === "global" || to.meta.access === "any-scope" ? to.meta.access : undefined;
     const decision = decideAccess(
       {
         requiresAuth: to.meta.requiresAuth === true,
         permission,
         scope,
+        access,
       },
-      options.getSession(),
+      session,
     );
     if (decision.kind === "allow") return true;
     if (decision.kind === "unauthenticated") {
       const returnTo = safeInternalPath(to.fullPath);
-      if (returnTo === null) return { name: "unauthenticated" };
-      return { name: "unauthenticated", query: { return_to: returnTo } };
+      if (returnTo === null) return { name: "login" };
+      return { name: "login", query: { return_to: returnTo } };
     }
     return { name: "forbidden" };
   });

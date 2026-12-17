@@ -18,13 +18,33 @@ def test_openapi_repeat_is_byte_stable() -> None:
     assert render_openapi() == render_openapi()
 
 
-def test_openapi_contains_only_health_paths() -> None:
+def test_openapi_contains_health_and_identity_paths() -> None:
     app = create_app(Settings(database_url=None, expose_docs=False, app_env="local"))
     schema = app.openapi()
     assert schema["openapi"].startswith("3.")
-    assert set(schema["paths"]) == {"/health/live", "/health/ready"}
+    assert set(schema["paths"]) == {
+        "/health/live",
+        "/health/ready",
+        "/api/v1/auth/csrf",
+        "/api/v1/auth/login",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/me",
+        "/api/v1/admin/users",
+        "/api/v1/admin/users/{user_id}",
+        "/api/v1/admin/users/{user_id}/roles",
+        "/api/v1/admin/users/{user_id}/disable",
+        "/api/v1/admin/users/{user_id}/password",
+        "/api/v1/admin/roles",
+        "/api/v1/admin/roles/{role_id}",
+        "/api/v1/admin/roles/{role_id}/scopes",
+        "/api/v1/admin/scopes",
+        "/api/v1/admin/scopes/{scope_id}",
+        "/api/v1/admin/audit-logs",
+        "/api/v1/admin/audit-logs/{audit_id}",
+    }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]
+    assert "Proposed" in schema["info"]["description"]
 
 
 def test_checked_in_openapi_matches_generator() -> None:
