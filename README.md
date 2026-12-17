@@ -43,9 +43,9 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-仓库同时包含 HTML 原型和 S0-01 后端骨架。骨架提供 FastAPI 进程、真实 PostgreSQL/Alembic、独立 Worker、本地 Compose 和机器可读 OpenAPI。它不包含告警业务、Vue 生产前端、会话鉴权或生产部署。20 项 ADR 仍全部为 Proposed。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+仓库同时包含 HTML 原型、S0-01 后端骨架和 S0-02 Vue 工程骨架。后端提供 FastAPI、真实 PostgreSQL/Alembic、独立 Worker、本地 Compose 和机器可读 OpenAPI。前端提供可构建的 Vue 3 SPA、由 OpenAPI 生成的类型、同域 API 客户端和路由守卫骨架。它不包含告警业务、会话鉴权或生产部署。导航入口尚未交付业务功能，也没有登录或身份切换。20 项 ADR 仍全部为 Proposed，DD-09 仍待评审。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
-原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 不能因骨架存在而视为验收通过。
+原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 与 FR-TECH-02 都不能因骨架存在而视为验收通过。
 
 
 ## 研发实施入口

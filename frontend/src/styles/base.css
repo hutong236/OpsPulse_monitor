@@ -1,0 +1,92 @@
+:root {
+  color: #1b1b1b;
+  background: #f4f7f8;
+  font-family: "Segoe UI", "Noto Sans SC", sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: #0b3a82;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #0b3a82;
+  outline-offset: 2px;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.75rem 1rem;
+  background: #102027;
+  color: #ffffff;
+}
+
+.brand {
+  margin: 0;
+  font-weight: 700;
+}
+
+.topbar p {
+  margin: 0;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+main {
+  background: #ffffff;
+  padding: 1rem;
+}
+
+.state {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #8aa0b4;
+  background: #ffffff;
+}
+
+.state-error {
+  border-color: #8f2d2d;
+}
+
+h1,
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+@media (max-width: 720px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+}

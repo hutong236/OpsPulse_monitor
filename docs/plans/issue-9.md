@@ -278,7 +278,103 @@ Vite `server.host` 为 `127.0.0.1`，端口 5173。代理：
 
 ## 13. 验收证据
 
-实现完成并重新执行命令后填写。本节在编码前故意没有命令输出。
+环境：Linux，Node v22.23.4，npm 10.9.9，nginx 1.24.0（Ubuntu），工作目录 `/agent/repos/OpsPulse_monitor`。没有 Docker 二进制，`docker compose` 未执行。后端用 `uv 0.13.17` 按锁文件安装，活探针没有连接数据库。
+
+直接依赖许可证来自安装后的 `package.json`：Vue、Vue Router、Pinia、Vite、Vitest、vue-tsc、openapi-typescript、ESLint 及相关插件为 MIT，TypeScript 为 Apache-2.0。`npm audit` 报告 5 个 moderate，都在开发依赖 `@vue/test-utils` → `js-beautify` / `glob` / `minimatch` 链上，不进入 `vite build` 产物。没有执行 `npm audit fix --force`。
+
+### 13.1 先失败的 Vitest
+
+实现前桩代码返回 `not-implemented` 或空模板：
+
+~~~text
+Test Files  8 failed | 2 passed (10)
+Tests  43 failed | 11 passed (54)
+~~~
+
+通过的 11 项是路由表静态名单、源码禁用词扫描，以及桩函数固定返回 allow 时碰巧满足的公开路由断言。失败项是错误解析、客户端、守卫、401/403/409 与空/错误组件。
+
+### 13.2 实现后的 Makefile 目标
+
+~~~text
+make frontend-test
+Test Files  10 passed (10)
+Tests  54 passed (54)
+
+make frontend-typecheck
+vue-tsc --noEmit
+退出码 0
+
+make frontend-lint
+eslint .
+退出码 0
+
+make frontend-types-check
+openapi types check ok
+
+make frontend-build
+dist/index.html                   0.46 kB │ gzip:  0.30 kB
+dist/assets/index-BePaVcss.css    0.80 kB │ gzip:  0.44 kB
+dist/assets/index-BuYvYKSh.js   106.46 kB │ gzip: 41.34 kB
+~~~
+
+连续两次生成与已提交文件的 SHA-256 相同：
+
+~~~text
+8c5d5cdccadf681d1748484b4370808d7aa47c1dcfea5cf72f157a8c5619cc96
+~~~
+
+`cmp` 没有差异。生产 `index.html` 只有外部 `<script type="module" src="/assets/...">`，没有内联脚本。`frontend/dist/` 不提交。
+
+### 13.3 同域联调
+
+Uvicorn `127.0.0.1:8000`，Vite `127.0.0.1:5173`。
+
+~~~text
+GET http://127.0.0.1:8000/health/live
+HTTP/1.1 200 OK
+x-request-id: b37bfc47-ecf4-480d-b5fa-89a1e1582a0a
+{"status":"ok"}
+
+GET http://127.0.0.1:5173/health/live
+HTTP/1.1 200 OK
+x-request-id: a3a318fc-2661-4d91-bbde-faed53341e69
+{"status":"ok"}
+
+GET http://127.0.0.1:5173/api/v1/missing
+X-Request-ID: 6D83A650-FAC2-4B73-A069-AD74FE3D0A99
+HTTP/1.1 404 Not Found
+x-request-id: 6d83a650-fac2-4b73-a069-ad74fe3d0a99
+{"code":"NOT_FOUND","message":"资源不存在","request_id":"6d83a650-fac2-4b73-a069-ad74fe3d0a99","details":{}}
+~~~
+
+运行中的 API 没有 401/403/409 路由。这三种状态由 Vitest 用与 `backend/app/core/errors.py` 相同的 JSON 字段覆盖，并在浏览器里看到静态预览和真实的未认证跳转。
+
+### 13.4 Nginx 与 Compose
+
+普通用户直接 `nginx -t` 会因为不能写 `/run/nginx.pid`、`/var/log/nginx` 和绑定 80 而失败。用 root 可读的 pid、日志和临时目录包装后：
+
+~~~text
+nginx -t -c /tmp/nginx-root-host.conf
+syntax is ok
+test is successful
+
+nginx -t -c /tmp/nginx-root-compose.conf
+syntax is ok
+test is successful
+~~~
+
+包装文件只为测试提供 pid 和日志路径，并 include 仓库里的两个 server 配置。本机没有 Docker，没有执行 `docker compose up`，也没有解析 `nginx:stable` 的 digest。
+
+### 13.5 浏览器
+
+桌面 1440 和窄屏 390 都打开了 `http://127.0.0.1:5173/`。首页显示未认证、导航和状态预览；点击「检查进程存活」显示「进程状态：ok」；点击「工作台」进入 `/unauthenticated?return_to=/dashboard`，页面没有表单。首次检查有 `/favicon.ico` 404，已补 `frontend/public/favicon.svg`。复查时控制台没有错误，`/favicon.svg` 为 200，预览标题同为 20px 的 h2。
+
+### 13.6 未执行
+
+- `docker compose --profile frontend up`：没有 Docker。
+- 五角色 E2E、Playwright 业务旅程、真实会话登录：属于 #10 及后续验收，不在本 Issue。
+- 前端 CI：属于 #11。本分支不新增工作流。
+- 原型浏览器测试：未修改 `prototype/**` 或 `.github/workflows/prototype-ux.yml`。
 
 ## 14. 风险与回退
 

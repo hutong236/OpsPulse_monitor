@@ -10,7 +10,11 @@ include $(ROOT)/.env
 export
 endif
 
-.PHONY: venv dev-db migrate downgrade api worker test openapi openapi-check lint
+FRONTEND := $(ROOT)/frontend
+NPM ?= npm
+
+.PHONY: venv dev-db migrate downgrade api worker test openapi openapi-check lint \
+	frontend-install frontend-types frontend-types-check frontend-typecheck frontend-lint frontend-test frontend-build
 
 venv:
 	cd $(BACKEND) && $(UV) sync --extra dev --frozen
@@ -43,3 +47,25 @@ openapi-check:
 lint:
 	cd $(BACKEND) && $(BIN)/ruff check app tests scripts migrations
 	cd $(BACKEND) && $(BIN)/ruff format --check app tests scripts migrations
+
+frontend-install:
+	cd $(FRONTEND) && $(NPM) ci
+
+frontend-types:
+	cd $(FRONTEND) && $(NPM) run generate:types
+
+frontend-types-check:
+	cd $(FRONTEND) && $(NPM) run check:types
+
+frontend-typecheck:
+	cd $(FRONTEND) && $(NPM) run typecheck
+
+frontend-lint:
+	cd $(FRONTEND) && $(NPM) run lint
+
+frontend-test:
+	cd $(FRONTEND) && $(NPM) test
+
+frontend-build:
+	cd $(FRONTEND) && $(NPM) run typecheck
+	cd $(FRONTEND) && $(NPM) run build
