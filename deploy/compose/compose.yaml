@@ -1,0 +1,23 @@
+# 本地开发用真实 PostgreSQL。口令是占位值，不是生产秘密。
+# 本文件不包含 Prometheus、Alertmanager、通知或前端。
+# 镜像 digest 未钉死：实施环境没有 Docker，不能诚实解析 registry manifest。
+# 主版本与本机验收的 PostgreSQL 16 对齐。D01/DD-10 仍是 Proposed。
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: opspulse
+      POSTGRES_PASSWORD: opspulse_dev_only
+      POSTGRES_DB: opspulse
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opspulse -d opspulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - opspulse_pg:/var/lib/postgresql/data
+
+volumes:
+  opspulse_pg:
