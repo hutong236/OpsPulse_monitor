@@ -2,7 +2,7 @@
 
 统一监控告警平台（V1.0），基于 Prometheus 与 Alertmanager 的企业内网监控管理平面。
 
-> 当前阶段：需求与系统设计评审。仓库尚未包含生产应用实现或部署脚本；新增独立用户旅程 HTML 原型及模型自检。
+> 当前阶段：详细设计与工程实施规划评审。仓库尚未包含生产应用实现或部署脚本；新增独立用户旅程 HTML 原型及模型自检。
 
 ## 核心链路
 
@@ -28,7 +28,6 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 | [系统设计 V1.0](docs/系统设计-统一监控告警平台-V1.0.md) | 架构、数据模型、接口、事件引擎、可靠性、安全与待评审决策 |
 | [用户旅程与需求符合性评审](docs/用户旅程与需求符合性评审-V1.0.md) | 原始12条旅程、63项追溯与12类缺口（历史评审） |
 | [用户旅程整改与复核](docs/用户旅程整改与复核-V1.0.md) | 12类缺口修订证据、纸面回归、FR/Sprint一致性检查 |
-
 | [可交互用户旅程原型](prototype/README.md) | 五类角色、12条旅程、本地模拟与验证记录（非生产实现） |
 | [用户体验验证计划](prototype/uat/用户体验验证计划.md) | 真实用户任务、判分、记录器与代理复核；真实用户待执行 |
 | [系统详细设计](docs/design/README.md) | 8个技术模块、API/数据模型、63项追溯与测试验收（候选） |
@@ -48,3 +47,18 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 
 详细设计基于已合并 PR #3/#4/#5 的统一 main 候选基线 `f6329d7`；真实用户UAT和正式需求冻结仍待完成。生产代码、数据库迁移与机器可读 OpenAPI 尚未实现。
+
+
+## 研发实施入口
+
+| 文件 | 内容 |
+|---|---|
+| [AGENTS.md](AGENTS.md) | 开发代理工作约束与Issue实施规范 |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 当前可执行原型及生产工程规划 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 分支、提交、评审与验收规范 |
+| [BACKLOG.md](BACKLOG.md) | 28个实际Issue与依赖 |
+| [实施计划](docs/PLAN.md) | S0～S8及阶段门槛 |
+| [需求到Issue追溯](docs/ISSUE_MAP.md) | 63项FR唯一映射 |
+| [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策 |
+
+[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；首个工程任务 [#8 S0-01](https://github.com/hutong236/OpsPulse_monitor/issues/8)。详细设计与实施规划均需评审合并后启动正式研发，真实用户体验及审批仍未完成。
