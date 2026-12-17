@@ -54,6 +54,9 @@ describe("module routes", () => {
     expect(router.getRoutes().find((route) => route.path === "/settings/users")?.meta.delivered).toBe(
       true,
     );
+    expect(
+      router.getRoutes().find((route) => route.path === "/settings/integrations")?.meta.delivered,
+    ).toBe(true);
   });
 });
 

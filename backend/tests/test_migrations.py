@@ -22,6 +22,17 @@ IDENTITY_TABLES = {
     "audit_logs",
     "idempotency_keys",
 }
+INTEGRATION_TABLES = {
+    "prom_clusters",
+    "integration_scopes",
+    "prom_targets",
+    "prom_target_mappings",
+    "prom_target_health",
+    "integration_checks",
+    "config_artifacts",
+    "cluster_config_state",
+    "config_fence_events",
+}
 
 
 def _assert_identity_seed(url: str) -> None:
@@ -45,13 +56,14 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     tables = set(public_tables(migrate_database_url))
     assert "platform_schema_meta" in tables
     assert IDENTITY_TABLES <= tables
+    assert INTEGRATION_TABLES <= tables
     engine = create_engine(migrate_database_url, poolclass=NullPool)
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0002_identity_rbac"
+    assert version == "0003_prometheus_integration"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -64,6 +76,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     downgraded = set(public_tables(migrate_database_url))
     assert "platform_schema_meta" not in downgraded
     assert IDENTITY_TABLES.isdisjoint(downgraded)
+    assert INTEGRATION_TABLES.isdisjoint(downgraded)
     assert "preserve_me" in downgraded
     assert "alembic_version" in downgraded
 
@@ -71,6 +84,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     restored = set(public_tables(migrate_database_url))
     assert "platform_schema_meta" in restored
     assert IDENTITY_TABLES <= restored
+    assert INTEGRATION_TABLES <= restored
     assert "preserve_me" in restored
     _assert_identity_seed(migrate_database_url)
 
@@ -83,7 +97,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0002_identity_rbac"
+    assert version == "0003_prometheus_integration"
     assert users == 0
 
 
@@ -93,6 +107,7 @@ def test_downgrade_stops_at_platform_revision(migrate_database_url: str) -> None
     tables = set(public_tables(migrate_database_url))
     assert "platform_schema_meta" in tables
     assert IDENTITY_TABLES.isdisjoint(tables)
+    assert INTEGRATION_TABLES.isdisjoint(tables)
     engine = create_engine(migrate_database_url, poolclass=NullPool)
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()

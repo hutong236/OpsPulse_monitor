@@ -15,10 +15,12 @@ from app.core.config import Settings, get_settings
 from app.core.db import create_db_engine
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
+from app.domains.integration.probe import RealTlsProbe
 
 _DESCRIPTION = (
-    "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF 与 RBAC。"
-    "告警接入不在本契约内。DD-02 与 DD-06 仍是 Proposed。"
+    "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC，"
+    "以及 Prometheus 接入、目标映射和受控文件发布。"
+    "DD-02、DD-06 与 DD-07 仍是 Proposed。"
 )
 
 
@@ -51,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved
     app.state.engine = None
+    app.state.probe = RealTlsProbe()
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(v1_router, prefix="/api/v1")

@@ -51,6 +51,15 @@ _MESSAGES = {
     "UPSTREAM_ERROR": "上游服务失败",
     "SERVICE_UNAVAILABLE": "服务暂不可用",
     "UPSTREAM_TIMEOUT": "上游服务超时",
+    "ENDPOINT_REJECTED": "目标地址未通过白名单或安全策略",
+    "TLS_VERIFY_FAILED": "TLS 证书校验失败",
+    "STALE_EPOCH": "检查代次已过期",
+    "MAPPING_CONFLICT": "同源目标映射冲突",
+    "SOURCE_CONFLICT": "逻辑来源已存在",
+    "PATH_REJECTED": "配置路径超出受控目录",
+    "FENCE_REJECTED": "外部写入栅栏不匹配",
+    "UNKNOWN_BLOCKED": "配置状态未知，已阻断写入",
+    "VERIFY_FAILED": "配置发布后核验失败",
 }
 
 

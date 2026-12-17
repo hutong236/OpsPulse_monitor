@@ -41,6 +41,12 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/admin/scopes/{scope_id}",
         "/api/v1/admin/audit-logs",
         "/api/v1/admin/audit-logs/{audit_id}",
+        "/api/v1/integrations/prometheus",
+        "/api/v1/integrations/prometheus/{prom_id}",
+        "/api/v1/integrations/prometheus/{prom_id}/check",
+        "/api/v1/integrations/prometheus/{prom_id}/publish",
+        "/api/v1/integrations/prometheus/{prom_id}/targets",
+        "/api/v1/integrations/prometheus/{prom_id}/targets/{target_id}/mappings",
     }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]
