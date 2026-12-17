@@ -36,7 +36,7 @@ make openapi-check
 
 身份与 RBAC 的计划见 [docs/plans/issue-10.md](docs/plans/issue-10.md)。第一个管理员用 `python -m app.cli.bootstrap_admin` 创建，口令只来自 `OPSPULSE_BOOTSTRAP_PASSWORD` 或 `--password-stdin`，仓库里没有默认口令。本地 HTTP 的 Cookie 名是 `opspulse_session`；`stage`/`prod` 使用 `__Host-opspulse` 且 `Secure`。DD-02 与 DD-06 仍是 Proposed。
 
-仍未创建：后端与前端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Prometheus、Alertmanager 和生产部署。Issue #10 不因本分支存在而关闭。
+生产工程 CI 见下文。Prometheus、Alertmanager 和生产部署仍未创建。Issue #10 不因身份基础存在而关闭。
 
 ## 前端骨架（S0-02，不是生产完成）
 
@@ -60,6 +60,24 @@ npm run dev
 `/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles` 和 `/settings/audit` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。没有身份切换。FR-TECH-02 与 FR-ADMIN-01 都未关闭。
 
 回退：停止 Vite 或 Nginx 进程。删除本分支的 `frontend/` 与 `deploy/nginx/` 即回到只有后端骨架的树。依赖回退是恢复 `frontend/package.json` 与 `frontend/package-lock.json`。
+
+## 生产工程 CI（S0-04，不是生产验收）
+
+计划见 [docs/plans/issue-11.md](docs/plans/issue-11.md)。工作流是 `.github/workflows/engineering.yml`，与 `.github/workflows/prototype-ux.yml` 分开。顶层权限只有 `contents: read`，不注入生产秘密，也不使用需要 `actions: write` 的缓存。运行器锁定 `ubuntu-24.04`。后端使用 Python 3.12、uv 0.13.17 和 `backend/uv.lock`。前端使用 Node 22.24.0 和 `frontend/package-lock.json`。
+
+```bash
+make ci-backend
+make ci-frontend
+make ci-supply-chain
+```
+
+`make ci-backend` 在真实 PostgreSQL 16 上执行空库 `upgrade head`、`downgrade base`、再次 `upgrade head`，然后重复 `upgrade head`，接着跑 ruff、pytest 和 OpenAPI diff。GitHub 作业使用 `postgres:16` 服务容器和 `pg_isready`。本机没有 Docker 时，同一命令连接本机 PostgreSQL 16；那不能代替服务容器日志。
+
+`make ci-frontend` 执行 `npm ci`、`vue-tsc --noEmit`、`eslint .`、`npm run check:types`、Vitest、`vite build`，并确认 `frontend/dist` 不含 `prototype/`。
+
+`make ci-supply-chain` 扫描高置信秘密格式。`pip-audit==2.10.1` 要求 Python 生产锁定依赖零已知漏洞。开发依赖目前只披露 pytest 8.4.2 的 moderate `PYSEC-2026-1845`（修复版本 9.0.3，超出 `pytest>=8.3,<9`，本分支不跨这个上界）。npm 生产依赖必须零漏洞。`@vue/test-utils` 开发链上的 5 个 moderate（`@vue/test-utils`、`js-beautify`、`editorconfig`、`glob`、`minimatch`）按 `frontend/audit-policy.json` 披露；集合变化或严重性升高会失败，不用 `|| true` 放过。
+
+镜像标签仍是 `postgres:16` 和 `nginx:stable`，digest 未钉死。`psycopg` 与 `psycopg-binary` 3.3.10 的许可证元数据是 LGPL-3.0-only，评审状态是待评审，不是已批准。许可证快照在 `docs/compliance/`。D01、DD-01、DD-09、DD-10 仍是 Proposed。Issue #11 保持打开。CI 通过不是生产验收。
 
 ## 尚未创建的生产工程目录
 

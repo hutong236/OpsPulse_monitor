@@ -1,0 +1,10 @@
+{
+  "productionVulnerabilities": 0,
+  "allowedDevPackages": {
+    "@vue/test-utils": "moderate",
+    "editorconfig": "moderate",
+    "glob": "moderate",
+    "js-beautify": "moderate",
+    "minimatch": "moderate"
+  }
+}

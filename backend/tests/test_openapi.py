@@ -80,3 +80,23 @@ def test_export_script_two_processes_match(tmp_path: Path) -> None:
         text=True,
     )
     assert again.returncode == 0
+
+
+def test_export_check_fails_on_drift() -> None:
+    original = ARTIFACT.read_bytes()
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(BACKEND)
+    try:
+        ARTIFACT.write_bytes(original + b"\n")
+        result = subprocess.run(
+            [sys.executable, "scripts/export_openapi.py", "--check"],
+            cwd=BACKEND,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode != 0
+        assert "不一致" in result.stderr
+        assert "backend/openapi/openapi.json" in result.stderr
+    finally:
+        ARTIFACT.write_bytes(original)

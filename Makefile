@@ -14,7 +14,8 @@ FRONTEND := $(ROOT)/frontend
 NPM ?= npm
 
 .PHONY: venv dev-db migrate downgrade api worker test openapi openapi-check lint \
-	frontend-install frontend-types frontend-types-check frontend-typecheck frontend-lint frontend-test frontend-build
+	frontend-install frontend-types frontend-types-check frontend-typecheck frontend-lint frontend-test frontend-build \
+	ci-backend ci-frontend ci-supply-chain ci
 
 venv:
 	cd $(BACKEND) && $(UV) sync --extra dev --frozen
@@ -69,3 +70,27 @@ frontend-test:
 frontend-build:
 	cd $(FRONTEND) && $(NPM) run typecheck
 	cd $(FRONTEND) && $(NPM) run build
+	cd $(FRONTEND) && $(NPM) run check:dist
+
+ci-backend: venv
+	cd $(BACKEND) && OPSPULSE_APP_ENV=test $(BIN)/python scripts/ci_migrate_cycle.py
+	$(MAKE) lint
+	$(MAKE) test
+	$(MAKE) openapi-check
+
+ci-frontend: frontend-install
+	$(MAKE) frontend-typecheck
+	$(MAKE) frontend-lint
+	$(MAKE) frontend-types-check
+	$(MAKE) frontend-test
+	cd $(FRONTEND) && $(NPM) run build
+	cd $(FRONTEND) && $(NPM) run check:dist
+
+ci-supply-chain: venv frontend-install
+	cd $(BACKEND) && $(BIN)/python scripts/scan_secrets.py --self-test
+	cd $(BACKEND) && $(BIN)/python scripts/check_python_audit.py
+	cd $(BACKEND) && $(BIN)/python scripts/check_python_licenses.py --self-test
+	cd $(FRONTEND) && $(NPM) run check:audit
+	cd $(FRONTEND) && $(NPM) run check:licenses
+
+ci: ci-backend ci-frontend ci-supply-chain

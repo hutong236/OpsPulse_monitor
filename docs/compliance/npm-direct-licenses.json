@@ -1,0 +1,112 @@
+{
+  "packages": [
+    {
+      "name": "@eslint/js",
+      "version": "10.0.1",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@types/node",
+      "version": "22.20.8",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@vitejs/plugin-vue",
+      "version": "6.1.1",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@vue/test-utils",
+      "version": "2.6.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "eslint",
+      "version": "10.17.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "eslint-plugin-vue",
+      "version": "10.13.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "globals",
+      "version": "17.15.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "happy-dom",
+      "version": "21.0.4",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "openapi-typescript",
+      "version": "7.13.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "pinia",
+      "version": "4.1.1",
+      "license": "MIT",
+      "scope": "runtime"
+    },
+    {
+      "name": "typescript",
+      "version": "5.9.3",
+      "license": "Apache-2.0",
+      "scope": "dev"
+    },
+    {
+      "name": "typescript-eslint",
+      "version": "8.76.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "vite",
+      "version": "8.4.4",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "vitest",
+      "version": "5.1.2",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "vue",
+      "version": "3.5.47",
+      "license": "MIT",
+      "scope": "runtime"
+    },
+    {
+      "name": "vue-eslint-parser",
+      "version": "10.5.1",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "vue-router",
+      "version": "5.7.2",
+      "license": "MIT",
+      "scope": "runtime"
+    },
+    {
+      "name": "vue-tsc",
+      "version": "3.4.3",
+      "license": "MIT",
+      "scope": "dev"
+    }
+  ]
+}

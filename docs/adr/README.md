@@ -39,3 +39,17 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 ## 4. 门槛分配
 
 #7 不替代正式技术验收：S0相关技术选择需在对应Issue实施前形成实际评审证据；真实用户与影响MVP的业务规则在#25前确认。仅生产环境专属的D09/D10/DD07/DD10具体选型及供应商生产审批可保留到#34，不作为#7的虚假已批准项；若影响MVP真实集成测试，明确记录阻塞，不能凭mock宣称生产联调通过。所有条目保持未决直到真实批准；不在公开仓库存真实签名、个人或内部系统信息。
+
+## 5. S0 镜像与许可证记录（未批准）
+
+[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11) 只登记当前工程使用的标签和元数据，不改变上表状态。
+
+| 项 | 当前值 | 状态 |
+|---|---|---|
+| PostgreSQL 镜像 | `postgres:16`，digest 未钉死 | D01 / DD-01 / DD-10 仍为 Proposed |
+| Nginx 镜像 | `nginx:stable`，仅 Compose profile `frontend`，digest 未钉死 | DD-10 仍为 Proposed |
+| psycopg / psycopg-binary 3.3.10 | 元数据许可证 LGPL-3.0-only | 待评审，不是 Accepted |
+| 应用运行时前端直接依赖 | Vue、Vue Router、Pinia，元数据 MIT | DD-09 仍为 Proposed |
+| `@vue/test-utils` 开发依赖链 | 5 个 moderate 漏洞，不进入生产依赖零漏洞门禁 | 披露在 `frontend/audit-policy.json`，不是豁免未来漏洞 |
+
+若许可证评审拒绝 LGPL-3.0-only，更换数据库驱动、URL 方案和锁文件。镜像 digest 在能够诚实解析 registry 之前保持空白。

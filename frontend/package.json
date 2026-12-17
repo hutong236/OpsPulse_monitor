@@ -14,7 +14,10 @@
     "lint": "eslint .",
     "test": "vitest run",
     "generate:types": "node scripts/generate-openapi-types.mjs",
-    "check:types": "node scripts/check-openapi-types.mjs"
+    "check:types": "node scripts/check-openapi-types.mjs",
+    "check:audit": "node scripts/check-audit.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:dist": "node scripts/check-dist.mjs"
   },
   "dependencies": {
     "pinia": "4.1.1",
