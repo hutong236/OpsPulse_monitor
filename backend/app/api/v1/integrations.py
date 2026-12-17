@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query, Request
 
 from app.api.deps import current_engine, current_settings, request_uuid, require_user
 from app.api.preconditions import parse_if_match
+from app.api.v1.alertmanager_schemas import AlertmanagerBindingWrite, PromBindingResult
 from app.api.v1.integration_schemas import (
     CheckRequest,
     CheckResultModel,
@@ -24,6 +25,7 @@ from app.api.v1.integration_schemas import (
     TargetWrite,
 )
 from app.api.v1.schemas import ErrorBody
+from app.domains.integration.alertmanager_service import bind_alertmanagers_for_prom
 from app.domains.integration.probe import RealTlsProbe
 from app.domains.integration.service import (
     create_integration,
@@ -228,6 +230,24 @@ def create_prometheus_mapping(
         prom_id=prom_id,
         target_id=target_id,
         map_label=body.map_label,
+        request_id=request_uuid(request),
+    )
+
+
+@router.put(
+    "/{prom_id}/alertmanagers",
+    response_model=PromBindingResult,
+    operation_id="integration_bind_alertmanagers",
+    responses=_ERRORS,
+)
+def bind_alertmanagers(request: Request, prom_id: UUID, body: AlertmanagerBindingWrite) -> Any:
+    caller = require_user(request, write=True)
+    return bind_alertmanagers_for_prom(
+        current_engine(request),
+        caller,
+        prom_id=prom_id,
+        version=parse_if_match(request.headers.get("if-match")),
+        am_ids=body.am_ids,
         request_id=request_uuid(request),
     )
 

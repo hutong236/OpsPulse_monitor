@@ -15,7 +15,7 @@ DEFAULT_ADMIN = "postgresql+psycopg://opspulse:opspulse_dev_only@127.0.0.1:5432"
 MAINTENANCE_DBS = ("postgres", "opspulse")
 READY_DBS = ("opspulse_test", "opspulse_migrate")
 CYCLE_DB = "opspulse_ci_cycle"
-HEAD = "0004_resources"
+HEAD = "0005_alertmanager_webhook_inbox"
 
 
 def _admin_base() -> str:
@@ -152,6 +152,10 @@ def _expect_head(database: str) -> None:
         "resources",
         "resource_health",
         "resource_targets",
+        "am_clusters",
+        "webhook_batches",
+        "raw_alerts",
+        "webhook_test_receipts",
     } - tables
     if missing:
         raise RuntimeError(f"upgrade head 后缺少表：{sorted(missing)}")
@@ -170,6 +174,8 @@ def _expect_base(database: str) -> None:
         "prom_clusters",
         "resources",
         "resource_health",
+        "am_clusters",
+        "raw_alerts",
     } & tables
     if leftover:
         raise RuntimeError(f"downgrade base 后业务表仍在：{sorted(leftover)}")

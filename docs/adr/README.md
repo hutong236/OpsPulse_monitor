@@ -53,3 +53,7 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | `@vue/test-utils` 开发依赖链 | 5 个 moderate 漏洞，不进入生产依赖零漏洞门禁 | 披露在 `frontend/audit-policy.json`，不是豁免未来漏洞 |
 
 若许可证评审拒绝 LGPL-3.0-only，更换数据库驱动、URL 方案和锁文件。镜像 digest 在能够诚实解析 registry 之前保持空白。
+
+## 6. S2 Webhook 候选边界（未批准）
+
+[#14](https://github.com/hutong236/OpsPulse_monitor/issues/14) 按 DD-03 候选实现了 2MiB、500 条、提交成功后才返回 202，以及超过 6 位小数时保留原文。这些数字和精度策略仍是候选。上表状态没有改成 Accepted。

@@ -11,6 +11,12 @@ import ForbiddenState from "../../components/ForbiddenState.vue";
 type IntegrationPage = components["schemas"]["IntegrationPage"];
 type Integration = components["schemas"]["IntegrationModel"];
 type Target = components["schemas"]["TargetModel"];
+type AlertmanagerPage = components["schemas"]["AlertmanagerPage"];
+type Alertmanager = components["schemas"]["AlertmanagerModel"];
+type AlertmanagerCreated = components["schemas"]["AlertmanagerCreated"];
+type RotateTokenResult = components["schemas"]["RotateTokenResult"];
+type TestReceiptPage = components["schemas"]["TestReceiptPage"];
+type TestReceipt = components["schemas"]["TestReceiptModel"];
 
 const api = inject(apiClientKey, null);
 const clusters = ref<Integration[]>([]);
@@ -28,6 +34,13 @@ const job = ref("node");
 const instance = ref("");
 const mapLabel = ref("unassigned");
 const endpointDraft = ref("");
+const alertmanagers = ref<Alertmanager[]>([]);
+const selectedAm = ref<Alertmanager | null>(null);
+const amName = ref("");
+const amEndpoint = ref("");
+const tokenOnce = ref("");
+const receipts = ref<TestReceipt[]>([]);
+const promToBind = ref("");
 
 async function load(): Promise<void> {
   if (!api) return;
@@ -41,8 +54,22 @@ async function load(): Promise<void> {
       selected.value = fresh;
       if (fresh) endpointDraft.value = fresh.query_endpoint;
     }
+    await loadAlertmanagers();
   } catch (error) {
     failure.value = error instanceof ApiError ? error : failure.value;
+  }
+}
+
+async function loadAlertmanagers(): Promise<void> {
+  if (!api) return;
+  const page = await api.request<AlertmanagerPage>("/api/v1/integrations/alertmanager");
+  alertmanagers.value = page.items.filter(
+    (item) => typeof item.api_endpoint === "string" && item.api_endpoint.length > 0,
+  );
+  if (selectedAm.value) {
+    selectedAm.value =
+      alertmanagers.value.find((item) => item.id === selectedAm.value?.id) ?? null;
+    if (selectedAm.value) await loadReceipts(selectedAm.value.id);
   }
 }
 
@@ -135,6 +162,121 @@ async function runCheck(step: string): Promise<void> {
     });
     failure.value = null;
     await load();
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function createAlertmanager(): Promise<void> {
+  if (!api) return;
+  try {
+    const created = await api.request<AlertmanagerCreated>("/api/v1/integrations/alertmanager", {
+      method: "POST",
+      body: {
+        scope_id: scopeId.value,
+        name: amName.value,
+        api_endpoint: amEndpoint.value,
+      },
+    });
+    tokenOnce.value = created.token_once;
+    amName.value = "";
+    amEndpoint.value = "";
+    failure.value = null;
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function chooseAm(item: Alertmanager): Promise<void> {
+  selectedAm.value = item;
+  receipts.value = [];
+  await loadReceipts(item.id);
+}
+
+async function loadReceipts(amId: string): Promise<void> {
+  if (!api) return;
+  try {
+    const page = await api.request<TestReceiptPage>(
+      `/api/v1/integrations/alertmanager/${amId}/test-receipts`,
+    );
+    receipts.value = [...page.items];
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function rotateToken(): Promise<void> {
+  if (!api || !selectedAm.value) return;
+  try {
+    const rotated = await api.request<RotateTokenResult>(
+      `/api/v1/integrations/alertmanager/${selectedAm.value.id}/rotate-token`,
+      {
+        method: "POST",
+        headers: { "If-Match": String(selectedAm.value.version) },
+        body: { overlap_seconds: 300, reason: "页面轮换" },
+      },
+    );
+    tokenOnce.value = rotated.token_once;
+    failure.value = null;
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function setAmStatus(status: string): Promise<void> {
+  if (!api || !selectedAm.value) return;
+  try {
+    const updated = await api.request<Alertmanager>(
+      `/api/v1/integrations/alertmanager/${selectedAm.value.id}`,
+      {
+        method: "PATCH",
+        headers: { "If-Match": String(selectedAm.value.version) },
+        body: { status },
+      },
+    );
+    selectedAm.value = updated;
+    failure.value = null;
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function bindProm(): Promise<void> {
+  if (!api || !selectedAm.value || promToBind.value === "") return;
+  try {
+    const updated = await api.request<Alertmanager>(
+      `/api/v1/integrations/alertmanager/${selectedAm.value.id}/prometheus`,
+      {
+        method: "PUT",
+        headers: { "If-Match": String(selectedAm.value.version) },
+        body: { prom_ids: [promToBind.value] },
+      },
+    );
+    selectedAm.value = updated;
+    promToBind.value = "";
+    failure.value = null;
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError) failure.value = error;
+  }
+}
+
+async function sendTestReceipt(): Promise<void> {
+  if (!api || !selectedAm.value || selectedAm.value.prom_ids.length === 0) return;
+  try {
+    await api.request(`/api/v1/integrations/alertmanager/${selectedAm.value.id}/test`, {
+      method: "POST",
+      body: {
+        expected_epoch: selectedAm.value.config_epoch,
+        prom_id: selectedAm.value.prom_ids[0],
+      },
+    });
+    tokenOnce.value = "";
+    failure.value = null;
+    await loadReceipts(selectedAm.value.id);
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
   }
@@ -332,6 +474,115 @@ onMounted(() => {
       >
         发布并核验
       </button>
+    </section>
+    <section>
+      <h2>Alertmanager</h2>
+      <p>绑定 Prometheus，轮换 webhook token，并查看测试回执。202 只表示原始告警已入库。</p>
+      <form
+        aria-label="登记 Alertmanager"
+        @submit.prevent="createAlertmanager"
+      >
+        <label>
+          名称
+          <input
+            v-model="amName"
+            name="am_name"
+            autocomplete="off"
+            required
+          >
+        </label>
+        <label>
+          API 地址
+          <input
+            v-model="amEndpoint"
+            name="am_endpoint"
+            autocomplete="off"
+            required
+          >
+        </label>
+        <button type="submit">
+          登记 Alertmanager
+        </button>
+      </form>
+      <p
+        v-if="tokenOnce"
+        data-testid="token-once"
+      >
+        新 token 只显示这一次：{{ tokenOnce }}
+      </p>
+      <ul>
+        <li
+          v-for="item in alertmanagers"
+          :key="item.id"
+        >
+          <button
+            type="button"
+            @click="chooseAm(item)"
+          >
+            {{ item.name }}
+          </button>
+          <span>{{ item.status }}</span>
+          <span>am epoch {{ item.config_epoch }}</span>
+        </li>
+      </ul>
+      <section v-if="selectedAm">
+        <h3>当前 Alertmanager</h3>
+        <p>{{ selectedAm.status }}</p>
+        <p>绑定 {{ selectedAm.prom_ids.length }} 个 Prometheus</p>
+        <form @submit.prevent="bindProm">
+          <label>
+            Prometheus ID
+            <input
+              v-model="promToBind"
+              name="prom_to_bind"
+              autocomplete="off"
+              required
+            >
+          </label>
+          <button type="submit">
+            绑定 Prometheus
+          </button>
+        </form>
+        <button
+          type="button"
+          @click="rotateToken"
+        >
+          轮换 token
+        </button>
+        <button
+          type="button"
+          @click="setAmStatus('ISOLATED')"
+        >
+          隔离
+        </button>
+        <button
+          type="button"
+          @click="setAmStatus('DISABLED')"
+        >
+          停用
+        </button>
+        <button
+          type="button"
+          @click="setAmStatus('ACTIVE')"
+        >
+          启用
+        </button>
+        <button
+          type="button"
+          @click="sendTestReceipt"
+        >
+          发送测试回执
+        </button>
+        <ul>
+          <li
+            v-for="receipt in receipts"
+            :key="receipt.id"
+            data-testid="test-receipt"
+          >
+            {{ receipt.status }}
+          </li>
+        </ul>
+      </section>
     </section>
   </section>
 </template>

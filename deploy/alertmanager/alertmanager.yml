@@ -1,0 +1,19 @@
+# 受控 Alertmanager 模板。凭证只写 secret 引用，send_resolved 必须为 true。
+# max_alerts: 0 表示不主动截断。不要把 webhook token 写进这个文件。
+route:
+  receiver: opspulse
+  group_by: ['alertname', 'platform_source_id']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: opspulse
+    webhook_configs:
+      - url: https://opspulse.example.invalid/api/v1/integrations/alertmanager/00000000-0000-4000-8000-000000000000/webhook
+        send_resolved: true
+        max_alerts: 0
+        http_config:
+          authorization:
+            type: Bearer
+            credentials: secret://alertmanager/webhook-token
+inhibit_rules: []

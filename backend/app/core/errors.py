@@ -64,6 +64,8 @@ _MESSAGES = {
     "QUERY_BUDGET": "查询超出预算",
     "CROSS_SCOPE_ASSOCIATION": "关联对象不在同一业务范围",
     "ACTIVE_REFERENCE": "资源仍有活动来源证据",
+    "NAME_CONFLICT": "名称已存在",
+    "BINDING_CONFLICT": "Prometheus 已绑定其他 Alertmanager",
 }
 
 

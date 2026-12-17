@@ -1,6 +1,333 @@
 {
   "components": {
     "schemas": {
+      "AlertmanagerBindingWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "am_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1,
+            "title": "Am Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "am_ids"
+        ],
+        "title": "AlertmanagerBindingWrite",
+        "type": "object"
+      },
+      "AlertmanagerCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "api_endpoint": {
+            "title": "Api Endpoint",
+            "type": "string"
+          },
+          "config_epoch": {
+            "title": "Config Epoch",
+            "type": "integer"
+          },
+          "credential_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prom_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Prom Ids",
+            "type": "array"
+          },
+          "ready_epoch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Epoch"
+          },
+          "scope_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Scope Ids",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "token_once": {
+            "title": "Token Once",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "api_endpoint",
+          "credential_ref",
+          "config_epoch",
+          "ready_epoch",
+          "status",
+          "version",
+          "scope_ids",
+          "prom_ids",
+          "token_once"
+        ],
+        "title": "AlertmanagerCreated",
+        "type": "object"
+      },
+      "AlertmanagerModel": {
+        "additionalProperties": false,
+        "properties": {
+          "api_endpoint": {
+            "title": "Api Endpoint",
+            "type": "string"
+          },
+          "config_epoch": {
+            "title": "Config Epoch",
+            "type": "integer"
+          },
+          "credential_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prom_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Prom Ids",
+            "type": "array"
+          },
+          "ready_epoch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Epoch"
+          },
+          "scope_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Scope Ids",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "api_endpoint",
+          "credential_ref",
+          "config_epoch",
+          "ready_epoch",
+          "status",
+          "version",
+          "scope_ids",
+          "prom_ids"
+        ],
+        "title": "AlertmanagerModel",
+        "type": "object"
+      },
+      "AlertmanagerPage": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "business_timezone": {
+            "title": "Business Timezone",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertmanagerModel"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "as_of",
+          "business_timezone"
+        ],
+        "title": "AlertmanagerPage",
+        "type": "object"
+      },
+      "AlertmanagerPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "api_endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Endpoint"
+          },
+          "credential_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "AlertmanagerPatch",
+        "type": "object"
+      },
+      "AlertmanagerWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "api_endpoint": {
+            "maxLength": 300,
+            "minLength": 8,
+            "title": "Api Endpoint",
+            "type": "string"
+          },
+          "credential_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "scope_id": {
+            "format": "uuid",
+            "title": "Scope Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_id",
+          "name",
+          "api_endpoint"
+        ],
+        "title": "AlertmanagerWrite",
+        "type": "object"
+      },
       "AuditModel": {
         "additionalProperties": false,
         "properties": {
@@ -261,6 +588,36 @@
           "desired_revision"
         ],
         "title": "ConfigStateModel",
+        "type": "object"
+      },
+      "ConfigTemplateModel": {
+        "additionalProperties": false,
+        "properties": {
+          "required_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Refs",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "yaml_template": {
+            "title": "Yaml Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml_template",
+          "required_refs",
+          "warnings"
+        ],
+        "title": "ConfigTemplateModel",
         "type": "object"
       },
       "CsrfModel": {
@@ -1187,6 +1544,49 @@
         "title": "PrincipalModel",
         "type": "object"
       },
+      "PromBindingResult": {
+        "additionalProperties": false,
+        "properties": {
+          "am_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Am Ids",
+            "type": "array"
+          },
+          "prom_id": {
+            "format": "uuid",
+            "title": "Prom Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prom_id",
+          "am_ids"
+        ],
+        "title": "PromBindingResult",
+        "type": "object"
+      },
+      "PrometheusBindingWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "prom_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Prom Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "prom_ids"
+        ],
+        "title": "PrometheusBindingWrite",
+        "type": "object"
+      },
       "PublishRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1206,6 +1606,43 @@
           "expected_revision"
         ],
         "title": "PublishRequest",
+        "type": "object"
+      },
+      "RawReplayResult": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "bucket",
+          "received_at",
+          "attempts"
+        ],
+        "title": "RawReplayResult",
         "type": "object"
       },
       "ReadyChecks": {
@@ -1849,6 +2286,66 @@
         "title": "RolePatch",
         "type": "object"
       },
+      "RotateTokenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "overlap_seconds": {
+            "maximum": 3600.0,
+            "minimum": 0.0,
+            "title": "Overlap Seconds",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "overlap_seconds",
+          "reason"
+        ],
+        "title": "RotateTokenRequest",
+        "type": "object"
+      },
+      "RotateTokenResult": {
+        "additionalProperties": false,
+        "properties": {
+          "config_epoch": {
+            "title": "Config Epoch",
+            "type": "integer"
+          },
+          "expires_old_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires Old At"
+          },
+          "token_once": {
+            "title": "Token Once",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "token_once",
+          "expires_old_at",
+          "version",
+          "config_epoch"
+        ],
+        "title": "RotateTokenResult",
+        "type": "object"
+      },
       "ScopeAssignment": {
         "additionalProperties": false,
         "properties": {
@@ -2132,6 +2629,126 @@
         "title": "TargetWrite",
         "type": "object"
       },
+      "TestReceiptAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "marker_once": {
+            "title": "Marker Once",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "status",
+          "marker_once"
+        ],
+        "title": "TestReceiptAccepted",
+        "type": "object"
+      },
+      "TestReceiptModel": {
+        "additionalProperties": false,
+        "properties": {
+          "config_epoch": {
+            "title": "Config Epoch",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prom_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prom Id"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prom_id",
+          "config_epoch",
+          "status",
+          "created_at",
+          "received_at"
+        ],
+        "title": "TestReceiptModel",
+        "type": "object"
+      },
+      "TestReceiptPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestReceiptModel"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TestReceiptPage",
+        "type": "object"
+      },
+      "TestReceiptWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_epoch": {
+            "minimum": 1.0,
+            "title": "Expected Epoch",
+            "type": "integer"
+          },
+          "prom_id": {
+            "format": "uuid",
+            "title": "Prom Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_epoch",
+          "prom_id"
+        ],
+        "title": "TestReceiptWrite",
+        "type": "object"
+      },
       "UserCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2325,11 +2942,36 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WebhookAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_count": {
+            "title": "Accepted Count",
+            "type": "integer"
+          },
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "truncated_count": {
+            "title": "Truncated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "accepted_count",
+          "truncated_count"
+        ],
+        "title": "WebhookAccepted",
+        "type": "object"
       }
     }
   },
   "info": {
-    "description": "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC、Prometheus 接入，以及资源监控、模板指标查询和健康投影。DD-02、DD-04、DD-06 与 DD-07 仍是 Proposed。",
+    "description": "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC、Prometheus 接入、资源监控，以及 Alertmanager 纳管和 Webhook v4 原始收件。202 只表示 raw 已提交，不是事件或通知成功。DD-02、DD-03、DD-04、DD-06 与 DD-07 仍是 Proposed。",
     "title": "OpsPulse Monitor",
     "version": "0.1.0"
   },
@@ -4068,6 +4710,1020 @@
         ]
       }
     },
+    "/api/v1/integrations/alertmanager": {
+      "get": {
+        "operationId": "alertmanager_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertmanagerPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "List Alertmanager",
+        "tags": [
+          "alertmanager"
+        ]
+      },
+      "post": {
+        "operationId": "alertmanager_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertmanagerWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertmanagerCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Create Alertmanager Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/raw/{raw_id}/replay": {
+      "post": {
+        "operationId": "alertmanager_replay_raw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "raw_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Raw Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawReplayResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Replay Raw Alert",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}": {
+      "get": {
+        "operationId": "alertmanager_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertmanagerModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Get Alertmanager Route",
+        "tags": [
+          "alertmanager"
+        ]
+      },
+      "patch": {
+        "operationId": "alertmanager_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertmanagerPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertmanagerModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Patch Alertmanager Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/config-template": {
+      "get": {
+        "operationId": "alertmanager_config_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigTemplateModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Config Template Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/prometheus": {
+      "put": {
+        "operationId": "alertmanager_bind_prometheus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrometheusBindingWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertmanagerModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Bind Prometheus Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/rotate-token": {
+      "post": {
+        "operationId": "alertmanager_rotate_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateTokenResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Rotate Token Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/test": {
+      "post": {
+        "operationId": "alertmanager_create_test_receipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestReceiptWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReceiptAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Create Test Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/test-receipts": {
+      "get": {
+        "operationId": "alertmanager_list_test_receipts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReceiptPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "List Test Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager/{am_id}/webhook": {
+      "post": {
+        "operationId": "alertmanager_webhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "am_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Am Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Webhook Route",
+        "tags": [
+          "alertmanager"
+        ]
+      }
+    },
     "/api/v1/integrations/prometheus": {
       "get": {
         "operationId": "integration_list_prometheus",
@@ -4406,6 +6062,89 @@
           }
         },
         "summary": "Patch Prometheus",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/prometheus/{prom_id}/alertmanagers": {
+      "put": {
+        "operationId": "integration_bind_alertmanagers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prom_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prom Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertmanagerBindingWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromBindingResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Bind Alertmanagers",
         "tags": [
           "integrations"
         ]
