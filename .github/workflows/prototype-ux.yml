@@ -1,0 +1,22 @@
+name: Prototype UX browser regression
+on:
+  pull_request:
+    paths:
+      - 'prototype/**'
+      - '.github/workflows/prototype-ux.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r prototype/uat/browser/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Browser regression using synthetic data
+        run: python prototype/uat/browser/test_browser.py -v
