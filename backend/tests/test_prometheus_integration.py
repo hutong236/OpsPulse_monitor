@@ -28,7 +28,7 @@ from app.domains.identity.service import bootstrap_admin
 from app.domains.integration.adapter import FileAdapter
 from app.domains.integration.policy import authorize_endpoint, authorize_instance, parse_cidrs
 from app.domains.integration.probe import ProbeResponse, RealTlsProbe
-from app.domains.integration.service import create_target
+from app.domains.integration.service import _finish_publish, create_target, publish_integration
 from app.main import create_app
 
 # conftest 里的 BACKEND 是 backend/。仓库根是它的父目录。
@@ -285,6 +285,15 @@ def test_adapter_rejects_escape_and_keeps_previous(tmp_path: Path) -> None:
         adapter.restore_live(cluster, previous_live)
     assert adapter.read_live(cluster) == first
     assert (tmp_path / f"clusters/{cluster}/revisions/1/prometheus.yml").read_bytes() == first
+    decoy = tmp_path / "decoy"
+    decoy.write_bytes(b"nope")
+    live_dir = tmp_path / "clusters" / str(cluster) / "live"
+    planted = live_dir / ".prometheus.yml.tmp"
+    planted.symlink_to(decoy)
+    with adapter.writer(cluster):
+        adapter.stage_live(cluster, b"safe\n")
+    assert decoy.read_bytes() == b"nope"
+    assert adapter.read_live(cluster) == b"safe\n"
 
 
 def test_checksum_file_resolves_inside_repo() -> None:
@@ -567,6 +576,216 @@ def test_scope_csrf_and_concurrent_mapping(prom) -> None:
         list(pool.map(lambda _item: once(), (1, 2)))
     assert outcomes.count("ok") == 1
     assert outcomes.count("MAPPING_CONFLICT") == 1
+
+
+def test_concurrent_publish_does_not_rewind_fence(prom) -> None:
+    client, engine, settings, _probe, root = prom
+    user, scope_id = _operator(client, engine)
+    csrf = user["csrf_token"]
+    created = _create_cluster(client, csrf, scope_id)
+    assert created.status_code == 201, created.text
+    prom_id = created.json()["id"]
+    target = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets",
+        json={"scope_id": scope_id, "job": "node", "instance": f"{TEST_IP}:{EXPORTER_PORT}"},
+        headers=_headers(csrf),
+    )
+    assert target.status_code == 201, target.text
+    mapping = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets/{target.json()['id']}/mappings",
+        json={"map_label": "node"},
+        headers=_headers(csrf),
+    )
+    assert mapping.status_code == 201, mapping.text
+    epoch = mapping.json()["config_epoch"]
+    checked = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/check",
+        json={"expected_epoch": epoch, "step": "connectivity"},
+        headers=_headers(csrf),
+    )
+    assert checked.status_code == 200, checked.text
+    view = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+    assert view.status_code == 200, view.text
+    principal = _principal(user)
+    outcomes: list[str] = []
+    entered = threading.Event()
+    release = threading.Event()
+
+    class GatedProbe(ScriptedProbe):
+        def request(self, endpoint, method: str, path: str, *, ca_file: str | None, timeout: float):
+            if method == "POST" and path == "/-/reload":
+                entered.set()
+                assert release.wait(timeout=5)
+            return super().request(endpoint, method, path, ca_file=ca_file, timeout=timeout)
+
+    gated = GatedProbe(root)
+
+    def once(slot: int) -> None:
+        local = create_engine(settings.database_url, poolclass=NullPool)
+        try:
+            publish_integration(
+                local,
+                settings,
+                principal,
+                gated,
+                prom_id=UUID(prom_id),
+                version=int(view.json()["version"]),
+                expected_epoch=epoch,
+                expected_revision=0,
+                request_id=UUID(f"00000000-0000-4000-8000-0000000000b{slot}"),
+            )
+            outcomes.append("ok")
+        except AppError as exc:
+            outcomes.append(exc.code)
+        finally:
+            local.dispose()
+            if slot == 2:
+                release.set()
+
+    def second() -> None:
+        assert entered.wait(timeout=5)
+        once(2)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        leader = pool.submit(once, 1)
+        follower = pool.submit(second)
+        leader.result(timeout=10)
+        follower.result(timeout=10)
+    assert outcomes.count("ok") == 1
+    assert outcomes.count("INVALID_STATE") + outcomes.count("VERSION_CONFLICT") == 1
+    applied_id, revision, fence = _config_row(engine, prom_id)
+    assert fence >= 1
+    assert applied_id is not None
+    _finish_publish(
+        engine,
+        principal,
+        prom_id=UUID(prom_id),
+        scope_id=UUID(scope_id),
+        artifact_id=applied_id,
+        epoch=epoch,
+        baseline_fence=0,
+        fence=0,
+        digest="0" * 64,
+        outcome="REJECTED",
+        blocked=False,
+        detail={"code": "FENCE_REJECTED"},
+        instances=[],
+        request_id=UUID("00000000-0000-4000-8000-0000000000c9"),
+        revision=revision,
+    )
+    kept_id, kept_revision, kept_fence = _config_row(engine, prom_id)
+    assert kept_fence == fence
+    assert kept_id == applied_id
+    assert kept_revision == revision
+    fresh = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+    assert fresh.json()["config_state"]["state"] == "SUCCEEDED"
+    assert fresh.json()["config_state"]["blocked"] is False
+    again = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/publish",
+        json={"expected_epoch": epoch, "expected_revision": revision},
+        headers=_headers(csrf, fresh.json()["version"]),
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["config_state"]["state"] == "SUCCEEDED"
+    assert again.json()["config_state"]["fence"] > fence
+
+
+def test_publish_exception_does_not_stick_on_applying(prom) -> None:
+    client, engine, settings, probe, root = prom
+    user, scope_id = _operator(client, engine)
+    csrf = user["csrf_token"]
+    created = _create_cluster(client, csrf, scope_id)
+    prom_id = created.json()["id"]
+    target = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets",
+        json={"scope_id": scope_id, "job": "node", "instance": f"{TEST_IP}:{EXPORTER_PORT}"},
+        headers=_headers(csrf),
+    )
+    mapping = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets/{target.json()['id']}/mappings",
+        json={"map_label": "node"},
+        headers=_headers(csrf),
+    )
+    epoch = mapping.json()["config_epoch"]
+    assert (
+        client.post(
+            f"/api/v1/integrations/prometheus/{prom_id}/check",
+            json={"expected_epoch": epoch, "step": "connectivity"},
+            headers=_headers(csrf),
+        ).status_code
+        == 200
+    )
+    view = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+
+    class Boom(ScriptedProbe):
+        def request(self, endpoint, method: str, path: str, *, ca_file: str | None, timeout: float):
+            if method == "POST" and path == "/-/reload":
+                raise OSError("reload failed")
+            return super().request(endpoint, method, path, ca_file=ca_file, timeout=timeout)
+
+    probe_boom = Boom(root)
+    with pytest.raises(OSError):
+        publish_integration(
+            engine,
+            settings,
+            _principal(user),
+            probe_boom,
+            prom_id=UUID(prom_id),
+            version=int(view.json()["version"]),
+            expected_epoch=epoch,
+            expected_revision=0,
+            request_id=UUID("00000000-0000-4000-8000-0000000000d1"),
+        )
+    with engine.connect() as conn:
+        fence = conn.execute(
+            text("SELECT fence, state FROM cluster_config_state WHERE prom_id = :id"),
+            {"id": prom_id},
+        ).one()
+    assert fence.state == "UNKNOWN"
+    assert int(fence.fence) >= 1
+    blocked = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+    assert blocked.json()["config_state"]["state"] == "UNKNOWN"
+    assert blocked.json()["config_state"]["blocked"] is True
+    assert blocked.json()["status"] == "UNKNOWN"
+
+
+def _principal(user: dict) -> Principal:
+    return Principal(
+        user_id=UUID(user["user_id"]),
+        username="prom.admin",
+        display_name=user["display_name"],
+        enabled=True,
+        auth_epoch=user["auth_epoch"],
+        version=1,
+        role_ids=(),
+        role_codes=tuple(user["role_codes"]),
+        grant_pairs=frozenset(
+            (item["permission"], UUID(item["scope_id"])) for item in user["grants"]
+        ),
+        global_permissions=frozenset(user["global_permissions"]),
+        held_permission_codes=frozenset(
+            {item["permission"] for item in user["grants"]} | set(user["global_permissions"])
+        ),
+        landing_route=user["landing_route"],
+    )
+
+
+def _config_row(engine, prom_id: str) -> tuple[UUID, int, int]:
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT s.fence, s.state, s.applied_artifact_id, a.revision
+                FROM cluster_config_state s
+                LEFT JOIN config_artifacts a ON a.id = s.applied_artifact_id
+                WHERE s.prom_id = :id
+                """
+            ),
+            {"id": prom_id},
+        ).one()
+    assert row.state == "SUCCEEDED"
+    assert row.applied_artifact_id is not None
+    return row.applied_artifact_id, int(row.revision), int(row.fence)
 
 
 def _bootstrap_duty(client: TestClient, engine, csrf: str) -> None:

@@ -28,6 +28,8 @@ from app.domains.integration.render import render_scrape_config
 from app.domains.integration.repository import (
     artifact_revision,
     bump_epoch,
+    cas_config_state,
+    claim_cluster_version,
     db_now,
     get_cluster,
     get_target,
@@ -569,6 +571,12 @@ def publish_integration(
                 "VERSION_CONFLICT",
                 details={"current_version": int(locked["version"])},
             )
+        if locked["config_state"] == "APPLYING":
+            raise AppError(409, "INVALID_STATE", "已有发布正在进行")
+        if claim_cluster_version(conn, prom_id, version) is None:
+            fresh = get_cluster(conn, prom_id)
+            current_version = None if fresh is None else int(fresh["version"])
+            raise AppError(409, "VERSION_CONFLICT", details={"current_version": current_version})
         applied = artifact_revision(conn, locked["applied_artifact_id"])
         if applied != expected_revision:
             raise AppError(409, "VERSION_CONFLICT", details={"current_revision": applied})
@@ -659,6 +667,9 @@ def publish_integration(
                 outcome, detail = _verify_release(settings, probe, endpoint, marker, instances)
             if outcome != "OK":
                 adapter.restore_live(prom_id, previous)
+                if not _rollback_confirmed(settings, probe, endpoint, marker):
+                    outcome = "UNKNOWN"
+                    detail = {**detail, "rollback": "unconfirmed"}
             else:
                 adapter.write_active(
                     prom_id,
@@ -672,11 +683,36 @@ def publish_integration(
             scope_id=scope_id,
             artifact_id=artifact_id,
             epoch=expected_epoch,
+            baseline_fence=expected_fence,
             fence=expected_fence,
             digest=digest,
             outcome="REJECTED",
             blocked=False,
             detail={"code": exc.code},
+            instances=instances,
+            request_id=request_id,
+            revision=revision,
+        )
+        raise
+    except Exception as exc:
+        restored = True
+        try:
+            adapter.restore_live(prom_id, previous)
+        except Exception:
+            restored = False
+        _finish_publish(
+            engine,
+            caller,
+            prom_id=prom_id,
+            scope_id=scope_id,
+            artifact_id=artifact_id,
+            epoch=expected_epoch,
+            baseline_fence=expected_fence,
+            fence=new_fence,
+            digest=digest,
+            outcome="UNKNOWN",
+            blocked=True,
+            detail={"reason": type(exc).__name__, "restored": restored},
             instances=instances,
             request_id=request_id,
             revision=revision,
@@ -689,6 +725,7 @@ def publish_integration(
         scope_id=scope_id,
         artifact_id=artifact_id,
         epoch=expected_epoch,
+        baseline_fence=expected_fence,
         fence=new_fence,
         digest=digest,
         outcome=outcome,
@@ -729,6 +766,7 @@ def _finish_publish(
     scope_id: UUID,
     artifact_id: UUID,
     epoch: int,
+    baseline_fence: int,
     fence: int,
     digest: str,
     outcome: str,
@@ -748,31 +786,68 @@ def _finish_publish(
         locked = lock_cluster(conn, prom_id)
         if locked is None:
             raise AppError(404, "NOT_FOUND")
+        current_fence = int(locked["fence"])
+        owns = current_fence == baseline_fence and locked["config_state"] == "APPLYING"
+        decreases_fence = outcome != "REJECTED" and fence < baseline_fence
+        if not owns or decreases_fence:
+            stale_detail = {**detail, "stale": True, "current_fence": current_fence}
+            _append_fence_audit(
+                conn,
+                caller,
+                prom_id=prom_id,
+                scope_id=scope_id,
+                artifact_id=artifact_id,
+                request_id=request_id,
+                revision=revision,
+                fence=current_fence,
+                outcome="REJECTED",
+                event_outcome="REJECTED",
+                detail=stale_detail,
+            )
+            return
         same_epoch = int(locked["config_epoch"]) == epoch
         applied_id = (
             artifact_id if outcome == "OK" and same_epoch else locked["applied_artifact_id"]
         )
         values: dict[str, Any] = {
-            "fence": fence,
             "blocked": blocked,
             "state": state_name,
             "desired_artifact_id": artifact_id,
             "applied_artifact_id": applied_id,
             "observed_hash": digest if outcome == "OK" else locked["observed_hash"],
         }
+        # REJECTED 不写 fence，避免把已成功的代次退回预期旧值。
+        if outcome != "REJECTED" and fence > baseline_fence:
+            values["fence"] = fence
         if outcome == "OK":
             values["last_verified_at"] = db_now(conn)
-        update_state(conn, prom_id, values)
-        insert_fence_event(
+        if cas_config_state(conn, prom_id, baseline_fence=baseline_fence, values=values) != 1:
+            _append_fence_audit(
+                conn,
+                caller,
+                prom_id=prom_id,
+                scope_id=scope_id,
+                artifact_id=artifact_id,
+                request_id=request_id,
+                revision=revision,
+                fence=current_fence,
+                outcome="REJECTED",
+                event_outcome="REJECTED",
+                detail={**detail, "stale": True, "current_fence": current_fence},
+            )
+            return
+        _append_fence_audit(
             conn,
-            {
-                "prom_id": prom_id,
-                "fence": fence,
-                "artifact_id": artifact_id,
-                "phase": "verify" if outcome != "REJECTED" else "apply",
-                "outcome": event_outcome,
-                "detail": detail,
-            },
+            caller,
+            prom_id=prom_id,
+            scope_id=scope_id,
+            artifact_id=artifact_id,
+            request_id=request_id,
+            revision=revision,
+            fence=fence if outcome != "REJECTED" else current_fence,
+            outcome=outcome,
+            event_outcome=event_outcome,
+            detail=detail,
         )
         if same_epoch and outcome == "OK":
             upsert_check(
@@ -824,19 +899,75 @@ def _finish_publish(
                 detail=detail,
             )
             set_status(conn, prom_id, epoch, "DEGRADED")
-        insert_audit(
-            conn,
-            scope_id=scope_id,
-            actor_id=caller.user_id,
-            actor_type="USER",
-            action="integration.publish.verify",
-            object_type="config_artifact",
-            object_id=artifact_id,
-            request_id=request_id,
-            result="SUCCESS" if outcome == "OK" else "FAILURE",
-            before=None,
-            after={"outcome": outcome, "fence": fence, "revision": revision},
-        )
+
+
+def _append_fence_audit(
+    conn: Any,
+    caller: Principal,
+    *,
+    prom_id: UUID,
+    scope_id: UUID,
+    artifact_id: UUID,
+    request_id: UUID,
+    revision: int,
+    fence: int,
+    outcome: str,
+    event_outcome: str,
+    detail: dict[str, Any],
+) -> None:
+    insert_fence_event(
+        conn,
+        {
+            "prom_id": prom_id,
+            "fence": fence,
+            "artifact_id": artifact_id,
+            "phase": "verify" if outcome not in {"REJECTED"} else "apply",
+            "outcome": event_outcome,
+            "detail": detail,
+        },
+    )
+    insert_audit(
+        conn,
+        scope_id=scope_id,
+        actor_id=caller.user_id,
+        actor_type="USER",
+        action="integration.publish.verify",
+        object_type="config_artifact",
+        object_id=artifact_id,
+        request_id=request_id,
+        result="SUCCESS" if outcome == "OK" else "FAILURE",
+        before=None,
+        after={
+            "outcome": outcome,
+            "fence": fence,
+            "revision": revision,
+            "stale": bool(detail.get("stale")),
+        },
+    )
+
+
+def _rollback_confirmed(settings: Settings, probe: Probe, endpoint: Any, marker: str) -> bool:
+    reload = probe.request(
+        endpoint,
+        "POST",
+        "/-/reload",
+        ca_file=_ca_file(settings),
+        timeout=settings.prom_http_timeout_seconds,
+    )
+    if reload.ambiguous or reload.error_code is not None or reload.status not in {200, 204}:
+        return False
+    config = probe.request(
+        endpoint,
+        "GET",
+        "/api/v1/status/config",
+        ca_file=_ca_file(settings),
+        timeout=settings.prom_http_timeout_seconds,
+    )
+    if config.ambiguous or config.error_code is not None or config.status != 200:
+        return False
+    if marker and marker in _config_text(config.body):
+        return False
+    return True
 
 
 def _verify_release(
@@ -1135,6 +1266,8 @@ def _locked_visible(conn: Any, caller: Principal, prom_id: UUID) -> dict[str, An
 
 
 def _reject_blocked(locked: dict[str, Any]) -> None:
+    if locked["config_state"] == "APPLYING":
+        raise AppError(409, "INVALID_STATE", "已有发布正在进行")
     if locked["blocked"] or locked["status"] == "UNKNOWN" or locked["config_state"] == "UNKNOWN":
         raise AppError(409, "UNKNOWN_BLOCKED")
 

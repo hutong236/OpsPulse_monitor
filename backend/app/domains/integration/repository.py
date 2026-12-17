@@ -343,6 +343,54 @@ def bump_epoch(conn: Connection, prom_id: UUID, version: int) -> dict[str, Any] 
     )
 
 
+def claim_cluster_version(conn: Connection, prom_id: UUID, version: int) -> int | None:
+    row = _one(
+        conn.execute(
+            text(
+                """
+                UPDATE prom_clusters
+                SET version = version + 1, updated_at = now()
+                WHERE id = :id AND version = :version
+                RETURNING version
+                """
+            ),
+            {"id": prom_id, "version": version},
+        )
+    )
+    if row is None:
+        return None
+    return int(row["version"])
+
+
+def cas_config_state(
+    conn: Connection,
+    prom_id: UUID,
+    *,
+    baseline_fence: int,
+    values: dict[str, Any],
+) -> int:
+    if not values:
+        return 0
+    assignments = ["version = version + 1", "updated_at = now()"]
+    params: dict[str, Any] = {"prom_id": prom_id, "baseline_fence": baseline_fence}
+    for key, value in values.items():
+        assignments.append(f"{key} = :{key}")
+        params[key] = value
+    result = conn.execute(
+        text(
+            f"""
+            UPDATE cluster_config_state
+            SET {", ".join(assignments)}
+            WHERE prom_id = :prom_id
+              AND fence = :baseline_fence
+              AND state = 'APPLYING'
+            """
+        ),
+        params,
+    )
+    return int(result.rowcount or 0)
+
+
 def patch_cluster(
     conn: Connection,
     *,
