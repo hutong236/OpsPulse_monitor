@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref } from "vue";
+import { inject, onMounted, ref, watch } from "vue";
 
 import { ApiError, readCurrentVersion } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -23,6 +23,11 @@ const name = ref("");
 const selectedRole = ref("");
 const selectedScopes = ref<string[]>([]);
 
+function syncSelectedScopes(): void {
+  const role = roles.value.find((item) => item.id === selectedRole.value);
+  selectedScopes.value = role ? [...role.scope_ids] : [];
+}
+
 async function load(): Promise<void> {
   if (!api) return;
   try {
@@ -32,6 +37,7 @@ async function load(): Promise<void> {
     ]);
     roles.value = [...rolePage.items];
     scopes.value = [...scopePage.items];
+    syncSelectedScopes();
     loaded.value = true;
     if (failure.value?.kind !== "conflict") failure.value = null;
   } catch (error) {
@@ -71,6 +77,10 @@ async function saveScopes(): Promise<void> {
     if (error instanceof ApiError) failure.value = error;
   }
 }
+
+watch(selectedRole, () => {
+  syncSelectedScopes();
+});
 
 onMounted(() => {
   void load();

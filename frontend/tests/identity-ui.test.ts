@@ -7,6 +7,7 @@ import { createApiClient } from "../src/api/client";
 import { apiClientKey } from "../src/api/keys";
 import { createAppRouter } from "../src/app/router";
 import { visibleModuleRoutes } from "../src/app/navigation";
+import RolesView from "../src/domains/admin/RolesView.vue";
 import UsersView from "../src/domains/admin/UsersView.vue";
 import { createRemoteSessionSource, useSessionStore, type SessionState } from "../src/stores/session";
 import LoginView from "../src/views/LoginView.vue";
@@ -240,5 +241,102 @@ describe("admin failures", () => {
     expect(conflict.text()).toContain("用户已更新");
     expect(conflict.text()).toContain("4");
     expect((conflict.get("input[name='username']").element as HTMLInputElement).value).toBe("keep.me");
+  });
+});
+
+describe("role scope editor", () => {
+  it("prefills the selected role scopes and saves that same set", async () => {
+    const roleId = "00000000-0000-4000-8000-0000000000aa";
+    const scopeA = "00000000-0000-4000-8000-0000000000a1";
+    const scopeB = "00000000-0000-4000-8000-0000000000b2";
+    const saved: unknown[] = [];
+    const api = createApiClient({
+      fetchImpl: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "PUT") {
+          saved.push(JSON.parse(String(init.body)));
+          return new Response(
+            JSON.stringify({
+              id: roleId,
+              code: "duty",
+              name: "值班员",
+              system: true,
+              permission_codes: ["alert.read"],
+              scope_ids: [scopeA],
+              version: 2,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/admin/roles")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: roleId,
+                  code: "duty",
+                  name: "值班员",
+                  system: true,
+                  permission_codes: ["alert.read"],
+                  scope_ids: [scopeA],
+                  version: 1,
+                },
+              ],
+              total: 1,
+              page: 1,
+              page_size: 20,
+              as_of: "2026-12-17T00:00:00Z",
+              business_timezone: "Asia/Shanghai",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: scopeA,
+                code: "scopea",
+                name: "范围A",
+                kind: "BUSINESS",
+                enabled: true,
+                version: 1,
+              },
+              {
+                id: scopeB,
+                code: "scopeb",
+                name: "范围B",
+                kind: "BUSINESS",
+                enabled: true,
+                version: 1,
+              },
+            ],
+            total: 2,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-17T00:00:00Z",
+            business_timezone: "Asia/Shanghai",
+          }),
+          { status: 200 },
+        );
+      }),
+    });
+    const wrapper = mount(RolesView, {
+      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    await wrapper.get("select[name='role']").setValue(roleId);
+    await flushPromises();
+
+    const checked = wrapper
+      .findAll("input[type='checkbox']")
+      .filter((box) => (box.element as HTMLInputElement).checked)
+      .map((box) => (box.element as HTMLInputElement).value);
+    expect(checked).toEqual([scopeA]);
+
+    await wrapper.findAll("form")[1]?.trigger("submit");
+    await flushPromises();
+
+    expect(saved).toEqual([{ scope_ids: [scopeA] }]);
   });
 });

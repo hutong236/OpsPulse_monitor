@@ -281,7 +281,7 @@ S0-01（#8）与 S0-02（#9）已在基线中。身份表按设计 01 的 S0 迁
 
 ### 13.1 后端
 
-`cd backend && OPSPULSE_APP_ENV=test .venv/bin/pytest -q`：50 passed。随后补了同源 `Sec-Fetch-Site` 用例，相关两项再跑通过。`ruff check` 与 `ruff format --check` 通过。
+`cd backend && OPSPULSE_APP_ENV=test .venv/bin/pytest -q`：51 passed，含同源 `Sec-Fetch-Site` 用例。`ruff check` 与 `ruff format --check` 通过。
 
 覆盖了空库 `upgrade head` → `downgrade base` → `upgrade head`，以及 `downgrade 0001_platform_schema` 后身份表消失、平台标记表还在。种子是五个系统角色、权限目录和唯一隔离域，用户数为 0。
 
@@ -291,12 +291,12 @@ OpenAPI 连续导出一致，`export_openapi.py --check` 通过。
 
 ### 13.2 前端
 
-`cd frontend && npm test`：11 files，60 tests passed。`vue-tsc --noEmit`、`eslint .`、`npm run check:types` 通过。`vite build` 产出：
+`cd frontend && npm test`：11 files，61 tests passed。`vue-tsc --noEmit`、`eslint .`、`npm run check:types` 通过。`vite build` 产出：
 
 ```text
 dist/index.html                   0.46 kB │ gzip:  0.30 kB
 dist/assets/index-Bqg6eLei.css    1.02 kB │ gzip:  0.51 kB
-dist/assets/index-C6o-MoHr.js   120.80 kB │ gzip: 45.61 kB
+dist/assets/index-benPsrAx.js   120.90 kB │ gzip: 45.64 kB
 ```
 
 `frontend/dist/` 不提交。
