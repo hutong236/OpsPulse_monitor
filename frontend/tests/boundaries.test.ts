@@ -23,13 +23,18 @@ describe("frontend boundaries", () => {
     const banned = ["身份切换", "mockLogin", "switchRole", "localStorage", "v-html", "prototype/"];
 
     expect(files.length).toBeGreaterThan(0);
+    const passwordFiles: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");
       for (const word of banned) {
         expect(text, `${file} contains ${word}`).not.toContain(word);
       }
-      expect(text, file).not.toMatch(/type="password"/);
+      if (text.includes('type="password"')) passwordFiles.push(file);
     }
+    expect(passwordFiles.map((file) => file.split("/").at(-1)).sort()).toEqual([
+      "LoginView.vue",
+      "UsersView.vue",
+    ]);
   });
 
   it("keeps the dev proxy on the api and health prefixes only", () => {

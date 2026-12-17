@@ -30,11 +30,13 @@ make openapi-check
 
 `GET /health/live` 只表示进程存活。`GET /health/ready` 在数据库连不上或 schema 不是唯一 Alembic head 时返回 503。生产默认 `OPSPULSE_EXPOSE_DOCS=false`；`.env.example` 在本地打开文档。配置只读取环境变量，不自动加载 `.env`。`make` 在文件存在时才会 include 它。
 
-回退：`make downgrade` 执行 `alembic downgrade base`。当前只有修订 `0001_platform_schema`，它只删除 `platform_schema_meta`，不删除无关表。Alembic 自己的 `alembic_version` 会留下。不要对已经含有后续业务迁移的库执行 `downgrade base`。应用回退就是停止 API 和 Worker 进程。
+回退：`make downgrade` 执行 `alembic downgrade base`。`0002_identity_rbac` 会删除身份、会话、审计和幂等表；`0001_platform_schema` 再删除 `platform_schema_meta`。无关表会保留，Alembic 自己的 `alembic_version` 会留下。已经有身份数据时先备份。应用回退就是停止 API 和 Worker 进程。
 
 直接依赖里的 `psycopg` / `psycopg-binary` 元数据为 LGPL-3.0-only。这还没有许可证或 ADR 批准。若评审拒绝，回退方式是更换驱动并修改 `postgresql+psycopg://` 方案。FastAPI 0.168.1 传递依赖 `opentelemetry-api`，本骨架不配置导出端点。
 
-仍未创建：会话与 RBAC（[#10](https://github.com/hutong236/OpsPulse_monitor/issues/10)）、后端与前端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Prometheus、Alertmanager 和生产部署。
+身份与 RBAC 的计划见 [docs/plans/issue-10.md](docs/plans/issue-10.md)。第一个管理员用 `python -m app.cli.bootstrap_admin` 创建，口令只来自 `OPSPULSE_BOOTSTRAP_PASSWORD` 或 `--password-stdin`，仓库里没有默认口令。本地 HTTP 的 Cookie 名是 `opspulse_session`；`stage`/`prod` 使用 `__Host-opspulse` 且 `Secure`。DD-02 与 DD-06 仍是 Proposed。
+
+仍未创建：后端与前端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Prometheus、Alertmanager 和生产部署。Issue #10 不因本分支存在而关闭。
 
 ## 前端骨架（S0-02，不是生产完成）
 
@@ -55,7 +57,7 @@ npm run dev
 
 生产同域反代见 `deploy/nginx/opspulse.conf`。Compose 的 Nginx 使用 profile `frontend`，不改变 `make dev-db` 只启动 PostgreSQL 的行为。镜像是 `nginx:stable`，digest 未钉死。本环境没有 Docker，不能实跑 Compose。若本机没有 `nginx` 二进制，就不能把 `nginx -t` 写成通过。
 
-骨架没有登录表单、身份切换或本地假会话。FRS §2.1 的路由已注册，匿名访问进入未认证页。业务页面、会话和五角色验收属于后续 Issue。FR-TECH-02 未关闭。
+`/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles` 和 `/settings/audit` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。没有身份切换。FR-TECH-02 与 FR-ADMIN-01 都未关闭。
 
 回退：停止 Vite 或 Nginx 进程。删除本分支的 `frontend/` 与 `deploy/nginx/` 即回到只有后端骨架的树。依赖回退是恢复 `frontend/package.json` 与 `frontend/package-lock.json`。
 

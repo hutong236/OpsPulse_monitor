@@ -277,8 +277,36 @@ S0-01（#8）与 S0-02（#9）已在基线中。身份表按设计 01 的 S0 迁
 
 ## 13. 验收证据
 
-实现完成并重新运行命令后填写。写计划时尚未执行下列命令。
+环境：Linux，Python 3.12.3，Node v22.24.0，npm 10.9.9，PostgreSQL 16.16，uv 0.13.17。工作目录 `/agent/repos/OpsPulse_monitor`。下面是本分支实际跑过的结果，不是预写的通过记录。
 
-| 命令 | 结果 |
-|---|---|
-| 待运行 | 待记录 |
+### 13.1 后端
+
+`cd backend && OPSPULSE_APP_ENV=test .venv/bin/pytest -q`：50 passed。随后补了同源 `Sec-Fetch-Site` 用例，相关两项再跑通过。`ruff check` 与 `ruff format --check` 通过。
+
+覆盖了空库 `upgrade head` → `downgrade base` → `upgrade head`，以及 `downgrade 0001_platform_schema` 后身份表消失、平台标记表还在。种子是五个系统角色、权限目录和唯一隔离域，用户数为 0。
+
+安全用例在真实 PostgreSQL 上通过 HTTP 执行：成对授权不跨 scope、审计日志跨 scope 为 403/404、禁用和改密后旧 Cookie 401、无 Cookie 401、缺 CSRF 或错误 CSRF 403、审计角色与业务角色同时绑定 409、管理层写范围 403、最后一个角色管理员不能禁用、引导命令拒绝空口令和 `password`，成功时库内是 `$argon2id$` 且 `m=19456`。`UPDATE audit_logs` 被触发器拒绝。
+
+OpenAPI 连续导出一致，`export_openapi.py --check` 通过。
+
+### 13.2 前端
+
+`cd frontend && npm test`：11 files，60 tests passed。`vue-tsc --noEmit`、`eslint .`、`npm run check:types` 通过。`vite build` 产出：
+
+```text
+dist/index.html                   0.46 kB │ gzip:  0.30 kB
+dist/assets/index-Bqg6eLei.css    1.02 kB │ gzip:  0.51 kB
+dist/assets/index-C6o-MoHr.js   120.80 kB │ gzip: 45.61 kB
+```
+
+`frontend/dist/` 不提交。
+
+### 13.3 同域联调
+
+Uvicorn `127.0.0.1:8000` 连接本机 PostgreSQL 16 的 `opspulse` 库。Vite `127.0.0.1:5173` 代理 `/api`。直接访问 API 和经由 Vite 的结果一致：无 Cookie 的 `GET /api/v1/auth/me` 为 401 `AUTH_REQUIRED`；`GET /api/v1/auth/csrf` 为 200，`Set-Cookie` 含 `HttpOnly`、`Path=/`、`SameSite=lax`，本地没有 `Secure` 和 `Domain`；登录为 200，角色 `admin`，落地 `/settings/users`；随后 `GET /auth/me` 轮换 CSRF；不带 CSRF 的 `POST /api/v1/admin/users` 为 403 `CSRF_INVALID`；`POST /auth/logout` 为 204，再读会话为 401。响应带 `X-Request-ID`。口令没有出现在响应体里。
+
+Headless Chrome 打开 `http://127.0.0.1:5173/settings/users`，先到 `/login?return_to=/settings/users`，提交真实表单后进入用户页。`localStorage` 为空。退出后地址是 `/login`。匿名再打开 `/dashboard` 回到 `/login?return_to=/dashboard`。同域 GET `/auth/csrf` 不带 `Origin`，浏览器发送 `Sec-Fetch-Site: same-origin`，服务端接受；`cross-site` 仍是 403。
+
+### 13.4 未执行与未关闭项
+
+没有执行生产部署，没有合并 `main`，没有关闭 Issue #10。DD-02、DD-06 以及其他 ADR 仍是 Proposed。告警、资源、拓扑对象不存在，因此 E2E-08 的业务深链接没有在这里冒充通过。RLS 没有启用。

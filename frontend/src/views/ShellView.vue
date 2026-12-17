@@ -51,7 +51,7 @@ async function checkLive(): Promise<void> {
 <template>
   <section>
     <h1>OpsPulse Monitor</h1>
-    <p>这是 Vue 工程骨架。业务页面尚未交付，当前生产会话固定为未认证。</p>
+    <p>这是 Vue 工程骨架。业务页面尚未交付，会话由服务端决定。</p>
     <button
       type="button"
       data-action="health-live"

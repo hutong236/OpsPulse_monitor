@@ -11,6 +11,7 @@ export interface RequestOptions {
   headers?: HeadersInit;
   signal?: AbortSignal;
   idempotencyKey?: string;
+  csrfToken?: string | null;
 }
 
 export interface ApiClientOptions {
@@ -18,6 +19,7 @@ export interface ApiClientOptions {
   origin?: string;
   csrfToken?: () => string | null;
   timeoutMs?: number;
+  onUnauthenticated?: (error: ApiError) => void;
 }
 
 export interface ApiClient {
@@ -26,6 +28,15 @@ export interface ApiClient {
 }
 
 const SAFE_METHODS = new Set<Method>(["GET", "HEAD"]);
+
+function skipsUnauthenticatedRedirect(path: string): boolean {
+  const pathname = path.split("?")[0];
+  return (
+    pathname === "/api/v1/auth/login" ||
+    pathname === "/api/v1/auth/csrf" ||
+    pathname === "/api/v1/auth/me"
+  );
+}
 
 function rejectedPath(): ApiError {
   return new ApiError({
@@ -79,7 +90,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
     if (!SAFE_METHODS.has(method)) {
       if (init?.body !== undefined) headers.set("content-type", "application/json");
-      const token = options.csrfToken?.() ?? null;
+      const token = init?.csrfToken !== undefined ? init.csrfToken : (options.csrfToken?.() ?? null);
       if (token) headers.set("X-CSRF-Token", token);
       if (init?.idempotencyKey) headers.set("Idempotency-Key", init.idempotencyKey);
     }
@@ -100,7 +111,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (response.status === 204) return undefined as T;
     const bodyText = await response.text();
     if (!response.ok) {
-      throw parseApiError({ status: response.status, headerRequestId, bodyText });
+      const error = parseApiError({ status: response.status, headerRequestId, bodyText });
+      throw error;
     }
     if (!bodyText) return undefined as T;
     try {
@@ -138,7 +150,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         });
         return await readBody<T>(response);
       } catch (error) {
-        if (error instanceof ApiError) throw error;
+        if (error instanceof ApiError) {
+          if (error.kind === "unauthenticated" && !skipsUnauthenticatedRedirect(normalized)) {
+            options.onUnauthenticated?.(error);
+          }
+          throw error;
+        }
         if (callerSignal?.aborted) throw networkError("请求已取消");
       }
     }

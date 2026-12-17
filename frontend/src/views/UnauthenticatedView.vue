@@ -10,8 +10,12 @@ const returnTo = computed(() => {
   const raw = route.query.return_to;
   return safeInternalPath(typeof raw === "string" ? raw : null);
 });
+const loginHref = computed(() =>
+  returnTo.value ? `/login?return_to=${encodeURIComponent(returnTo.value)}` : "/login",
+);
 </script>
 
 <template>
   <UnauthenticatedState :return-to="returnTo" />
+  <a :href="loginHref">前往登录</a>
 </template>

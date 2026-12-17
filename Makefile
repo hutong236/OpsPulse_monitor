@@ -26,7 +26,7 @@ migrate:
 	cd $(BACKEND) && $(BIN)/alembic upgrade head
 
 downgrade:
-	@echo "downgrade base 只撤销本仓库已有迁移。当前仅 0001，不会删除无关业务表。"
+	@echo "downgrade base 会撤销本仓库已有迁移。0002 删除身份表，0001 删除平台标记表，无关表会保留。"
 	cd $(BACKEND) && $(BIN)/alembic downgrade base
 
 api:
