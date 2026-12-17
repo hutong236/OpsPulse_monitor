@@ -276,6 +276,7 @@ Scrape 目标的 `instance` 是 `host:port`，给 Prometheus 用 HTTP 去抓。�
 - Prometheus 的 `/api/v1/status/config` 可能重新序列化 YAML。核验查找嵌入的 `platform_config_sha` 与 `up=1`，不要求响应字节与文件相同。
 - 测试依赖本机可执行 `ip addr add` 与出站下载官方二进制。下载校验失败就让测试失败，不改成假 scrape。
 - 自签测试 CA 只存在测试临时目录，不进仓库，也不能当作生产信任锚。
+- 进程在意图提交之后、收尾之前被硬杀掉，会留下 `APPLYING`。本 Issue 不实现租约超时回收，也不提供人工解除接口。那种残留留给后续发布运维任务处理。请求内能捕获的失败（包括意图提交后解析地址失败）会把状态收成 `FAILED` 且不阻断。
 
 ## 12. 验收门槛
 

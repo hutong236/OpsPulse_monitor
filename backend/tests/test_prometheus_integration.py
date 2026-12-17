@@ -294,6 +294,8 @@ def test_adapter_rejects_escape_and_keeps_previous(tmp_path: Path) -> None:
         adapter.stage_live(cluster, b"safe\n")
     assert decoy.read_bytes() == b"nope"
     assert adapter.read_live(cluster) == b"safe\n"
+    written = live_dir / "prometheus.yml"
+    assert written.stat().st_mode & 0o777 == 0o644
 
 
 def test_checksum_file_resolves_inside_repo() -> None:
@@ -688,6 +690,92 @@ def test_concurrent_publish_does_not_rewind_fence(prom) -> None:
     assert again.status_code == 200, again.text
     assert again.json()["config_state"]["state"] == "SUCCEEDED"
     assert again.json()["config_state"]["fence"] > fence
+
+
+def test_endpoint_failure_after_intent_releases_applying(prom) -> None:
+    client, engine, settings, probe, _root = prom
+    user, scope_id = _operator(client, engine)
+    csrf = user["csrf_token"]
+    created = _create_cluster(client, csrf, scope_id)
+    assert created.status_code == 201, created.text
+    prom_id = created.json()["id"]
+    target = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets",
+        json={"scope_id": scope_id, "job": "node", "instance": f"{TEST_IP}:{EXPORTER_PORT}"},
+        headers=_headers(csrf),
+    )
+    assert target.status_code == 201, target.text
+    mapping = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/targets/{target.json()['id']}/mappings",
+        json={"map_label": "node"},
+        headers=_headers(csrf),
+    )
+    assert mapping.status_code == 201, mapping.text
+    epoch = mapping.json()["config_epoch"]
+    assert (
+        client.post(
+            f"/api/v1/integrations/prometheus/{prom_id}/check",
+            json={"expected_epoch": epoch, "step": "connectivity"},
+            headers=_headers(csrf),
+        ).status_code
+        == 200
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE cluster_config_state SET state = 'APPLYING' WHERE prom_id = :id"),
+            {"id": prom_id},
+        )
+    denied_patch = client.patch(
+        f"/api/v1/integrations/prometheus/{prom_id}",
+        json={"name": "发布中不能改"},
+        headers=_headers(csrf, created.json()["version"]),
+    )
+    assert denied_patch.status_code == 409
+    assert denied_patch.json()["code"] == "INVALID_STATE"
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE cluster_config_state SET state = 'IDLE' WHERE prom_id = :id"),
+            {"id": prom_id},
+        )
+    view = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+    blocked_settings = settings.model_copy(update={"prom_allowlist": ""})
+    with pytest.raises(AppError) as refused:
+        publish_integration(
+            engine,
+            blocked_settings,
+            _principal(user),
+            probe,
+            prom_id=UUID(prom_id),
+            version=int(view.json()["version"]),
+            expected_epoch=epoch,
+            expected_revision=0,
+            request_id=UUID("00000000-0000-4000-8000-0000000000e1"),
+        )
+    assert refused.value.code == "ENDPOINT_REJECTED"
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT fence, state, blocked
+                FROM cluster_config_state
+                WHERE prom_id = :id
+                """
+            ),
+            {"id": prom_id},
+        ).one()
+    assert row.state == "FAILED"
+    assert row.blocked is False
+    assert int(row.fence) == 0
+    fresh = client.get(f"/api/v1/integrations/prometheus/{prom_id}")
+    assert fresh.json()["config_state"]["state"] == "FAILED"
+    again = client.post(
+        f"/api/v1/integrations/prometheus/{prom_id}/publish",
+        json={"expected_epoch": epoch, "expected_revision": 0},
+        headers=_headers(csrf, fresh.json()["version"]),
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["config_state"]["state"] == "SUCCEEDED"
+    assert again.json()["config_state"]["fence"] >= 1
 
 
 def test_publish_exception_does_not_stick_on_applying(prom) -> None:

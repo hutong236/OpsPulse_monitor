@@ -136,6 +136,7 @@ class FileAdapter:
         fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
         try:
             os.write(fd, content)
+            os.fchmod(fd, 0o644)
             os.fsync(fd)
         finally:
             os.close(fd)

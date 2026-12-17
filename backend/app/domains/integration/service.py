@@ -201,6 +201,8 @@ def patch_integration(
     if current is None or not _can_see(caller, scopes):
         raise AppError(404, "NOT_FOUND")
     _require_scope(engine, caller, "integration.manage", scopes[0], request_id, "integration.patch")
+    if current["config_state"] == "APPLYING":
+        raise AppError(409, "INVALID_STATE", "已有发布正在进行")
     if current["blocked"] or current["status"] == "UNKNOWN":
         raise AppError(409, "UNKNOWN_BLOCKED")
     fields: dict[str, Any] = {}
@@ -231,6 +233,16 @@ def patch_integration(
     if not fields:
         return get_integration(engine, caller, prom_id, request_id)
     with engine.begin() as conn:
+        locked = lock_cluster(conn, prom_id)
+        if locked is None:
+            raise AppError(404, "NOT_FOUND")
+        _reject_blocked(locked)
+        if int(locked["version"]) != version:
+            raise AppError(
+                409,
+                "VERSION_CONFLICT",
+                details={"current_version": int(locked["version"])},
+            )
         updated = patch_cluster(conn, prom_id=prom_id, version=version, fields=fields, bump=bump)
         if updated is None:
             fresh = get_cluster(conn, prom_id)
@@ -640,16 +652,19 @@ def publish_integration(
         expected_fence = int(locked["fence"])
         endpoint_url = str(locked["query_endpoint"])
         scope_id = scopes[0]
-    endpoint = _endpoint(settings, endpoint_url)
-    instances = [item["instance"] for item in rendered]
     outcome = "FAIL"
     detail: dict[str, Any] = {}
     new_fence = expected_fence
     previous = b""
+    live_written = False
+    instances: list[str] = []
     try:
+        endpoint = _endpoint(settings, endpoint_url)
+        instances = [item["instance"] for item in rendered]
         with adapter.writer(prom_id):
             new_fence = adapter.write_revision(prom_id, revision, content, expected_fence)
             previous = adapter.stage_live(prom_id, content)
+            live_written = True
             reload = probe.request(
                 endpoint,
                 "POST",
@@ -695,6 +710,25 @@ def publish_integration(
         )
         raise
     except Exception as exc:
+        if not live_written and new_fence == expected_fence:
+            _finish_publish(
+                engine,
+                caller,
+                prom_id=prom_id,
+                scope_id=scope_id,
+                artifact_id=artifact_id,
+                epoch=expected_epoch,
+                baseline_fence=expected_fence,
+                fence=expected_fence,
+                digest=digest,
+                outcome="REJECTED",
+                blocked=False,
+                detail={"reason": type(exc).__name__},
+                instances=[],
+                request_id=request_id,
+                revision=revision,
+            )
+            raise
         restored = True
         try:
             adapter.restore_live(prom_id, previous)
