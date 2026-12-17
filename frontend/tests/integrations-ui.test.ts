@@ -1,0 +1,197 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../src/api/client";
+import { apiClientKey } from "../src/api/keys";
+import IntegrationsView from "../src/domains/integrations/IntegrationsView.vue";
+
+const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
+const SCOPE = "00000000-0000-4000-8000-0000000000a1";
+const CLUSTER = "00000000-0000-4000-8000-0000000000c1";
+
+function cluster(status = "REGISTERED") {
+  return {
+    id: CLUSTER,
+    logical_source_id: "lab.prom",
+    name: "实验室集群",
+    query_endpoint: "https://10.12.0.12:19090",
+    credential_ref: null,
+    adapter_type: "file",
+    config_epoch: 3,
+    ready_epoch: status === "READY" ? 3 : null,
+    status,
+    scrape_interval_seconds: 15,
+    version: 4,
+    scope_ids: [SCOPE],
+    checks: [],
+    config_state: {
+      fence: 1,
+      blocked: false,
+      state: "IDLE",
+      applied_revision: 0,
+      desired_revision: 0,
+    },
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "X-Request-ID": REQUEST_ID },
+  });
+}
+
+describe("prometheus integration page", () => {
+  it("registers a cluster and shows epoch", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown; match: string | null }> = [];
+    const api = createApiClient({
+      csrfToken: () => "csrf-token",
+      fetchImpl: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        calls.push({
+          url,
+          method,
+          body,
+          match: new Headers(init?.headers).get("If-Match"),
+        });
+        if (method === "POST" && url.endsWith("/integrations/prometheus")) {
+          return json(cluster(), 201);
+        }
+        return json({
+          items: [cluster()],
+          total: 1,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-17T00:00:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }),
+    });
+    const wrapper = mount(IntegrationsView, {
+      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("实验室集群");
+    expect(wrapper.text()).toContain("epoch 3");
+    expect(wrapper.text()).toContain("未就绪");
+
+    await wrapper.get("input[name='scope_id']").setValue(SCOPE);
+    await wrapper.get("input[name='logical_source_id']").setValue("lab.prom");
+    await wrapper.get("input[name='cluster_name']").setValue("实验室集群");
+    await wrapper.get("input[name='query_endpoint']").setValue("https://10.12.0.12:19090");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    const posted = calls.find((call) => call.method === "POST");
+    expect(posted?.body).toMatchObject({
+      scope_id: SCOPE,
+      logical_source_id: "lab.prom",
+      query_endpoint: "https://10.12.0.12:19090",
+      scrape_interval_seconds: 15,
+    });
+  });
+
+  it("shows mapping conflict and stale epoch, then publishes with the current epoch", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown; match: string | null }> = [];
+    const api = createApiClient({
+      csrfToken: () => "csrf-token",
+      fetchImpl: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        calls.push({
+          url,
+          method,
+          body,
+          match: new Headers(init?.headers).get("If-Match"),
+        });
+        if (url.endsWith("/mappings") && method === "POST") {
+          return json(
+            {
+              code: "MAPPING_CONFLICT",
+              message: "同源目标映射冲突",
+              request_id: REQUEST_ID,
+              details: { job: "node", instance: "10.12.0.12:19100" },
+            },
+            409,
+          );
+        }
+        if (url.endsWith("/check") && method === "POST") {
+          return json(
+            {
+              code: "STALE_EPOCH",
+              message: "检查代次已过期",
+              request_id: REQUEST_ID,
+              details: { config_epoch: 4, expected_epoch: 3 },
+            },
+            409,
+          );
+        }
+        if (url.endsWith("/publish") && method === "POST") {
+          return json(cluster("READY"));
+        }
+        if (url.endsWith("/targets") && method === "POST") {
+          return json(
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              prom_id: CLUSTER,
+              scope_id: SCOPE,
+              job: "node",
+              instance: "10.12.0.12:19100",
+              enabled: true,
+              version: 1,
+              mapping: null,
+            },
+            201,
+          );
+        }
+        if (url.includes("/targets")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-17T00:00:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json({
+          items: [cluster()],
+          total: 1,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-17T00:00:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }),
+    });
+    const wrapper = mount(IntegrationsView, {
+      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    await wrapper.get("li button").trigger("click");
+    await flushPromises();
+    await wrapper.get("input[name='scope_id']").setValue(SCOPE);
+    await wrapper.get("input[name='instance']").setValue("10.12.0.12:19100");
+    const mappingForm = wrapper.findAll("form").at(2);
+    expect(mappingForm).toBeTruthy();
+    await mappingForm?.trigger("submit");
+    await flushPromises();
+    expect(wrapper.text()).toContain("MAPPING_CONFLICT");
+
+    const check = wrapper.findAll("button").find((button) => button.text() === "连通检查");
+    await check?.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("STALE_EPOCH");
+
+    const publish = wrapper.findAll("button").find((button) => button.text() === "发布并核验");
+    await publish?.trigger("click");
+    await flushPromises();
+    const posted = calls.find((call) => call.url.endsWith("/publish"));
+    expect(posted?.body).toEqual({ expected_epoch: 3, expected_revision: 0 });
+    expect(posted?.match).toBe("4");
+  });
+});

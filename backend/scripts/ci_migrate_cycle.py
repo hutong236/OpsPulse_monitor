@@ -15,7 +15,7 @@ DEFAULT_ADMIN = "postgresql+psycopg://opspulse:opspulse_dev_only@127.0.0.1:5432"
 MAINTENANCE_DBS = ("postgres", "opspulse")
 READY_DBS = ("opspulse_test", "opspulse_migrate")
 CYCLE_DB = "opspulse_ci_cycle"
-HEAD = "0002_identity_rbac"
+HEAD = "0003_prometheus_integration"
 
 
 def _admin_base() -> str:
@@ -145,7 +145,7 @@ def _user_count(database: str) -> int:
 
 def _expect_head(database: str) -> None:
     tables = _tables(database)
-    missing = {"platform_schema_meta", "users"} - tables
+    missing = {"platform_schema_meta", "users", "prom_clusters"} - tables
     if missing:
         raise RuntimeError(f"upgrade head 后缺少表：{sorted(missing)}")
     versions = _versions(database)
@@ -157,7 +157,7 @@ def _expect_head(database: str) -> None:
 
 def _expect_base(database: str) -> None:
     tables = _tables(database)
-    leftover = {"platform_schema_meta", "users"} & tables
+    leftover = {"platform_schema_meta", "users", "prom_clusters"} & tables
     if leftover:
         raise RuntimeError(f"downgrade base 后业务表仍在：{sorted(leftover)}")
 

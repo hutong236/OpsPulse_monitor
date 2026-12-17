@@ -1,0 +1,20 @@
+# 最小 scrape 模板。平台发布时会写入 platform_config_sha，并替换目标。
+# 192.0.2.10 是文档用例地址，不是可连接的内部主机。
+# Exporter 抓取使用 http；平台访问 Prometheus 查询与 reload 必须使用 https。
+global:
+  scrape_interval: 15s
+  external_labels:
+    platform_source_id: example
+    platform_config_sha: "0000000000000000000000000000000000000000000000000000000000000000"
+scrape_configs:
+  - job_name: node
+    metrics_path: /metrics
+    scheme: http
+    static_configs:
+      - targets:
+          - 192.0.2.10:9100
+        labels:
+          platform_target_id: "00000000-0000-4000-8000-000000000000"
+          platform_mapping_id: "00000000-0000-4000-8000-000000000000"
+          platform_map_label: unassigned
+          platform_instance: 192.0.2.10:9100

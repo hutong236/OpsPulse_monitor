@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -40,6 +42,13 @@ class Settings(BaseSettings):
     login_failure_limit: int = Field(default=5, ge=1, le=100)
     login_failure_window_seconds: int = Field(default=60, ge=1, le=3600)
     idempotency_ttl_seconds: int = Field(default=24 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
+    prom_config_root: str = ""
+    prom_allowlist: str = ""
+    prom_allow_cidrs: str = ""
+    prom_ca_file: str = ""
+    prom_http_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    prom_verify_attempts: int = Field(default=20, ge=1, le=60)
+    prom_verify_interval_seconds: float = Field(default=0.5, ge=0, le=5)
 
     @field_validator("database_url")
     @classmethod
@@ -68,6 +77,42 @@ class Settings(BaseSettings):
             tail = item.split("://", 1)[1]
             if "/" in tail or tail == "":
                 raise ValueError("来源不能包含路径")
+        return value
+
+    @field_validator("prom_config_root")
+    @classmethod
+    def absolute_config_root(cls, value: str) -> str:
+        if value == "":
+            return ""
+        if not Path(value).is_absolute():
+            raise ValueError("配置根目录必须是绝对路径")
+        return value
+
+    @field_validator("prom_allowlist")
+    @classmethod
+    def allowlist_shape(cls, value: str) -> str:
+        for part in value.split(","):
+            item = part.strip()
+            if not item:
+                continue
+            if item.count(":") != 1:
+                raise ValueError("白名单必须是 host:port")
+            host, port_text = item.split(":", 1)
+            if host == "" or not port_text.isdigit():
+                raise ValueError("白名单必须是 host:port")
+            port = int(port_text)
+            if port < 1 or port > 65535:
+                raise ValueError("白名单必须是 host:port")
+        return value
+
+    @field_validator("prom_allow_cidrs")
+    @classmethod
+    def cidr_shape(cls, value: str) -> str:
+        for part in value.split(","):
+            item = part.strip()
+            if not item:
+                continue
+            ipaddress.ip_network(item, strict=False)
         return value
 
     @field_validator("business_tz")
