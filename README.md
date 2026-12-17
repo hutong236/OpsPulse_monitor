@@ -1,0 +1,41 @@
+# OpsPulse Monitor
+
+统一监控告警平台（V1.0），基于 Prometheus 与 Alertmanager 的企业内网监控管理平面。
+
+> 当前阶段：需求与系统设计评审。仓库尚未包含应用实现、部署脚本或可运行的测试。
+
+## 核心链路
+
+```mermaid
+flowchart LR
+  E[Exporter / SD] --> P[Prometheus]
+  P --> A[Alertmanager]
+  A --> O[OpsPulse Monitor]
+  O --> N[通知与升级]
+  O --> H[认领 / 恢复 / 关闭]
+  H --> R[报表复盘]
+  O -->|配置发布| P
+```
+
+Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组、抑制、沉默；平台负责纳管、配置、事件化、通知及运维闭环。自动告警仅通过 AM Webhook 接入。
+
+## 文档导航
+
+| 文档 | 说明 |
+|---|---|
+| [产品需求 PRD V1.0](docs/PRD-统一监控告警平台-V1.0.md) | 产品范围、业务规则、非功能与验收 |
+| [功能需求 V1.0](docs/功能需求-统一监控告警平台-V1.0.md) | FR 编号、权限、功能细节、Sprint 切片 |
+| [系统设计 V1.0](docs/系统设计-统一监控告警平台-V1.0.md) | 架构、数据模型、接口、事件引擎、可靠性、安全与待评审决策 |
+
+建议按 PRD → 功能需求 → 系统设计的顺序阅读。系统设计中的候选选型与 ADR 尚待批准；不替代原始需求基线。
+
+## 技术方向
+
+- 前端：Vue 3 SPA。
+- 后端：Python + FastAPI（REST /api/v1）。
+- 监控底座：Prometheus + Alertmanager。
+- 建议评审：PostgreSQL、独立持久化任务 Worker、同域 Session、Compose 开发环境。
+
+## 开发状态
+
+当前处于 Sprint 0 前的设计阶段。待设计评审通过后，建立工程骨架、数据库迁移、OpenAPI、开发联调环境与自动化测试。暂无安装/启动命令。
