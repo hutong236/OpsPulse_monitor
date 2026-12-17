@@ -327,6 +327,16 @@ dist/assets/index-DHSS7IVa.js   126.82 kB │ gzip: 46.93 kB
 | frontend | pass，23s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180/job/154413265188 |
 | supply-chain | pass，27s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180/job/154413264783 |
 
+并发发布修复在 `f39d2ad7675b08417749930965fc45d360d6dbcd`。[Engineering CI run 50086671174](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50086671174) 结论为 success：
+
+| 作业 | 结果 | 链接 |
+|---|---|---|
+| backend | pass，1m6s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50086671174/job/154421515660 |
+| frontend | pass，21s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50086671174/job/154421515506 |
+| supply-chain | pass，27s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50086671174/job/154421514869 |
+
+本地同一修复的 `make ci-backend` 为 71 passed。进行中的发布返回 409，过期收尾不再回写 fence；随后的新发布可以成功。
+
 ### 13.5 未关闭项
 
 没有合并 `main`，没有关闭 Issue #12，没有部署生产。DD-07 以及其他 ADR 仍是 Proposed。READY 只覆盖 connectivity、mapping、publish、scrape_up，不是设计 04 的七步向导。没有生产远端适配器，没有规则编辑。
