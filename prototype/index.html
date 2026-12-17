@@ -18,7 +18,8 @@ function createModel(){
   const resource=e=>m.resources.find(x=>x.id===e.resource);
   const event=id=>m.events.find(x=>x.id===id);
   const stateLabel=e=>({FIRING:"触发中",PROCESSING:"处理中",RECOVERED:"已恢复",CLOSED:"已关闭"})[e.status];
-  const recipients=e=>e.scope==="B"?["admin","manager"]:["duty","owner"];
+  const personFor=(group,fallback,scope)=>{const chosen=Object.keys(m.roles).find(k=>m.roles[k].name===m.groups[group]);return chosen&&m.users[chosen]&&m.roles[chosen].scope.includes(scope)&&chosen!=="audit"?chosen:fallback};
+  const recipients=e=>[...new Set(e.scope==="B"?["admin","manager"]:[personFor("first","duty",e.scope),personFor("owner","owner",e.scope)])];
   function notify(e,stage,channels,people=recipients(e),key=stage){
     if(e.sent.includes(key))return;e.sent.push(key);
     const mute=e.muted&&channels.some(c=>c!=="inbox");
@@ -66,13 +67,13 @@ function createModel(){
   function evaluate(e){
     const age=m.now-e.created;
     if(isActive(e)){
-      if(e.level==="P1"&&e.status==="FIRING"&&age>=5){notify(e,"P1 5分钟一级值班",channels(e),e.scope==="A"?["duty"]:["admin"]);notify(e,"P1 5分钟二级负责人",["wecom"],e.scope==="A"?["owner"]:["admin"])}
-      if(e.level==="P1"&&age>=30)notify(e,"P1 30分钟故障升级",["wecom","sms"],["manager"]);
-      if(e.level==="P2"&&e.status==="FIRING"&&age>=15)notify(e,"P2 15分钟升级",["wecom"],e.scope==="A"?["owner"]:["admin"]);
+      if(e.level==="P1"&&e.status==="FIRING"&&age>=5){notify(e,"P1 5分钟一级值班",channels(e),[personFor("first",e.scope==="A"?"duty":"admin",e.scope)]);notify(e,"P1 5分钟二级负责人",["wecom"],[personFor("second",e.scope==="A"?"owner":"admin",e.scope)])}
+      if(e.level==="P1"&&age>=30)notify(e,"P1 30分钟故障升级",["wecom","sms"],[personFor("manager","manager",e.scope)]);
+      if(e.level==="P2"&&e.status==="FIRING"&&age>=15)notify(e,"P2 15分钟升级",["wecom"],[personFor("owner",e.scope==="A"?"owner":"admin",e.scope)]);
     }
     if(e.status==="RECOVERED"&&e.level==="P1"&&age>=30)notify(e,"待归档提醒",["inbox"],e.owner?[e.owner]:recipients(e));
   }
-  function advance(n){for(let i=0;i<n;i++){m.now++;m.events.forEach(evaluate)}}
+  function advance(n){for(let i=0;i<n;i++){m.now++;for(const w of m.windows)if(w.end<=m.now&&w.state!=="ENDED")w.state="ENDED";m.events.forEach(evaluate)}}
   function claim(e){if(!canWrite(e)||e.status!=="FIRING"||e.owner)return false;e.owner=m.role;e.claimed=m.now;e.status="PROCESSING";line(e,"认领",m.roles[m.role].name);audit("认领",e.id);return true}
   function close(e,reason,description){if(!canWrite(e)||e.status==="CLOSED"||(isActive(e)&&(!reason||!description.trim())))return false;e.status="CLOSED";e.closed=m.now;e.reason=reason||"恢复归档";line(e,"关闭",e.reason+" "+description);audit("关闭",e.id,e.reason);return true}
   function manual(x){if(!m.roles[m.role].write||(!x.resource&&!x.node)||!x.title.trim())return null;const target=m.resources.find(y=>y.id===x.resource)||m.nodes.find(y=>y.id===x.node);if(!target||!visible(target))return null;const e=newEvent({...x,scope:target.scope,kind:"MANUAL"});audit("人工登记",e.id);return e}
@@ -83,8 +84,9 @@ function createModel(){
     vals.push(r.fresh?r.base:"未知");return vals.sort((a,b)=>rank[b]-rank[a])[0];
   }
   function nodeStatus(n){const vals=[];const res=m.resources.find(r=>r.id===n.resource);if(res)vals.push(status(res));for(let e of m.events.filter(e=>e.node===n.id&&isActive(e)))vals.push(["P1","P2"].includes(e.level)?"严重":"预警");return vals.sort((a,b)=>rank[b]-rank[a])[0]||"未知"}
+  function dayContains(t){const start=Math.floor((600+m.now)/1440)*1440-600;return t!==null&&t>=start&&t<start+1440}
   function metrics(){
-    const rr=m.resources.filter(visible),ee=m.events.filter(visible),act=ee.filter(isActive),today=ee.filter(e=>e.created>=-600),closed=ee.filter(e=>e.closed!==null&&e.closed>=-600),same=today.filter(e=>e.status==="CLOSED"),raw=m.raw.filter(x=>visible(x)&&x.status==="firing"&&x.at>=-600),created=raw.filter(x=>x.bucket==="NEW_EVENT");
+    const rr=m.resources.filter(visible),ee=m.events.filter(visible),act=ee.filter(isActive),today=ee.filter(e=>dayContains(e.created)),closed=ee.filter(e=>dayContains(e.closed)),same=today.filter(e=>e.status==="CLOSED"),raw=m.raw.filter(x=>visible(x)&&x.status==="firing"&&dayContains(x.at)),created=raw.filter(x=>x.bucket==="NEW_EVENT");
     const pct=(a,b)=>b?Math.round(a/b*10000)/100:null;
     return {total:rr.length,health:pct(rr.filter(r=>status(r)==="正常").length,rr.length),active:act.length,muted:act.filter(e=>e.muted).length,actionable:act.filter(e=>!e.muted).length,pending:ee.filter(e=>e.status==="RECOVERED").length,residual:ee.filter(residual).length,today:today.length,closed:closed.length,completion:pct(same.length,today.length),compression:raw.length?pct(raw.length-created.length,raw.length):null,raw:raw.length,auto:created.length};
   }
@@ -100,7 +102,7 @@ function createModel(){
     if(action==="new"){x.gen=Math.max(member.gen,m.identities[x.source+"|"+x.fp]?.gen||0)+1;const rr=resource(e);if(rr&&rr.id==="R02")rr.cpu=96}
     if(action==="stale"){x.gen=member.gen-1;x.status="resolved"}
     if(action==="cross"){x.source=x.source+"-other"}
-    if(x.status==="firing"&&m.windows.some(w=>w.resource===x.resource&&["ACTIVE","PARTIAL"].includes(w.state)&&w.state==="ACTIVE")){m.health.unshift({at:m.now,text:"维护窗口阻断模拟投递： "+x.resource});return "AM silence 阻断投递，未写入 raw"}
+    if(x.status==="firing"&&m.windows.some(w=>w.resource===x.resource&&w.state==="ACTIVE"&&m.now<w.end)){m.health.unshift({at:m.now,text:"维护窗口阻断模拟投递： "+x.resource});return "AM silence 阻断投递，未写入 raw"}
     const result=ingest(x);return "已注入 "+x.status+" · "+result.bucket;
   }
   const seed={scope:"A",source:"prom-a",fp:"cpu-01",gen:1,level:"P1",resource:"R02",title:"数据库 CPU 持续超过 90%",ruleVersion:1,ruleExpr:m.rules[0].expr,status:"firing"};
@@ -110,7 +112,7 @@ function createModel(){
   const hist=newEvent({scope:"A",resource:"R01",title:"历史巡检异常（人工）",kind:"MANUAL",level:"P4"});hist.created=-1500;hist.status="CLOSED";hist.closed=-30;hist.reason="恢复归档";hist.recovered=-40;
   m.notices=m.notices.filter(n=>n.event!==hist.id);
   m.audits.push({at:-1,actor:"监控管理员",action:"规则发布",object:"RULE-CPU",detail:"版本 1 已核验",scope:"A"});
-  return Object.assign(m,{scopeName,visible,canWrite,admin,isActive,residual,time,audit,line,resource,event,stateLabel,notify,channels,ingest,advance,claim,close,manual,manualRecover,mute,status,nodeStatus,metrics,simulate});
+  return Object.assign(m,{scopeName,visible,canWrite,admin,isActive,residual,time,audit,line,resource,event,stateLabel,notify,channels,ingest,advance,claim,close,manual,manualRecover,mute,status,nodeStatus,dayContains,metrics,simulate});
 }
 function runChecks(){
   const test=(name,fn)=>{try{if(!fn())throw Error("断言失败");return {name,ok:true}}catch(e){return {name,ok:false,reason:String(e)}}};
@@ -125,7 +127,7 @@ function runChecks(){
     test("聚合部分成员恢复不结束",()=>{let m=createModel();let x={scope:"A",source:"p",fp:"a",gen:1,level:"P2",resource:"R01",title:"A",group:"g",status:"firing"};let a=m.ingest(x);m.ingest({...x,fp:"b"});m.ingest({...x,status:"resolved"});let e=m.event(a.event);let ok=m.isActive(e)&&e.members.length===2;m.ingest({...x,fp:"b",status:"resolved"});return ok&&e.status==="RECOVERED"}),
     test("人工节点事件不生成 raw，且不改变资源健康",()=>{let m=createModel();let n=m.raw.length,e=m.manual({title:"人工节点告警",level:"P2",node:"N4"});return e&&m.raw.length===n&&m.nodeStatus(m.nodes.find(x=>x.id==="N4"))==="严重"&&m.manualRecover(e)}),
     test("管理层只读、负责人不能处置B",()=>{let m=createModel(),e=m.events.find(x=>x.scope==="B");m.role="owner";let a=!m.visible(e)&&!m.claim(e);m.role="manager";return a&&m.visible(e)&&!m.claim(e)}),
-    test("维护阻断模拟投递，不生成raw",()=>{let m=createModel(),e=m.events.find(x=>x.resource==="R02");m.windows.push({resource:"R02",state:"ACTIVE"});let n=m.raw.length;m.simulate(e,"repeat");return m.raw.length===n}),
+    test("维护阻断模拟投递，不生成raw",()=>{let m=createModel(),e=m.events.find(x=>x.resource==="R02");m.windows.push({resource:"R02",state:"ACTIVE",end:30});let n=m.raw.length;m.simulate(e,"repeat");return m.raw.length===n}),
     test("统计压缩率排除resolved、人工",()=>{let m=createModel();let v=m.metrics();let e=m.manual({title:"人工",level:"P4",resource:"R01"});m.manualRecover(e);return v.raw===5&&v.auto===2&&v.compression===60&&m.metrics().compression===60})
   ];
 }
@@ -138,7 +140,7 @@ function mount(){
   const names=Object.fromEntries([...nav,...settings].map(x=>[x[0],x[1]]));
   function allowed(p){if(m.role==="audit")return p==="audit";if(settings.some(x=>x[0]===p))return m.admin()||(p==="audit"&&m.role==="manager");return nav.some(x=>x[0]===p)}
   function go(p,f="all"){if(!allowed(p)){flash("当前演示身份无此权限");return}page=p;filter=f;keyword="";resFilter="all";drawer=null;modal=null;render()}
-  function flash(t){toast=t;render();clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>{toast="";render()},3500)}
+  function flash(t,keepForm=false){toast=t;if(!keepForm)render();else {let old=document.querySelector(".toast");if(old)old.remove();let el=document.createElement("div");el.setAttribute("role","status");el.className="toast";el.textContent=t;document.body.appendChild(el)}clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>{toast="";document.querySelector(".toast")?.remove()},3500)}
   function card(title,html,more=""){return `<section class="card"><div class="cardhead"><h3>${title}</h3>${more}</div>${html}</section>`}
   function btn(label,action,cls="",disabled=false){return `<button class="btn ${cls}" data-act="${esc(action)}" ${disabled?"disabled":""}>${esc(label)}</button>`}
   function metric(label,value,sub,act,cls=""){return `<button class="metric ${cls}" data-act="${esc(act)}"><span>${label}</span><strong>${esc(value)}</strong><small>${sub}</small></button>`}
@@ -162,8 +164,8 @@ function mount(){
     return header("资源监控","指标来自模拟采集投影；陈旧与未知不会被当作正常。")+card("资源列表",`<div class="filters"><input id="search" placeholder="搜索名称 / IP / 类型 / 负责人" value="${esc(keyword)}"><select id="resfilter">${opts([["all","全部状态"],...["正常","预警","严重","未知"].map(x=>[x,x])],resFilter)}</select><span class="muted">${rr.length} 项</span></div>${table(["资源名称","类型","健康状态","CPU","内存","采集状态","业务范围",""],resourceRows(rr))}`);
   }
   function alertsPage(){
-    const fm={all:"全部",active:"活动（含静默）",actionable:"需响应",muted:"静默活动",pending:"待归档",residual:"关闭仍 firing",closed:"已关闭"};
-    const ee=visibleEvents().filter(e=>filter==="all"||filter==="active"&&m.isActive(e)||filter==="actionable"&&m.isActive(e)&&!e.muted||filter==="muted"&&m.isActive(e)&&e.muted||filter==="pending"&&e.status==="RECOVERED"||filter==="residual"&&m.residual(e)||filter==="closed"&&e.status==="CLOSED").filter(e=>!keyword||[e.title,e.id,e.level,m.resource(e)?.name||""].some(v=>v.toLowerCase().includes(keyword.toLowerCase())));
+    const fm={all:"全部",active:"活动（含静默）",actionable:"需响应",muted:"静默活动",pending:"待归档",residual:"关闭仍 firing",closed:"已关闭",today:"今日创建",closedtoday:"今日关闭"};
+    const ee=visibleEvents().filter(e=>filter==="all"||filter==="active"&&m.isActive(e)||filter==="actionable"&&m.isActive(e)&&!e.muted||filter==="muted"&&m.isActive(e)&&e.muted||filter==="pending"&&e.status==="RECOVERED"||filter==="residual"&&m.residual(e)||filter==="closed"&&e.status==="CLOSED"||filter==="today"&&m.dayContains(e.created)||filter==="closedtoday"&&m.dayContains(e.closed)).filter(e=>!keyword||[e.title,e.id,e.level,m.resource(e)?.name||""].some(v=>v.toLowerCase().includes(keyword.toLowerCase())));
     return header("告警中心","事件与源状态分离 · 支持认领、关闭、恢复和代次回归",m.roles[m.role].write?btn("＋ 新增告警","manual","primary"):"")+card("告警事件",`<div class="tabs">${Object.entries(fm).map(([k,v])=>`<button data-act="alert:${k}" class="${filter===k?"active":""}">${v}</button>`).join("")}</div><div class="filters"><input id="search" placeholder="搜索告警名称 / ID / 级别 / 资源" value="${esc(keyword)}"><span class="muted">${ee.length} 条 · P1 优先</span></div>${table(["告警 / 业务","级别","生命周期","资源 / 节点","负责人","重复","创建",""],eventRows(ee))}`);
   }
   function topology(){
@@ -180,7 +182,7 @@ function mount(){
   }
   function reports(){
     let v=m.metrics();
-    return header("报表复盘","同一业务范围、观察时间与半开自然日口径；比例零分母显示暂无数据。",btn(reportFixture?"关闭对账样例":"跨日对账样例","reportfixture","primary"))+`<div class="metrics">${metric("今日新增",v.today,"含人工及已关闭","alert:all")}${metric("今日关闭",v.closed,"包含历史事件","alert:closed")}${metric("同批完成率",fmt(v.completion),"同批已关闭 ÷ 今日创建","reportfixture")}${metric("投递压缩率",fmt(v.compression),"1 − 新事件 / firing","reportfixture")}</div>`+
+    return header("报表复盘","同一业务范围、观察时间与半开自然日口径；比例零分母显示暂无数据。",btn(reportFixture?"关闭对账样例":"跨日对账样例","reportfixture","primary"))+`<div class="metrics">${metric("今日新增",v.today,"含人工及已关闭","alert:today")}${metric("今日关闭",v.closed,"包含历史事件","alert:closedtoday")}${metric("同批完成率",fmt(v.completion),"同批已关闭 ÷ 今日创建","reportfixture")}${metric("投递压缩率",fmt(v.compression),"1 − 新事件 / firing","reportfixture")}</div>`+
     (reportFixture?card("独立统计验证样例",`<div class="callout">构造数据：今日收到5条 firing→2自动事件；另1人工；同批关闭2，历史关闭3。</div><div class="metrics">${metric("新增","3","2自动 + 1人工","noop")}${metric("关闭吞吐","5","2同批 + 3历史","noop")}${metric("同批完成率","66.67%","2 ÷ 3","noop")}${metric("压缩率","60%","1 − 2 ÷ 5","noop")}</div><p class="muted">原公式 5 ÷ 3 = 166.67% 不作为完成率。样例不修改当前业务状态。</p>`):"")+
     card("原始投递对账",`<div class="keyval"><span>当前范围 firing 投递</span><b>${v.raw}</b><span>导致新自动事件</span><b>${v.auto}</b><span>人工 / resolved</span><b>不参与压缩率</b></div>${m.admin()?table(["RAW ID","来源","代次","状态","分桶","关联事件"],m.raw.filter(m.visible).slice().reverse().map(x=>cell(x.id,esc(x.source),x.gen,x.status,badge(x.bucket,"gray"),esc(x.event||"—")))):"<p class='muted'>原始投递明细仅监控管理员可查。</p>"}`)+card("事件下钻",table(["告警 / 业务","级别","生命周期","资源 / 节点","负责人","重复","创建",""],eventRows(visibleEvents())));
   }
@@ -200,7 +202,7 @@ function mount(){
   }
   function oncall(){return header("联系人与值班组","配置默认角色收件人；演示数据不包含真实联系方式。")+card("默认值班组",`<div class="formgrid">${Object.entries(m.groups).map(([k,v])=>`<label>${({first:"一级值班",second:"二级负责人",manager:"运维经理",owner:"应用负责人"})[k]}<select id="group-${k}">${opts([["","未配置"],...Object.values(m.roles).filter(x=>x.name!=="审计员").map(x=>[x.name,x.name])],v)}</select></label>`).join("")}</div>${btn("保存值班组","savegroups","primary")}`)}
   function channelPage(){return header("通知渠道","凭证引用为虚构值；测试仅生成模拟结果。")+card("渠道配置",table(["渠道","配置状态","凭证引用","测试"],Object.entries(m.channels).map(([k,v])=>cell(({wecom:"企业微信",sms:"短信",email:"邮件"})[k],badge(v?"已配置":"未配置",v?"green":"orange"),`<code>secret://demo/${k}</code>`,btn(v?"模拟禁用":"模拟启用","channel:"+k)+" "+btn("测试发送","channeltest:"+k,"small")))))+card("测试发送记录",m.testLog.length?m.testLog.map(x=>`<div class="risk">${esc(x)}</div>`).join(""):empty("尚未测试"))}
-  function policies(){return header("通知策略","默认渠道、值班组与升级完整性预检。")+card("默认策略",table(["级别","首次通知","升级"],[cell(severity("P1"),"企微 + 短信","5 min 未认领 / 30 min 仍活动"),cell(severity("P2"),"企微 + 邮件","15 min 未认领"),cell(severity("P3/P4"),"站内","不自动升级")])+`<div class="actions">${btn("预检策略","policycheck","primary")}${btn("管理值班组","go:oncall")}${btn("配置通知渠道","go:channels")}</div><p>${badge(m.policy?"模拟策略已启用":"策略未就绪",m.policy?"green":"orange")}</p><p class="muted">P1 恢复后只保留待归档站内提醒；静默结束仍活动一次补提醒。</p>`)+card("通知发送结果",table(["事件","阶段","渠道","收件人","状态"],m.notices.slice(0,20).map(n=>cell(esc(n.event),esc(n.stage),n.channel,esc(m.roles[n.person]?.name),badge(n.status,n.status==="SENT"?"green":"red")))))}
+  function policies(){return header("通知策略","默认渠道、值班组与升级完整性预检。")+card("默认策略",table(["级别","首次通知","升级"],[cell(severity("P1"),"企微 + 短信","5 min 未认领 / 30 min 仍活动"),cell(severity("P2"),"企微 + 邮件","15 min 未认领"),cell(severity("P3/P4"),"站内","不自动升级")])+`<div class="actions">${btn("预检策略","policycheck","primary")}${btn("管理值班组","go:oncall")}${btn("配置通知渠道","go:channels")}</div><p>${badge(m.policy?"模拟策略已启用":"策略未就绪",m.policy?"green":"orange")}</p><p class="muted">P1 恢复后取消故障升级、满30分钟待归档站内提醒；静默结束仍活动一次补提醒。</p>`)+card("通知发送结果",table(["事件","阶段","渠道","收件人","状态"],m.notices.slice(0,20).map(n=>cell(esc(n.event),esc(n.stage),n.channel,esc(m.roles[n.person]?.name),badge(n.status,n.status==="SENT"?"green":"red")))))}
   function auditPage(){let aa=m.audits.filter(a=>m.roles[m.role].scope.includes(a.scope)).filter(a=>!searchAudit||[a.actor,a.action,a.object,a.detail].some(x=>String(x).includes(searchAudit)));return header("操作审计","只读追溯 · 记录操作者、对象、动作和时间，模拟内容不包含密钥。")+card("审计记录",`<div class="filters"><input id="auditsearch" placeholder="搜索操作者 / 对象 / 动作" value="${esc(searchAudit)}"><span class="muted">${aa.length} 条</span></div>${table(["时间","操作者","动作","对象","摘要"],aa.map(a=>cell(m.time(a.at),esc(a.actor),esc(a.action),esc(a.object),esc(a.detail))))}`)}
   function resourceSettings(){return header("资源与分组","当前模拟资源归属由业务范围约束。")+card("资源映射",table(["资源","业务分组","关键目标","采集"],m.resources.map(r=>cell(esc(r.name),m.scopeName(r.scope),esc(r.ip),badge(r.fresh?"正常":"未知",r.fresh?"green":"gray")))))}
   function users(){return header("用户与角色","以下为演示身份，不是真实认证或安全边界。")+card("身份与范围",table(["身份","业务范围","操作权限","状态"],Object.entries(m.roles).map(([k,v])=>cell(v.name,v.scope.map(m.scopeName).join("、"),v.write?"读写（按模块）":"只读",badge(m.users[k]?"启用":"禁用",m.users[k]?"green":"gray")+" "+btn(m.users[k]?"禁用模拟账号":"启用模拟账号","user:"+k,"small",k==="admin")))))}
@@ -214,7 +216,7 @@ function mount(){
     }
     const e=m.event(drawer.id);if(!e||!m.visible(e))return "";
     const write=m.canWrite(e),ns=m.notices.filter(n=>n.event===e.id);
-    return `<div class="drawer"><div class="drawerhead"><div><small>${e.id} · ${m.scopeName(e.scope)}</small><h2>${esc(e.title)}</h2></div>${btn("✕","dismiss")}</div><div class="drawerbody"><div class="legend">${severity(e.level)}${state(e)}</div><div class="keyval"><span>负责人</span><b>${esc(e.owner?m.roles[e.owner]?.name:"未认领")}</b><span>资源 / 节点</span><b>${esc(m.resource(e)?.name||m.nodes.find(x=>x.id===e.node)?.name||"未绑定")}</b><span>创建 / 最后 firing</span><b>${m.time(e.created)} / ${m.time(e.last)}</b><span>重复投递</span><b>${e.repeat}</b><span>规则版本</span><b>${e.ruleVersion||"不可用 / 人工"}</b></div>${e.ruleExpr?`<pre>${esc(e.ruleExpr)}</pre>`:""}${m.resource(e)?btn("查看资源","resource:"+e.resource,"small"):""}<h3>处置操作</h3><div class="actions">${btn("认领","claim:"+e.id,"primary",!write||e.status!=="FIRING")}${btn("人工恢复","recover:"+e.id,"",!write||e.kind!=="MANUAL"||!m.isActive(e))}${btn("关闭 / 归档","close:"+e.id,"",!write||e.status==="CLOSED")}${m.admin()?btn(e.muted?"结束通知静默":"开启通知静默","mute:"+e.id,"",!m.isActive(e)):""}</div>${write&&e.status!=="CLOSED"?`<div class="filters"><input id="note" placeholder="处理备注"><button class="btn" data-act="note:${e.id}">追加</button></div>`:""}${e.kind==="AUTO"?`<h3>源成员</h3>${table(["来源","指纹","代次","源状态"],e.members.map(a=>cell(esc(a.source),esc(a.fp),a.gen,badge(a.state,a.state==="ACTIVE"?"red":"gray"))))}<div class="simbox"><b>模拟器 · 不属于业务操作权限</b><p>注入虚构 AM 投递，验证代次和恢复行为。</p><div class="actions">${btn("重复 firing","sim:repeat:"+e.id,"small")}${btn("匹配 resolved","sim:resolve:"+e.id,"small")}${btn("新代次 firing","sim:new:"+e.id,"small")}${btn("旧 resolved","sim:stale:"+e.id,"small")}${btn("跨来源 firing","sim:cross:"+e.id,"small")}</div></div>`:""}<h3>时间线</h3><div class="timeline">${e.timeline.slice().reverse().map(t=>`<div><small>${m.time(t.at)}</small><b>${esc(t.action)}</b><p>${esc(t.detail)}</p></div>`).join("")}</div><h3>通知记录</h3>${table(["阶段","渠道","接收人","结果"],ns.map(n=>cell(esc(n.stage),n.channel,esc(m.roles[n.person]?.name),badge(n.status,n.status==="SENT"?"green":"red"))))}</div></div>`;
+    return `<div class="drawer"><div class="drawerhead"><div><small>${e.id} · ${m.scopeName(e.scope)}</small><h2>${esc(e.title)}</h2></div><div class="actions">${btn("+5 min","tick:5","small")}${btn("✕","dismiss")}</div></div><div class="drawerbody"><div class="legend">${severity(e.level)}${state(e)}</div><div class="keyval"><span>负责人</span><b>${esc(e.owner?m.roles[e.owner]?.name:"未认领")}</b><span>资源 / 节点</span><b>${esc(m.resource(e)?.name||m.nodes.find(x=>x.id===e.node)?.name||"未绑定")}</b><span>创建 / 最后 firing</span><b>${m.time(e.created)} / ${m.time(e.last)}</b><span>重复投递</span><b>${e.repeat}</b><span>规则版本</span><b>${e.ruleVersion||"不可用 / 人工"}</b></div>${e.ruleExpr?`<pre>${esc(e.ruleExpr)}</pre>`:""}${m.resource(e)?btn("查看资源","resource:"+e.resource,"small"):""}<h3>处置操作</h3><div class="actions">${btn("认领","claim:"+e.id,"primary",!write||e.status!=="FIRING")}${btn("人工恢复","recover:"+e.id,"",!write||e.kind!=="MANUAL"||!m.isActive(e))}${btn("关闭 / 归档","close:"+e.id,"",!write||e.status==="CLOSED")}${m.admin()?btn(e.muted?"结束通知静默":"开启通知静默","mute:"+e.id,"",!m.isActive(e)):""}</div>${write&&e.status!=="CLOSED"?`<div class="filters"><input id="note" placeholder="处理备注"><button class="btn" data-act="note:${e.id}">追加</button></div>`:""}${e.kind==="AUTO"?`<h3>源成员</h3>${table(["来源","指纹","代次","源状态"],e.members.map(a=>cell(esc(a.source),esc(a.fp),a.gen,badge(a.state,a.state==="ACTIVE"?"red":"gray"))))}${m.roles[m.role].write?`<div class="simbox"><b>模拟器 · 不属于业务操作权限</b><p>注入虚构 AM 投递，验证代次和恢复行为。</p><div class="actions">${btn("重复 firing","sim:repeat:"+e.id,"small")}${btn("匹配 resolved","sim:resolve:"+e.id,"small")}${btn("新代次 firing","sim:new:"+e.id,"small")}${btn("旧 resolved","sim:stale:"+e.id,"small")}${btn("跨来源 firing","sim:cross:"+e.id,"small")}</div></div>`:""}`:""}<h3>时间线</h3><div class="timeline">${e.timeline.slice().reverse().map(t=>`<div><small>${m.time(t.at)}</small><b>${esc(t.action)}</b><p>${esc(t.detail)}</p></div>`).join("")}</div><h3>通知记录</h3>${table(["阶段","渠道","接收人","结果"],ns.map(n=>cell(esc(n.stage),n.channel,esc(m.roles[n.person]?.name),badge(n.status,n.status==="SENT"?"green":"red"))))}</div></div>`;
   }
   function modalView(){
     if(!modal)return "";
@@ -223,14 +225,16 @@ function mount(){
     return "";
   }
   function render(){
+    const oldDrawer=document.querySelector(".drawerbody"),oldScroll=oldDrawer?.scrollTop||0;
     if(!allowed(page))page=m.role==="audit"?"audit":"dashboard";
     const views={dashboard,resources:resourcesPage,alerts:alertsPage,topology,inbox,reports,integrations,"resource-settings":resourceSettings,rules:rulesPage,releases,maintenance,oncall,channels:channelPage,policies,users,system,health:platformHealth,audit:auditPage};
     const navItem=(x)=>`<button class="navitem ${page===x[0]?"selected":""}" data-act="go:${x[0]}"><span>${x[2]||"·"}</span>${esc(x[1])}${x[0]==="inbox"?`<i>${m.notices.filter(n=>n.person===m.role&&n.channel==="inbox"&&!n.read&&n.status==="SENT"&&m.visible(n)).length}</i>`:""}</button>`;
     $("app").innerHTML=`<aside class="sidebar"><div class="brand"><div class="logo">OP</div><div><b>OpsPulse</b><small>MONITOR · V1.0</small></div></div><div class="sidebody">${m.role!=="audit"?`<div class="navlabel">运维工作空间</div>${nav.filter(x=>allowed(x[0])).map(navItem).join("")}`:""}${settings.some(x=>allowed(x[0]))?`<div class="navlabel">管理与审计</div>${settings.filter(x=>allowed(x[0])).map(navItem).join("")}`:""}</div><div class="sidefoot">交互原型 · 本地模拟<br>不连接真实系统</div></aside><main class="main"><div class="topbar"><div><strong>统一监控告警平台</strong><span class="prototype">PROTOTYPE</span></div><div class="actions"><label class="rolelabel">演示身份 <select id="role">${roleOptions()}</select></label><span class="clock">${m.time(m.now)}</span>${btn("+5 min","tick:5","small")}${btn("刷新","refresh","small")}${btn("重置","reset","small")}</div></div><div class="journeybar"><div><span class="eyebrow">用户旅程实验台</span><select id="journey">${opts(journeys.map(j=>[j[0],j[0]+" · "+j[1]]),journey)}</select>${btn("进入","journey","primary small")}</div><p>${esc(journeys.find(j=>j[0]===journey)?.[3])}</p>${btn("模型自检","selftest","small")}</div>${tests.length?card("模型自检（非浏览器端到端测试）",`<div class="testsummary">${tests.filter(t=>t.ok).length}/${tests.length} 通过</div>${tests.map(t=>`<div class="risk">${badge(t.ok?"通过":"失败",t.ok?"green":"red")} ${esc(t.name)} ${esc(t.reason||"")}</div>`).join("")}${btn("收起","hidetests")}`):""}<div class="content">${views[page]()}</div><footer>OpsPulse Monitor · 用户旅程原型 · 构造数据与模拟行为，不用于生产</footer></main>${drawer?'<div class="shade" data-act="dismiss"></div>'+detail():""}${modalView()}${toast?`<div role="status" class="toast">${esc(toast)}</div>`:""}`;
+    const newDrawer=document.querySelector(".drawerbody");if(newDrawer)newDrawer.scrollTop=oldScroll;
   }
   const val=id=>$(id)?.value??"";
   function draft(){let x={...ruleDraft,name:val("ruleName").trim(),resource:val("ruleResource"),metric:val("ruleMetric"),operator:val("ruleOperator"),threshold:Number(val("threshold")),duration:Number(val("duration")),level:val("ruleLevel"),enabled:val("ruleEnabled")==="true",group:val("ruleGroup").trim()};if(!x.name||val("threshold")===""||val("duration")===""||!Number.isFinite(x.threshold)||x.threshold<0||x.threshold>100||!Number.isInteger(x.duration)||x.duration<0||x.duration>1440)return null;let metric=x.metric==="CPU"?'100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))':"100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)";x.expr=metric+" "+x.operator+" "+x.threshold;return x}
-  function setRole(role){if(!m.users[role]){flash("该模拟账号已禁用");return}m.role=role;page=role==="audit"?"audit":"dashboard";filter="all";keyword="";drawer=null;modal=null;render()}
+  function setRole(role){if(!m.users[role]){flash("该模拟账号已禁用");return}m.role=role;page=role==="audit"?"audit":"dashboard";filter="all";keyword="";resFilter="all";searchAudit="";ruleDraft=null;reportFixture=false;drawer=null;modal=null;render()}
   document.addEventListener("change",ev=>{
     let t=ev.target;if(t.id==="role")setRole(t.value);if(t.id==="journey"){journey=t.value;render()}if(t.id==="resfilter"){resFilter=t.value;render()}
   });
@@ -247,39 +251,39 @@ function mount(){
     if(a==="journey"){let j=journeys.find(x=>x[0]===journey);if(["J02","J03","J07","J11"].includes(j[0]))setRole("admin");else if(j[0]==="J00")setRole("audit");else if(j[0]==="J09")setRole("owner");else if(j[0]==="J10")setRole("manager");else setRole("duty");go(j[2]);if(j[0]==="J08"){modal={type:"manual"};render()}if(["J04","J05","J06"].includes(j[0])){drawer={type:"event",id:m.events.find(e=>e.resource==="R02"&&e.kind==="AUTO").id};render()}return}
     if(a==="selftest"){tests=runChecks();render();return}if(a==="hidetests"){tests=[];render();return}
     if(a==="manual"){if(!m.roles[m.role].write)return flash("只读角色不可登记");modal={type:"manual"};render();return}
-    if(a==="submitmanual"){let r=val("manualResource"),n=val("manualNode"),rr=m.resources.find(x=>x.id===r),nn=m.nodes.find(x=>x.id===n);if(rr&&nn&&rr.scope!==nn.scope)return flash("资源与节点必须同一业务范围");let e=m.manual({title:val("manualTitle"),level:val("manualLevel"),resource:r||null,node:n||null,description:val("manualDesc")});if(!e)return flash("请输入标题并选择授权资源或节点");modal=null;page="alerts";filter="all";drawer={type:"event",id:e.id};return flash("人工告警已创建")}
+    if(a==="submitmanual"){let r=val("manualResource"),n=val("manualNode"),rr=m.resources.find(x=>x.id===r),nn=m.nodes.find(x=>x.id===n);if(rr&&nn&&rr.scope!==nn.scope)return flash("资源与节点必须同一业务范围",true);let e=m.manual({title:val("manualTitle"),level:val("manualLevel"),resource:r||null,node:n||null,description:val("manualDesc")});if(!e)return flash("请输入标题并选择授权资源或节点",true);modal=null;page="alerts";filter="all";drawer={type:"event",id:e.id};return flash("人工告警已创建")}
     if(a==="claim")return flash(m.claim(m.event(b))?"认领成功":"状态冲突或无权限，请刷新");
     if(a==="recover")return flash(m.manualRecover(m.event(b))?"人工告警已恢复":"自动事件必须通过源恢复，或当前不可操作");
     if(a==="close"){let e=m.event(b);if(!m.canWrite(e))return flash("只读角色不可关闭");modal={type:"close",id:b};render();return}
-    if(a==="submitclose"){let e=m.event(modal.id),reason=val("closeReason"),desc=val("closeDesc");if(!m.close(e,reason,desc))return flash("活动告警须填写关闭原因及说明");modal=null;return flash("事件已关闭")}
+    if(a==="submitclose"){let e=m.event(modal.id),reason=val("closeReason"),desc=val("closeDesc");if(!m.close(e,reason,desc))return flash("活动告警须填写关闭原因及说明",true);modal=null;return flash("事件已关闭")}
     if(a==="mute"){let e=m.event(b);return flash(m.mute(e,!e.muted)?"通知属性已更新":"无权限或状态不支持")}
     if(a==="note"){let e=m.event(b),s=val("note").trim();if(!m.canWrite(e)||!s||e.status==="CLOSED")return flash("请输入备注或检查权限");m.line(e,"备注",s);m.audit("备注",e.id,s);return flash("已追加备注")}
-    if(a==="sim")return flash(m.simulate(m.event(c),b));
+    if(a==="sim"){let e=m.event(c);if(!m.canWrite(e))return flash("该只读身份不能操作模拟器");return flash(m.simulate(e,b))}
     if(a==="read"){let n=m.notices.find(x=>x.id===b&&x.person===m.role);if(n)n.read=true;render();return}
     if(a==="readall"){m.notices.filter(n=>n.person===m.role&&n.channel==="inbox").forEach(n=>n.read=true);render();return}
     if(a==="reportfixture"){reportFixture=!reportFixture;render();return}if(a==="noop")return;
     if(!m.admin())return flash("仅监控管理员可配置");
     if(a==="newintegration"){m.connect={step:0,checked:false,bound:false,target:false,published:false,verified:false,tested:false,name:"prom-new",endpoint:"https://prom-new.example.invalid",targetAddr:"10.10.1.21:9100",fail:""};return flash("开始新接入演练")}
     if(a==="int"){let x=m.connect;x.name=val("intname");x.endpoint=val("endpoint");x.targetAddr=val("targetAddr");
-      if(b==="register"){if(!x.name||!/^https?:\/\//.test(x.endpoint))return flash("请输入名称和 HTTP(S) 地址");x.step=Math.max(x.step,1);x.fail=""}
+      if(b==="register"){if(!x.name||!/^https?:\/\//.test(x.endpoint))return flash("请输入名称和 HTTP(S) 地址",true);x.step=Math.max(x.step,1);x.fail=""}
       if(b==="fail"){x.fail="TLS_CERT_INVALID（模拟）";x.checked=false;x.bound=false;x.target=false;x.published=false;x.verified=false;x.tested=false;x.step=1;m.health.unshift({at:m.now,text:x.fail})}
       if(b==="check"){x.checked=true;x.fail="";x.step=Math.max(x.step,2)}
       if(b==="bind"){x.bound=true;x.step=Math.max(x.step,3)}
-      if(b==="target"){if(!x.targetAddr)return flash("目标地址不能为空");x.target=true;x.step=Math.max(x.step,4)}
+      if(b==="target"){if(!x.targetAddr)return flash("目标地址不能为空",true);x.target=true;x.step=Math.max(x.step,4)}
       if(b==="publish"){x.published=true;x.step=Math.max(x.step,5)}
       if(b==="verify"){x.verified=true;x.step=Math.max(x.step,6)}
       if(b==="test"){x.tested=true;x.step=7}
       m.audit("接入操作",x.name,b);return flash("接入步骤已更新（模拟）")
     }
-    if(a==="rule"){let x=draft();if(!x)return flash("请检查名称、阈值 0–100 和持续时间");ruleDraft=x;if(b==="preview")return flash("候选草稿已预览，实际版本未变");let r=m.rules[0],v=r.version+1;if(b==="success"){let prev={...r};m.rules[0]={...x,version:v};m.releases.unshift({id:"REL-"+m.next++,version:v,applied:v,at:m.now,state:"SUCCEEDED",detail:"校验与生效核验通过（模拟）",prev});m.audit("规则发布",r.id,"版本 "+v)}else{m.releases.unshift({id:"REL-"+m.next++,version:v,applied:r.version,at:m.now,state:"ROLLED_BACK",detail:"模拟发布失败，已核验上一成功版本",prev:{...r}});m.audit("发布失败回滚",r.id,"生效版本 "+r.version)}go("releases");return flash(b==="success"?"模拟发布成功":"模拟发布失败，上一版本保持生效")}
+    if(a==="rule"){let x=draft();if(!x)return flash("请检查名称、阈值 0–100 和持续时间",true);ruleDraft=x;if(b==="preview")return flash("候选草稿已预览，实际版本未变");let r=m.rules[0],v=r.version+1;if(b==="success"){let prev={...r};m.rules[0]={...x,version:v};m.releases.unshift({id:"REL-"+m.next++,version:v,applied:v,at:m.now,state:"SUCCEEDED",detail:"校验与生效核验通过（模拟）",prev});m.audit("规则发布",r.id,"版本 "+v)}else{m.releases.unshift({id:"REL-"+m.next++,version:v,applied:r.version,at:m.now,state:"ROLLED_BACK",detail:"模拟发布失败，已核验上一成功版本",prev:{...r}});m.audit("发布失败回滚",r.id,"生效版本 "+r.version)}go("releases");return flash(b==="success"?"模拟发布成功":"模拟发布失败，上一版本保持生效")}
     if(a==="rollback"){let r=m.releases.find(x=>x.id===b);if(!r||!r.prev)return flash("无可回退版本");m.rules[0]={...r.prev};r.state="ROLLED_BACK";r.applied=r.prev.version;ruleDraft=null;m.audit("回滚规则",r.id,"版本 "+r.applied);return flash("已模拟回滚")}
-    if(a==="maint"){if(b==="retry"||b==="end"){let w=m.windows.find(x=>x.id===c);if(w)w.state=b==="end"?"ENDED":"ACTIVE";m.audit("维护操作",c,b);return flash("维护状态已更新")}let resource=val("maintResource"),duration=Number(val("maintDuration"));if(!resource||!Number.isInteger(duration)||duration<1)return flash("维护时长必须为正整数");if(b==="preview")return flash("matcher: platform_resource_id="+resource+" · 2 个模拟 AM");m.windows.unshift({id:"MW-"+m.next++,resource,start:m.now,end:m.now+duration,state:b==="partial"?"PARTIAL":"ACTIVE"});m.audit("创建维护",resource,b);return flash("维护窗口已创建（模拟）")}
+    if(a==="maint"){if(b==="retry"||b==="end"){let w=m.windows.find(x=>x.id===c);if(w)w.state=b==="end"?"ENDED":"ACTIVE";m.audit("维护操作",c,b);return flash("维护状态已更新")}let resource=val("maintResource"),duration=Number(val("maintDuration"));if(!resource||!Number.isInteger(duration)||duration<1)return flash("维护时长必须为正整数",true);if(b==="preview")return flash("matcher: platform_resource_id="+resource+" · 2 个模拟 AM",true);m.windows.unshift({id:"MW-"+m.next++,resource,start:m.now,end:m.now+duration,state:b==="partial"?"PARTIAL":"ACTIVE"});m.audit("创建维护",resource,b);return flash("维护窗口已创建（模拟）")}
     if(a==="savegroups"){for(let k of Object.keys(m.groups))m.groups[k]=val("group-"+k);m.policy=false;m.audit("更新值班组","default");return flash("已保存，请重新预检策略")}
     if(a==="channel"){m.channels[b]=!m.channels[b];m.policy=false;m.audit("渠道配置",b);return flash("渠道状态已更新，请预检策略")}
     if(a==="channeltest"){m.testLog.unshift(m.time(m.now)+" · "+b+" · "+(m.channels[b]?"模拟成功":"模拟失败：未配置"));return flash("测试结果已记录")}
     if(a==="policycheck"){m.policy=Object.values(m.channels).every(Boolean)&&Object.values(m.groups).every(Boolean);m.audit("策略预检","default",m.policy?"通过":"缺少必需渠道/收件人");return flash(m.policy?"默认策略预检通过":"缺少必需渠道或收件人")}
     if(a==="user"){m.users[b]=!m.users[b];m.audit("模拟账号状态",b);return flash("已更新模拟账号")}
-    if(a==="savesystem"){let n=Number(val("retention")),f=Number(val("freshness"));if(n<90||f<1||!Number.isInteger(n)||!Number.isInteger(f))return flash("请输入合规的整数参数");m.system={retention:n,freshness:f};m.audit("系统配置","retention",String(n));return flash("模拟配置已保存")}
+    if(a==="savesystem"){let n=Number(val("retention")),f=Number(val("freshness"));if(n<90||f<1||!Number.isInteger(n)||!Number.isInteger(f))return flash("请输入合规的整数参数",true);m.system={retention:n,freshness:f};m.audit("系统配置","retention",String(n));return flash("模拟配置已保存")}
   });
   render();
 }
