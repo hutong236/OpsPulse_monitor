@@ -112,7 +112,7 @@ function createModel(){
   const hist=newEvent({scope:"A",resource:"R01",title:"历史巡检异常（人工）",kind:"MANUAL",level:"P4"});hist.created=-1500;hist.status="CLOSED";hist.closed=-30;hist.reason="恢复归档";hist.recovered=-40;
   m.notices=m.notices.filter(n=>n.event!==hist.id);
   m.audits.push({at:-1,actor:"监控管理员",action:"规则发布",object:"RULE-CPU",detail:"版本 1 已核验",scope:"A"});
-  return Object.assign(m,{scopeName,visible,canWrite,admin,isActive,residual,time,audit,line,resource,event,stateLabel,notify,channels,ingest,advance,claim,close,manual,manualRecover,mute,status,nodeStatus,dayContains,metrics,simulate});
+  return Object.assign(m,{scopeName,visible,canWrite,admin,isActive,residual,time,audit,line,resource,event,stateLabel,notify,eventChannels:channels,ingest,advance,claim,close,manual,manualRecover,mute,status,nodeStatus,dayContains,metrics,simulate});
 }
 function runChecks(){
   const test=(name,fn)=>{try{if(!fn())throw Error("断言失败");return {name,ok:true}}catch(e){return {name,ok:false,reason:String(e)}}};
@@ -128,6 +128,7 @@ function runChecks(){
     test("人工节点事件不生成 raw，且不改变资源健康",()=>{let m=createModel();let n=m.raw.length,e=m.manual({title:"人工节点告警",level:"P2",node:"N4"});return e&&m.raw.length===n&&m.nodeStatus(m.nodes.find(x=>x.id==="N4"))==="严重"&&m.manualRecover(e)}),
     test("管理层只读、负责人不能处置B",()=>{let m=createModel(),e=m.events.find(x=>x.scope==="B");m.role="owner";let a=!m.visible(e)&&!m.claim(e);m.role="manager";return a&&m.visible(e)&&!m.claim(e)}),
     test("维护阻断模拟投递，不生成raw",()=>{let m=createModel(),e=m.events.find(x=>x.resource==="R02");m.windows.push({resource:"R02",state:"ACTIVE",end:30});let n=m.raw.length;m.simulate(e,"repeat");return m.raw.length===n}),
+    test("配置渠道保持独立，禁用短信产生失败记录",()=>{let m=createModel();m.channels.sms=false;let e=m.manual({title:"短信失败演练",level:"P1",resource:"R01"});return m.notices.some(n=>n.event===e.id&&n.channel==="sms"&&n.status==="FAILED")&&m.notices.some(n=>n.event===e.id&&n.channel==="wecom"&&n.status==="SENT")}),
     test("统计压缩率排除resolved、人工",()=>{let m=createModel();let v=m.metrics();let e=m.manual({title:"人工",level:"P4",resource:"R01"});m.manualRecover(e);return v.raw===5&&v.auto===2&&v.compression===60&&m.metrics().compression===60})
   ];
 }
