@@ -374,4 +374,16 @@ leak.txt:1:github-pat
 
 ### 13.5 未执行与未关闭项
 
-没有 Docker，不能把服务容器或镜像 digest 写成已验证。原型工作流和 `prototype/` 没有修改。没有合并 `main`，没有关闭 Issue #11。全部 ADR 仍是 Proposed。`psycopg` / `psycopg-binary` 的 LGPL-3.0-only 仍是待评审。pytest 的 moderate 公告仍在开发依赖里。CI 通过不是生产验收。GitHub Actions 运行链接在工作流实际结束后写入本节和 PR。
+本机没有 Docker，因此第 13.1 节的数据库证据是本机 PostgreSQL 16.16，不是服务容器。服务容器证据来自 GitHub Actions。
+
+[Engineering CI run 50070862958](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50070862958) 在提交 `2e14bc737f101d6b423c774282f2c1e30b38e49a` 上由 `pull_request` 触发，结论 success。三个作业都是 success：
+
+| 作业 | 结果 | 日志里的关键输出 |
+|---|---|---|
+| [backend](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50070862958/job/154365708779) | success | 服务容器 `PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)`，`migrate cycle ok`，ruff 通过，58 passed in 13.05s |
+| [frontend](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50070862958/job/154365708743) | success | `openapi types check ok`，Vitest 12 files / 62 tests passed，`vite v8.4.4`，`dist gate ok` |
+| [supply-chain](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50070862958/job/154365708422) | success | `secret scan ok`，`python audit ok (pip-audit==2.10.1; dev-disclosed=pytest)`，`python licenses ok; pending=psycopg,psycopg-binary`，`npm audit policy ok`，`npm licenses ok` |
+
+每个作业有一条 warning：锁定的 `actions/checkout`、`actions/setup-python`、`actions/setup-node` 仍声明 Node.js 20，运行器把它们强制放到 Node.js 24。作业结论仍是 success。这不是测试失败，也没有为此放宽门禁。
+
+原型工作流和 `prototype/` 没有修改。没有合并 `main`，没有关闭 Issue #11。全部 ADR 仍是 Proposed。`psycopg` / `psycopg-binary` 的 LGPL-3.0-only 仍是待评审。pytest 的 moderate 公告仍在开发依赖里。镜像 digest 仍未钉死。CI 通过不是生产验收。
