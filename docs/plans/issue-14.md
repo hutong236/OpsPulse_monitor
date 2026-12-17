@@ -82,7 +82,7 @@ S1-01（#12）与 S1-02（#13）已在基线中。本迁移从 `0004_resources` 
 
 ### 6.3 模板
 
-`deploy/alertmanager/alertmanager.yml` 与 `GET .../config-template` 都包含 `send_resolved: true`、`max_alerts: 0`、唯一 receiver、`group_by` 含 `alertname` 与 `platform_source_id`。凭证位置只写 `secret://alertmanager/webhook-token`。
+`deploy/alertmanager/alertmanager.yml` 与 `GET .../config-template` 都包含 `send_resolved: true`、`max_alerts: 0`、唯一 receiver、`group_by` 含 `alertname` 与 `platform_source_id`。凭证位置只写 `secret://alertmanager/webhook-token`。生成模板的 webhook URL 使用 `OPSPULSE_PUBLIC_BASE_URL`（默认 `https://opspulse.example.invalid`），不使用 Alertmanager 自己的 `api_endpoint`。
 
 ### 6.4 Webhook v4
 
@@ -213,7 +213,7 @@ AM API 地址复用 `authorize_endpoint`：https、精确 host:port 白名单、
 | 命令 | 结果 |
 |---|---|
 | `python scripts/ci_migrate_cycle.py` | `migrate cycle ok`，head 为 `0005_alertmanager_webhook_inbox` |
-| `make ci-backend` | ruff 通过；pytest `104 passed in 57.99s`；OpenAPI `--check` 通过 |
+| `make ci-backend` | ruff 通过；评审修复后 pytest `108 passed in 50.41s`；OpenAPI `--check` 通过 |
 | `make ci-frontend` | `vue-tsc`、eslint、类型检查、Vitest `70 passed`、`vite build`、dist gate 通过 |
 
 真实 Alertmanager 0.28.1 混合批次与 inhibit 用例在上述 pytest 中通过。GitHub Actions 的 run URL 写在 PR 正文，不另交一次只为贴链接的文档提交。

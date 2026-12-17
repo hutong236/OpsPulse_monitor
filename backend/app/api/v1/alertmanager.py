@@ -27,6 +27,7 @@ from app.api.v1.alertmanager_schemas import (
     WebhookAccepted,
 )
 from app.api.v1.schemas import ErrorBody
+from app.core.failures import AppError
 from app.domains.integration.alertmanager_service import (
     bind_prometheus,
     config_template,
@@ -37,6 +38,7 @@ from app.domains.integration.alertmanager_service import (
     list_alertmanagers,
     list_test_receipts,
     patch_alertmanager,
+    reject_oversized_webhook,
     replay_raw,
     rotate_webhook_token,
 )
@@ -190,7 +192,12 @@ def rotate_token_route(request: Request, am_id: UUID, body: RotateTokenRequest) 
 )
 def config_template_route(request: Request, am_id: UUID) -> Any:
     caller = require_user(request, write=False)
-    return config_template(current_engine(request), caller, am_id)
+    return config_template(
+        current_engine(request),
+        current_settings(request),
+        caller,
+        am_id,
+    )
 
 
 @router.put(
@@ -253,11 +260,22 @@ def list_test_route(request: Request, am_id: UUID) -> Any:
     },
 )
 async def webhook_route(request: Request, am_id: UUID) -> Any:
-    body = await request.body()
     engine = current_engine(request)
     settings = current_settings(request)
     authorization = request.headers.get("authorization")
     request_id = request_uuid(request)
+    try:
+        body = await read_capped_body(request, settings.max_webhook_bytes)
+    except AppError as exc:
+        if exc.status_code == 413:
+            await run_in_threadpool(
+                lambda: reject_oversized_webhook(
+                    engine,
+                    am_id=am_id,
+                    request_id=request_id,
+                )
+            )
+        raise
     return await run_in_threadpool(
         lambda: ingest_webhook(
             engine,
@@ -268,3 +286,22 @@ async def webhook_route(request: Request, am_id: UUID) -> Any:
             request_id=request_id,
         )
     )
+
+
+async def read_capped_body(request: Request, limit: int) -> bytes:
+    """停在 limit+1。Content-Length 超限时不读正文。"""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.strip().isdigit() and int(declared) > limit:
+        raise AppError(413, "PAYLOAD_TOO_LARGE")
+    buf = bytearray()
+    cap = limit + 1
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        room = cap - len(buf)
+        if room <= 0:
+            raise AppError(413, "PAYLOAD_TOO_LARGE")
+        buf.extend(chunk[:room])
+        if len(chunk) > room or len(buf) > limit:
+            raise AppError(413, "PAYLOAD_TOO_LARGE")
+    return bytes(buf)

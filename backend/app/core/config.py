@@ -6,6 +6,7 @@ import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator
@@ -54,6 +55,7 @@ class Settings(BaseSettings):
     max_webhook_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=8 * 1024 * 1024)
     max_alerts_per_batch: int = Field(default=500, ge=1, le=5000)
     raw_lease_seconds: int = Field(default=30, ge=1, le=600)
+    public_base_url: str = "https://opspulse.example.invalid"
 
     @field_validator("database_url")
     @classmethod
@@ -119,6 +121,19 @@ class Settings(BaseSettings):
                 continue
             ipaddress.ip_network(item, strict=False)
         return value
+
+    @field_validator("public_base_url")
+    @classmethod
+    def public_base(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        parts = urlsplit(cleaned)
+        if parts.scheme != "https" or parts.netloc == "":
+            raise ValueError("公开地址必须是 https")
+        if parts.username or parts.password or parts.query or parts.fragment:
+            raise ValueError("公开地址不能包含用户信息")
+        if parts.path not in {"", "/"}:
+            raise ValueError("公开地址不能包含路径")
+        return cleaned
 
     @field_validator("business_tz")
     @classmethod

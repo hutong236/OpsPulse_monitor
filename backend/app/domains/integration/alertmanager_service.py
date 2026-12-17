@@ -333,34 +333,6 @@ def bind_prometheus(
         return body
 
 
-def _rebind_prom(
-    engine: Engine,
-    caller: Principal,
-    prom_id: UUID,
-    am_id: UUID,
-    include: UUID | None,
-    request_id: UUID,
-) -> None:
-    with engine.connect() as conn:
-        am = repo.get_am(conn, am_id)
-        if am is None:
-            raise AppError(404, "NOT_FOUND")
-        existing = repo.bound_prom_ids(conn, am_id)
-        am_version = int(am["version"])
-    if include is None:
-        prom_ids = [item for item in existing if item != prom_id]
-    else:
-        prom_ids = [*existing, prom_id]
-    bind_prometheus(
-        engine,
-        caller,
-        am_id=am_id,
-        version=am_version,
-        prom_ids=prom_ids,
-        request_id=request_id,
-    )
-
-
 def bind_alertmanagers_for_prom(
     engine: Engine,
     caller: Principal,
@@ -376,45 +348,173 @@ def bind_alertmanagers_for_prom(
             "VALIDATION_ERROR",
             details={"errors": [{"field": "am_ids", "reason": "limit"}]},
         )
+    target = am_ids[0] if am_ids else None
     with engine.connect() as conn:
-        prom = get_cluster(conn, prom_id)
-        scopes = [] if prom is None else scope_ids(conn, prom_id)
-        current = None if prom is None else repo.lock_binding_for_prom(conn, prom_id)
-    if prom is None or not _can_see(caller, scopes):
+        preview = get_cluster(conn, prom_id)
+        scopes = [] if preview is None else scope_ids(conn, prom_id)
+        preview_holder = None if preview is None else repo.lock_binding_for_prom(conn, prom_id)
+    if preview is None or not _can_see(caller, scopes):
         raise AppError(404, "NOT_FOUND")
     _require_scope(engine, caller, scopes[0], request_id, "alertmanager.bind")
-    if int(prom["version"]) != version:
-        raise AppError(
-            409,
-            "VERSION_CONFLICT",
-            details={"current_version": int(prom["version"])},
-        )
-    target = am_ids[0] if am_ids else None
-    if current is not None and current != target:
-        _rebind_prom(engine, caller, prom_id, current, None, request_id)
-    if target is not None and current != target:
-        _rebind_prom(engine, caller, prom_id, target, target, request_id)
+    ams_to_lock = sorted({item for item in (preview_holder, target) if item is not None}, key=str)
+    with engine.begin() as conn:
+        locked_ams: dict[UUID, dict[str, Any]] = {}
+        for am_id in ams_to_lock:
+            locked = repo.lock_am(conn, am_id)
+            am_scopes = [] if locked is None else repo.am_scope_ids(conn, am_id)
+            if locked is None or not _can_see(caller, am_scopes):
+                raise AppError(404, "NOT_FOUND")
+            locked_ams[am_id] = locked
+        prom = repo.lock_prom(conn, prom_id)
+        prom_scopes = [] if prom is None else scope_ids(conn, prom_id)
+        if prom is None or not _can_see(caller, prom_scopes):
+            raise AppError(404, "NOT_FOUND")
+        if int(prom["version"]) != version:
+            raise AppError(
+                409,
+                "VERSION_CONFLICT",
+                details={"current_version": int(prom["version"])},
+            )
+        holder = repo.lock_binding_for_prom(conn, prom_id)
+        if holder is not None and holder not in locked_ams:
+            raise AppError(
+                409,
+                "VERSION_CONFLICT",
+                details={"current_version": int(prom["version"])},
+            )
+        if holder == target:
+            return {"prom_id": prom_id, "am_ids": [] if target is None else [target]}
+        if holder is not None:
+            _detach_prom(
+                conn,
+                caller,
+                holder,
+                locked_ams[holder],
+                prom_id,
+                prom_scopes[0],
+                request_id,
+            )
+        if target is not None:
+            _attach_prom(
+                conn,
+                caller,
+                target,
+                locked_ams[target],
+                prom_id,
+                prom_scopes[0],
+                request_id,
+            )
+        repo.invalidate_prom_epoch(conn, prom_id)
     return {"prom_id": prom_id, "am_ids": [] if target is None else [target]}
 
 
-def config_template(engine: Engine, caller: Principal, am_id: UUID) -> dict[str, Any]:
+def _detach_prom(
+    conn: Any,
+    caller: Principal,
+    am_id: UUID,
+    locked: dict[str, Any],
+    prom_id: UUID,
+    scope_id: UUID,
+    request_id: UUID,
+) -> None:
+    existing = repo.bound_prom_ids(conn, am_id)
+    repo.delete_binding(conn, am_id=am_id, prom_id=prom_id)
+    updated = repo.update_am(
+        conn,
+        am_id=am_id,
+        version=int(locked["version"]),
+        fields={},
+        bump=True,
+    )
+    if updated is None:
+        raise _version_conflict(conn, am_id)
+    insert_audit(
+        conn,
+        scope_id=scope_id,
+        actor_id=caller.user_id,
+        actor_type="USER",
+        action="alertmanager.bind",
+        object_type="am_cluster",
+        object_id=am_id,
+        request_id=request_id,
+        result="SUCCESS",
+        before={"prom_ids": [str(item) for item in existing]},
+        after={"prom_ids": [str(item) for item in existing if item != prom_id]},
+    )
+
+
+def _attach_prom(
+    conn: Any,
+    caller: Principal,
+    am_id: UUID,
+    locked: dict[str, Any],
+    prom_id: UUID,
+    scope_id: UUID,
+    request_id: UUID,
+) -> None:
+    existing = [item for item in repo.bound_prom_ids(conn, am_id) if item != prom_id]
+    other = repo.lock_binding_for_prom(conn, prom_id)
+    if other is not None and other != am_id:
+        raise AppError(409, "BINDING_CONFLICT", details={"prom_id": str(prom_id)})
+    repo.insert_binding(
+        conn,
+        binding_id=uuid4(),
+        prom_id=prom_id,
+        am_id=am_id,
+        scope_id=scope_id,
+    )
+    updated = repo.update_am(
+        conn,
+        am_id=am_id,
+        version=int(locked["version"]),
+        fields={},
+        bump=True,
+    )
+    if updated is None:
+        raise _version_conflict(conn, am_id)
+    insert_audit(
+        conn,
+        scope_id=scope_id,
+        actor_id=caller.user_id,
+        actor_type="USER",
+        action="alertmanager.bind",
+        object_type="am_cluster",
+        object_id=am_id,
+        request_id=request_id,
+        result="SUCCESS",
+        before={"prom_ids": [str(item) for item in existing]},
+        after={"prom_ids": [str(item) for item in [*existing, prom_id]]},
+    )
+
+
+def config_template(
+    engine: Engine,
+    settings: Settings,
+    caller: Principal,
+    am_id: UUID,
+) -> dict[str, Any]:
     with engine.connect() as conn:
         row = repo.get_am(conn, am_id)
         scopes = [] if row is None else repo.am_scope_ids(conn, am_id)
         if row is None or not _can_see(caller, scopes):
             raise AppError(404, "NOT_FOUND")
-        endpoint = str(row["api_endpoint"])
     return {
-        "yaml_template": render_template(am_id=am_id, api_endpoint=endpoint),
+        "yaml_template": render_template(
+            am_id=am_id,
+            public_base_url=settings.public_base_url,
+        ),
         "required_refs": [_TEMPLATE_REF],
         "warnings": [
             "send_resolved 必须保持 true",
             "模板只含 secret 引用，不包含 webhook token",
+            "webhook URL 指向平台公开基址，不是 Alertmanager 自身地址",
         ],
     }
 
 
-def render_template(*, am_id: UUID, api_endpoint: str) -> str:
+def render_template(*, am_id: UUID, public_base_url: str) -> str:
+    base = public_base_url.rstrip("/")
+    webhook = f"{base}/api/v1/integrations/alertmanager/{am_id}/webhook"
     return (
         "route:\n"
         "  receiver: opspulse\n"
@@ -425,8 +525,7 @@ def render_template(*, am_id: UUID, api_endpoint: str) -> str:
         "receivers:\n"
         "  - name: opspulse\n"
         "    webhook_configs:\n"
-        "      - url: "
-        f"{api_endpoint}/api/v1/integrations/alertmanager/{am_id}/webhook\n"
+        f"      - url: {webhook}\n"
         "        send_resolved: true\n"
         "        max_alerts: 0\n"
         "        http_config:\n"
@@ -509,6 +608,11 @@ def list_test_receipts(
             for item in repo.list_receipts(conn, am_id)
         ]
     return {"items": items}
+
+
+def reject_oversized_webhook(engine: Engine, *, am_id: UUID, request_id: UUID) -> None:
+    _safe_audit(engine, request_id, am_id, "PAYLOAD_TOO_LARGE", "FAILURE")
+    raise AppError(413, "PAYLOAD_TOO_LARGE")
 
 
 def ingest_webhook(

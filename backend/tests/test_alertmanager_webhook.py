@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -25,12 +26,13 @@ from sqlalchemy.pool import NullPool
 from tests.conftest import run_alembic
 from tests.test_identity_security import ORIGIN, PASSWORD, reset_identity
 
+from app.api.v1.alertmanager import read_capped_body
 from app.core.config import Settings
 from app.core.failures import AppError
 from app.core.logging import JsonFormatter
 from app.domains.identity.catalog import QUARANTINE_SCOPE_ID
 from app.domains.identity.service import bootstrap_admin
-from app.domains.integration.alertmanager_service import claim_raw
+from app.domains.integration.alertmanager_service import claim_raw, render_template
 from app.domains.integration.probe import ProbeResponse
 from app.domains.integration.webhook_validate import parse_webhook
 from app.main import create_app
@@ -267,6 +269,43 @@ def test_illegal_precision_is_rejected_before_storage() -> None:
     assert caught.value.details["errors"][0]["reason"] == "precision"
 
 
+def test_render_template_points_at_opspulse_base() -> None:
+    am_id = UUID("00000000-0000-4000-8000-0000000000aa")
+    rendered = render_template(am_id=am_id, public_base_url="https://opspulse.example.invalid")
+    webhook = f"https://opspulse.example.invalid/api/v1/integrations/alertmanager/{am_id}/webhook"
+    assert webhook in rendered
+    assert "10.14.0.14" not in rendered
+    assert "api_endpoint" not in rendered
+
+
+class _Chunks:
+    def __init__(self, headers: dict[str, str], chunks: list[bytes]) -> None:
+        self.headers = headers
+        self._chunks = chunks
+        self.pulled = 0
+
+    async def stream(self):
+        for chunk in self._chunks:
+            self.pulled += 1
+            yield chunk
+
+
+def test_content_length_rejects_before_reading_body() -> None:
+    request = _Chunks({"content-length": "999999"}, [b"x" * 32, b"y" * 32])
+    with pytest.raises(AppError) as caught:
+        asyncio.run(read_capped_body(request, 100))
+    assert caught.value.status_code == 413
+    assert request.pulled == 0
+
+
+def test_stream_stops_once_cap_is_exceeded() -> None:
+    request = _Chunks({}, [b"a" * 80, b"b" * 80, b"c" * 80])
+    with pytest.raises(AppError) as caught:
+        asyncio.run(read_capped_body(request, 100))
+    assert caught.value.status_code == 413
+    assert request.pulled == 2
+
+
 def test_repository_claims_with_skip_locked() -> None:
     source = (
         REPO_ROOT / "backend" / "app" / "domains" / "integration" / "alertmanager_repository.py"
@@ -292,6 +331,11 @@ def test_token_rotation_rejection_and_template(am) -> None:
     assert "max_alerts: 0" in yaml_text
     assert token not in yaml_text
     assert "secret://alertmanager/webhook-token" in yaml_text
+    webhook = (
+        f"https://opspulse.example.invalid/api/v1/integrations/alertmanager/{created['id']}/webhook"
+    )
+    assert webhook in yaml_text
+    assert created["api_endpoint"] not in yaml_text
 
     missing = _post_webhook(client, created["id"], None, {"version": "4", "alerts": []})
     assert missing.status_code == 401, missing.text
@@ -761,6 +805,97 @@ def test_t18_unknown_source_and_resource_stay_unbound(am) -> None:
     assert row["bucket"] == "QUARANTINE"
     assert row["resource_id"] is None
     assert row["resource_label"] == "not-a-resource"
+
+
+def test_prom_rebind_rejects_stale_version_without_dropping_binding(am) -> None:
+    client, engine, url = am
+    user, scope_id = _operator(client, engine)
+    csrf = user["csrf_token"]
+    prom = _prom(client, csrf, scope_id)
+    first = _am(client, csrf, scope_id, "AM-A")
+    second = _am(client, csrf, scope_id, "AM-B")
+    _bind(client, csrf, first, prom["id"])
+    current = client.get(
+        f"/api/v1/integrations/prometheus/{prom['id']}",
+        headers=_headers(csrf),
+    )
+    assert current.status_code == 200, current.text
+    version = int(current.json()["version"])
+    stale = client.put(
+        f"/api/v1/integrations/prometheus/{prom['id']}/alertmanagers",
+        json={"am_ids": [second["id"]]},
+        headers=_headers(csrf, max(version - 1, 0)),
+    )
+    assert stale.status_code == 409, stale.text
+    assert _bound_am(engine, prom["id"]) == first["id"]
+
+    missing = client.put(
+        f"/api/v1/integrations/prometheus/{prom['id']}/alertmanagers",
+        json={"am_ids": [str(uuid4())]},
+        headers=_headers(csrf, version),
+    )
+    assert missing.status_code == 404, missing.text
+    assert _bound_am(engine, prom["id"]) == first["id"]
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def hold() -> None:
+        local = create_engine(url, poolclass=NullPool)
+        try:
+            with local.begin() as conn:
+                conn.execute(
+                    text("SELECT id FROM prom_clusters WHERE id = :id FOR UPDATE"),
+                    {"id": prom["id"]},
+                )
+                started.set()
+                assert release.wait(5)
+                conn.execute(
+                    text(
+                        """
+                        UPDATE prom_clusters
+                        SET version = version + 1, updated_at = clock_timestamp()
+                        WHERE id = :id
+                        """
+                    ),
+                    {"id": prom["id"]},
+                )
+        finally:
+            local.dispose()
+
+    worker = threading.Thread(target=hold)
+    worker.start()
+    assert started.wait(5)
+    threading.Thread(target=lambda: (time.sleep(0.2), release.set()), daemon=True).start()
+    raced = client.put(
+        f"/api/v1/integrations/prometheus/{prom['id']}/alertmanagers",
+        json={"am_ids": [second["id"]]},
+        headers=_headers(csrf, version),
+    )
+    worker.join(timeout=5)
+    assert raced.status_code == 409, raced.text
+    assert _bound_am(engine, prom["id"]) == first["id"]
+
+    fresh = client.get(
+        f"/api/v1/integrations/prometheus/{prom['id']}",
+        headers=_headers(csrf),
+    )
+    moved = client.put(
+        f"/api/v1/integrations/prometheus/{prom['id']}/alertmanagers",
+        json={"am_ids": [second["id"]]},
+        headers=_headers(csrf, int(fresh.json()["version"])),
+    )
+    assert moved.status_code == 200, moved.text
+    assert _bound_am(engine, prom["id"]) == second["id"]
+
+
+def _bound_am(engine, prom_id: str) -> str | None:
+    with engine.connect() as conn:
+        found = conn.execute(
+            text("SELECT am_id FROM prom_am_bindings WHERE prom_id = :id"),
+            {"id": prom_id},
+        ).scalar_one_or_none()
+    return None if found is None else str(found)
 
 
 def test_migration_downgrade_removes_only_alertmanager_tables(migrate_database_url: str) -> None:
