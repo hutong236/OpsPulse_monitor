@@ -1,0 +1,9 @@
+<template>
+  <section
+    class="state"
+    role="alert"
+  >
+    <h1>页面不存在</h1>
+    <p>这个地址没有对应的功能。</p>
+  </section>
+</template>

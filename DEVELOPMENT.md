@@ -34,16 +34,35 @@ make openapi-check
 
 直接依赖里的 `psycopg` / `psycopg-binary` 元数据为 LGPL-3.0-only。这还没有许可证或 ADR 批准。若评审拒绝，回退方式是更换驱动并修改 `postgresql+psycopg://` 方案。FastAPI 0.168.1 传递依赖 `opentelemetry-api`，本骨架不配置导出端点。
 
-仍未创建：Vue 前端（[#9](https://github.com/hutong236/OpsPulse_monitor/issues/9)）、会话与 RBAC（[#10](https://github.com/hutong236/OpsPulse_monitor/issues/10)）、后端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Nginx、Prometheus、Alertmanager 和生产部署。
+仍未创建：会话与 RBAC（[#10](https://github.com/hutong236/OpsPulse_monitor/issues/10)）、后端与前端 CI（[#11](https://github.com/hutong236/OpsPulse_monitor/issues/11)）、Prometheus、Alertmanager 和生产部署。
+
+## 前端骨架（S0-02，不是生产完成）
+
+计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。
+
+~~~bash
+cd frontend
+npm ci
+npm run typecheck
+npm test
+npm run lint
+npm run check:types
+npm run build
+npm run dev
+~~~
+
+`npm run dev` 监听 `127.0.0.1:5173`，把 `/api` 和 `/health` 代理到 `127.0.0.1:8000`。`make frontend-build` 先执行 `vue-tsc --noEmit`，再执行 `vite build`。产物在 `frontend/dist/`，不提交。类型来自 `backend/openapi/openapi.json`，生成文件是 `frontend/src/api/generated/openapi.ts`。
+
+生产同域反代见 `deploy/nginx/opspulse.conf`。Compose 的 Nginx 使用 profile `frontend`，不改变 `make dev-db` 只启动 PostgreSQL 的行为。镜像是 `nginx:stable`，digest 未钉死。本环境没有 Docker，不能实跑 Compose。若本机没有 `nginx` 二进制，就不能把 `nginx -t` 写成通过。
+
+骨架没有登录表单、身份切换或本地假会话。FRS §2.1 的路由已注册，匿名访问进入未认证页。业务页面、会话和五角色验收属于后续 Issue。FR-TECH-02 未关闭。
+
+回退：停止 Vite 或 Nginx 进程。删除本分支的 `frontend/` 与 `deploy/nginx/` 即回到只有后端骨架的树。依赖回退是恢复 `frontend/package.json` 与 `frontend/package-lock.json`。
 
 ## 尚未创建的生产工程目录
 
 ~~~text
-frontend/
-  package.json
-  src/{app,api,stores,domains,components,composables,styles}/
-  tests/
-deploy/{nginx,prometheus,alertmanager}/
+deploy/{prometheus,alertmanager}/
 docs/{acceptance,runbooks}/
 ~~~
 
