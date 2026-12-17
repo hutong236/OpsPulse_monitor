@@ -296,7 +296,7 @@ Scrape 目标的 `instance` 是 `host:port`，给 Prometheus 用 HTTP 去抓。�
 
 - `scripts/ci_migrate_cycle.py`：PostgreSQL 16.16，输出 `migrate cycle ok`。空库 `upgrade head` → `downgrade base` → `upgrade head` → `upgrade head`，head 为 `0003_prometheus_integration`。
 - ruff check 与 ruff format --check 通过。
-- `pytest -v`：68 passed。其中 Prometheus 专项 10 项通过，包括明文/环回/metadata 拒绝、路径穿越与符号链接拒绝、fence 不匹配不覆盖上版、同源映射 409、改 endpoint 后 `ready_epoch` 为空且旧 epoch 检查返回 `STALE_EPOCH`、并发映射一成一败、错误 CA 的 `TLS_VERIFY_FAILED`、302 不跟随、真实 `node_exporter` 1.8.2 被 Prometheus 2.55.1 scrape 后 `up=1` 且状态 `READY`、UNKNOWN reload 后 live 文件与 `active.json` 仍是上一版。
+- 路径修正后再次 `make ci-backend`：`pytest -v` 69 passed。其中 Prometheus 专项包含明文/环回/metadata 拒绝、路径穿越与符号链接拒绝、fence 不匹配不覆盖上版、同源映射 409、改 endpoint 后 `ready_epoch` 为空且旧 epoch 检查返回 `STALE_EPOCH`、并发映射一成一败、错误 CA 的 `TLS_VERIFY_FAILED`、302 不跟随、真实 `node_exporter` 1.8.2 被 Prometheus 2.55.1 scrape 后 `up=1` 且状态 `READY`、UNKNOWN reload 后 live 文件与 `active.json` 仍是上一版，以及校验文件必须位于仓库根的 `deploy/prometheus/SHA256SUMS`。
 - `export_openapi.py --check` 通过。
 
 ### 13.2 前端
@@ -317,7 +317,15 @@ dist/assets/index-DHSS7IVa.js   126.82 kB │ gzip: 46.93 kB
 
 ### 13.4 GitHub Actions
 
-推送并创建 PR 之后，把实际的 Engineering CI 运行链接补在这里。写本节时运行还没有编号，不预写通过。
+[Engineering CI run 50083593979](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50083593979) 在 `d259fcf` 上失败：`frontend` 与 `supply-chain` 通过，`backend` 为 1 failed / 67 passed。`test_real_node_exporter_scrape_up` 读取了 `/home/runner/work/OpsPulse_monitor/deploy/prometheus/SHA256SUMS`。`BACKEND.parents[1]` 退到了 checkout 的上一级。同一次运行里 `_ensure_alias()` 和证书生成已经执行过去，失败点在读校验文件。ubuntu-24.04 runner 以 root 运行，`iproute2` 的 `ip` 可以给 `lo` 增加 `10.12.0.12/32`；二进制下载到 `/tmp/opspulse-bin`，不依赖预置缓存。
+
+修正为 `BACKEND.parent` 之后，[Engineering CI run 50084359180](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180) 在 `ead702af1537b120f339ac7850ce1bd0dcc6a5c3` 上结论为 success：
+
+| 作业 | 结果 | 链接 |
+|---|---|---|
+| backend | pass，1m1s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180/job/154413264217 |
+| frontend | pass，23s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180/job/154413265188 |
+| supply-chain | pass，27s | https://github.com/hutong236/OpsPulse_monitor/actions/runs/50084359180/job/154413264783 |
 
 ### 13.5 未关闭项
 
