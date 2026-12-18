@@ -137,7 +137,7 @@ def test_rule_migration_downgrades_to_eventization(migrate_database_url: str) ->
             )
         ).scalar()
     engine.dispose()
-    assert version == "0007_rule_drafts"
+    assert version == "0008_rule_releases"
     assert permission == 1
     assert granted == 1
     run_alembic(migrate_database_url, "downgrade", "0006_alert_eventization")
@@ -158,6 +158,9 @@ def test_rule_migration_downgrades_to_eventization(migrate_database_url: str) ->
     assert "rules" not in tables
     assert "rule_versions" not in tables
     assert "rule_targets" not in tables
+    assert "rule_releases" not in tables
+    assert "rule_release_targets" not in tables
+    assert "alert_rule_snapshots" not in tables
     assert permission == 0
     run_alembic(migrate_database_url, "upgrade", "head")
 

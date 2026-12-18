@@ -71,6 +71,9 @@ def reset_identity(url: str) -> None:
             text(
                 """
                 TRUNCATE TABLE
+                    alert_rule_snapshots,
+                    rule_release_targets,
+                    rule_releases,
                     rule_targets,
                     rule_versions,
                     rules,

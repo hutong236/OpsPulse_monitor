@@ -17,6 +17,7 @@ from app.domains.alert.identity import (
     highest_severity,
     severity_of,
 )
+from app.domains.rule.snapshot import attach_event_snapshot
 
 _ACTIVE_LIFECYCLE = frozenset({"FIRING", "PROCESSING"})
 
@@ -739,6 +740,7 @@ def _close_raw(
 ) -> None:
     binding = "UNBOUND"
     reason = None
+    linked = attach_event_snapshot(conn, raw, event_id)
     _store(
         conn,
         raw,
@@ -751,6 +753,7 @@ def _close_raw(
         event_id,
         member_id,
         resource_id,
+        linked,
     )
 
 
@@ -790,6 +793,7 @@ def _store(
     event_id: UUID | None,
     member_id: UUID | None,
     resource_id: UUID | None,
+    linked: dict[str, Any] | None = None,
 ) -> None:
     repo.insert_outcome(
         conn,
@@ -817,6 +821,9 @@ def _store(
             "resource_id": resource_id,
             "source_key": source_key,
             "identity_key": identity_key,
+            "set_rule_link": linked is not None,
+            "rule_version_id": None if linked is None else linked["version_id"],
+            "rule_release_id": None if linked is None else linked["release_id"],
         },
     )
 
@@ -837,6 +844,9 @@ def _restore(conn: Connection, raw_id: UUID, lease_token: UUID) -> None:
             "resource_id": outcome["resource_id"],
             "source_key": outcome["source_key"],
             "identity_key": outcome["identity_key"],
+            "set_rule_link": False,
+            "rule_version_id": None,
+            "rule_release_id": None,
         },
     )
 

@@ -599,6 +599,8 @@ def _rule_payload(row: dict[str, Any], targets: list[dict[str, Any]]) -> dict[st
         "enabled": bool(row["enabled_desired"]),
         "latest_version": int(row["latest_version"]),
         "draft_version_id": row["draft_version_id"],
+        "desired_version_id": row["desired_version_id"],
+        "applied_version_id": row["applied_version_id"],
         "version": int(row["version"]),
         "mode": row["mode"],
         "metric": row["metric"],

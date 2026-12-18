@@ -58,6 +58,7 @@ _MESSAGES = {
     "SOURCE_CONFLICT": "逻辑来源已存在",
     "PATH_REJECTED": "配置路径超出受控目录",
     "FENCE_REJECTED": "外部写入栅栏不匹配",
+    "CAS_REJECTED": "外部制品哈希与预期不一致",
     "UNKNOWN_BLOCKED": "配置状态未知，已阻断写入",
     "VERIFY_FAILED": "配置发布后核验失败",
     "TEMPLATE_REJECTED": "只允许受控指标模板",

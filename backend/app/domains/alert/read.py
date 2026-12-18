@@ -12,6 +12,7 @@ from app.core.failures import AppError
 from app.domains.alert import repository as repo
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
+from app.domains.rule.snapshot import load_snapshot
 
 _LIFECYCLE = frozenset({"FIRING", "PROCESSING", "RECOVERED", "CLOSED"})
 _SEVERITY = frozenset({"P1", "P2", "P3", "P4"})
@@ -19,8 +20,11 @@ _SECRET_PARTS = ("token", "password", "secret", "authorization", "cookie")
 _RULE_SNAPSHOT = {
     "status": "UNAVAILABLE",
     "reason": "HISTORICAL_EXPR_UNVERIFIED",
+    "rule_id": None,
     "version_id": None,
+    "release_id": None,
     "expr": None,
+    "severity": None,
     "for_seconds": None,
     "labels": None,
 }
@@ -80,7 +84,8 @@ def get_event(
         if row is None or not allows(caller, "alert.read", row["scope_id"]):
             raise AppError(404, "NOT_FOUND")
         member = repo.representative_member(conn, event_id)
-    return _detail(row, member)
+        snapshot = load_snapshot(conn, event_id)
+    return _detail(row, member, snapshot)
 
 
 def list_annotations(
@@ -93,9 +98,9 @@ def list_annotations(
     return {
         "event_id": detail["id"],
         "annotations": detail["annotations"],
-        "expr_status": "UNAVAILABLE",
-        "expr": None,
-        "rule_snapshot": dict(_RULE_SNAPSHOT),
+        "expr_status": detail["expr_status"],
+        "expr": detail["expr"],
+        "rule_snapshot": detail["rule_snapshot"],
     }
 
 
@@ -184,23 +189,47 @@ def list_quarantine(
     }
 
 
-def _detail(row: dict[str, Any], member: dict[str, Any] | None) -> dict[str, Any]:
+def _detail(
+    row: dict[str, Any],
+    member: dict[str, Any] | None,
+    snapshot: dict[str, Any] | None,
+) -> dict[str, Any]:
     labels = _public_labels(member.get("labels") if member else None)
     annotations = (
         member.get("annotations") if member and isinstance(member.get("annotations"), dict) else {}
     )
     body = _event_item(row)
+    frozen = _snapshot_payload(snapshot)
     body.update(
         {
             "description": row["description"],
             "labels": labels,
             "annotations": {str(key): str(value) for key, value in annotations.items()},
-            "expr_status": "UNAVAILABLE",
-            "expr": None,
-            "rule_snapshot": dict(_RULE_SNAPSHOT),
+            "expr_status": "VERIFIED" if snapshot else "UNAVAILABLE",
+            "expr": None if snapshot is None else snapshot["expr"],
+            "rule_snapshot": frozen,
         }
     )
     return body
+
+
+def _snapshot_payload(snapshot: dict[str, Any] | None) -> dict[str, Any]:
+    if snapshot is None:
+        return dict(_RULE_SNAPSHOT)
+    return {
+        "status": "VERIFIED",
+        "reason": "PUBLISHED_VERSION",
+        "rule_id": snapshot["rule_id"],
+        "version_id": snapshot["rule_version_id"],
+        "release_id": snapshot["rule_release_id"],
+        "expr": snapshot["expr"],
+        "severity": snapshot["severity"],
+        "for_seconds": int(snapshot["for_seconds"]),
+        "labels": {
+            "platform_rule_id": str(snapshot["rule_id"]),
+            "severity": str(snapshot["severity"]),
+        },
+    }
 
 
 def _event_item(row: dict[str, Any]) -> dict[str, Any]:

@@ -472,6 +472,14 @@ def finish_raw(conn: Connection, values: dict[str, Any]) -> None:
                 resource_id = :resource_id,
                 source_key = :source_key,
                 identity_key = :identity_key,
+                rule_version_id = CASE
+                    WHEN :set_rule_link THEN CAST(:rule_version_id AS uuid)
+                    ELSE rule_version_id
+                END,
+                rule_release_id = CASE
+                    WHEN :set_rule_link THEN CAST(:rule_release_id AS uuid)
+                    ELSE rule_release_id
+                END,
                 processed_at = clock_timestamp(),
                 lease_token = NULL,
                 lease_until = NULL,
