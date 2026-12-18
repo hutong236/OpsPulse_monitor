@@ -92,12 +92,10 @@ const cards = computed(() => [
         <router-link :to="card.to">
           <span
             data-field="card-label"
-            >{{ card.label }}</span
-          >
+          >{{ card.label }}</span>
           <strong
             data-field="card-value"
-            >{{ card.value }}</strong
-          >
+          >{{ card.value }}</strong>
         </router-link>
       </li>
     </ul>

@@ -114,6 +114,7 @@ async function load(refreshProjection: boolean): Promise<void> {
     if (refreshProjection) refresh.lastSuccessAt = body.as_of;
     await router.replace({
       query: {
+        scope_id: listScope.value || undefined,
         search: search.value || undefined,
         status: status.value || undefined,
         page: String(page.value),
