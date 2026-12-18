@@ -34,4 +34,10 @@
 
 ## 复核记录
 
-（实现与独立审查后填写）
+- 实际落点：report/summary.py（单语句卡片聚合）、dashboards.py + dashboard_schemas.py（operation_id=dashboard_summary）、notification/windows.py muted_match（共享静默谓词）、alerts 列表 muted 参数与多值 lifecycle（FIRING,PROCESSING）、frontend/src/domains/dashboard/ 四组件、AlertsView 未恢复/静默筛选。无新表、无迁移（ix_alert_events_created 已覆盖趋势查询）。
+- 静默口径：alert_events.notification_muted 全库无写者，按 windows.muted_match 读取时评估（与 escalation 匹配同口径）。该候选解释待 D07/DD-05 批准时复核；未写事件表，未引入调度器。
+- 初审缺陷与整改：被取消请求抛 ApiError（非 DOMException），旧请求 catch 覆盖新请求状态导致「请求已取消」残留——改为 signal.aborted 静默让位，onMounted 由 scopeId watcher 单一触发；vite preview 补 /api、/health 代理支持构建产物浏览器复核。
+- 测试证据：PG16 五项（R01 恢复样例与卡片=列表一致、R02 静默计数与 422 冲突、自然日趋势、空 scope null 与越权审计、性能基准 <3s）通过；前端 91 项全通过；OpenAPI 5 项通过（路径集合同步 /api/v1/dashboard/summary）；构建与 dist 门禁通过。
+- 浏览器复核（构建 Vue + 真实 API + 独立 PG16 库 opspulse_e2e22，合成数据）：登录与菜单权限裁剪正常；7 卡片初值 25%/2/1/1/0/0；静默下钻列表 1 条与卡片一致、筛选回填「未恢复+静默中」；未恢复下钻 2 条一致；趋势 12-18=2；风险对象严重→预警排序；最新告警打开详情页；确认恢复+模拟采集新鲜 → 健康率 50%、待归档 1；归档后健康率保持 50%、待归档 0、无残留。未发送真实通知。
+- 本地环境限制：promtool 桩与真实 AM/Prom 服务测试在 clean 基线同样失败（可复现、与本次改动无关），按既有边界交 Linux CI。
+- 技术验证不替代 D03/D04/DD-08 及治理 #7 审批；跨阶段联验与最终验收保持开放。
