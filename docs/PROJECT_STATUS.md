@@ -2,8 +2,8 @@
 
 ## 主线与活动任务
 
-- main [83e691a](https://github.com/hutong236/OpsPulse_monitor/commit/83e691a6d5f5b5ad398cf3a52339de5131e7fd16) 已合入 [PR #47](https://github.com/hutong236/OpsPulse_monitor/pull/47)。[工程 CI 50305311566](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50305311566) 通过，后端 157 项、前端 84 项，PG16 迁移和供应链成功。保护规则仍启用。仅限本次的合并授权已用尽。
-- S5-01 · #20 · FR-NOTIFY-01/02 · [独立计划](plans/issue-20.md) · [分支](https://github.com/hutong236/OpsPulse_monitor/tree/issue/20-notification-delivery) · [Draft PR #48](https://github.com/hutong236/OpsPulse_monitor/pull/48)。恢复时核对 [最新 head 检查](https://github.com/hutong236/OpsPulse_monitor/pull/48/checks)。
+- main [11b430e](https://github.com/hutong236/OpsPulse_monitor/commit/11b430e0bdbee9d7d0e903cd68ee23c7b95256f6) 已合入 [PR #48](https://github.com/hutong236/OpsPulse_monitor/pull/48)。[主线 CI 50311093381](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50311093381) 通过，后端 170 项、前端 87 项，迁移与供应链成功。单次合并授权已用尽。
+- S5-02 · #21 · FR-NOTIFY-03/04 · [计划](plans/issue-21.md) · [分支](https://github.com/hutong236/OpsPulse_monitor/tree/issue/21-notification-escalation) · [Draft PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)。实际提交与 CI 以 [PR 检查](https://github.com/hutong236/OpsPulse_monitor/pull/49/checks) 为准。
 - 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程，每小时本机巡检已启用。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
 
@@ -18,9 +18,10 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #12–15 | TESTING | PR #40–43 已合并，资源接入和事件化仍需跨阶段联验 |
 | #16–18 | TESTING | PR #44–46 已合并，规则发布、处置与源残留仍需验收 |
 | #19 | TESTING | PR #47 已合入，保持开放，待 #20、#24 联验与人工验收 |
-| #20 | TESTING | [首轮代码 CI](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50306330200) 对应 76669d6，后续配置变更以 PR #48 最新检查为准。待 DD-05 和供应商审批 |
+| #20 | TESTING | [首轮代码 CI](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50306330200) 对应 76669d6，PR #48 已合入，保持开放，待 DD-05 和供应商审批 |
 | #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动 |
-| #21–23 | BACKLOG | #21 等待 #20，#22 和 #23 等待 #21 |
+| #21 | TESTING | 仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
+| #22–23 | BACKLOG | 等待 #21 阶段合入 |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
 | #26–31 | BACKLOG | 等待 #25 |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |
