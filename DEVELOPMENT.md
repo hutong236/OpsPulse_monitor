@@ -78,6 +78,14 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - P1/P2 仅验证模拟状态。模拟接受记录为 `SIMULATED`，不代表供应商送达。超时且无法确定是否受理、发送中租约失效均保留 `UNKNOWN`，必须持有同域对账权限并提供证据和原因，不能直接重试。发送尝试和结果追加保存。
 - 回退先停消费并禁止新任务写入。已有联系人、渠道、策略或投递历史时保留数据库和兼容读取能力。仅空环境验证降级到 `0010_manual_alerts`，不要为通过降级清除历史。
 
+## S5-02 升级计时和通知静默验证（#21）
+
+[计划](docs/plans/issue-21.md) 对应 FR-NOTIFY-03/04。迁移 `0012_escalation` 依赖 `0011_notifications`。在专用 PG16 测试库中运行 `backend/.venv/bin/pytest backend/tests/test_notification_escalation.py backend/tests/test_migrations.py`。测试会重置测试 schema。
+
+- 在通知策略页配置同域测试窗口。服务端验证 `policy.manage` 和资源范围。创建使用幂等键，修改及停用使用当前版本。该窗口不调用 Alertmanager Silence。
+- 仅本地和测试环境可调用 `POST /api/v1/alerts/{event_id}/notification-preview`。操作会保存验证记录，需要 CSRF、事件读取权限与同域策略权限。指定 P1/P2 合成事件，检查认领前后到期阶段、静默降级和关闭终止。验证记录不代表任何消息已发送。
+- 不接入真实渠道、不自动重放停机期间的通知。默认收件人、跨窗口追赶与恢复关闭竞态仍待批准。停用预览时保留记录，禁止通过删除历史强制降级。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。

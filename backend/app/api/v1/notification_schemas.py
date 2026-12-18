@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from app.api.models import ApiModel
 
@@ -114,3 +114,57 @@ class ContactsPage(ApiModel):
     total: int
     page: int
     page_size: int
+
+
+class WindowMatchers(ApiModel):
+    resource_id: UUID | None = None
+    severity: Literal["P1", "P2", "P3", "P4"] | None = None
+    all_scope: bool = False
+
+
+class WindowInput(ApiModel):
+    scope_id: UUID
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    matchers: WindowMatchers
+    enabled: bool = True
+
+
+class WindowPatch(ApiModel):
+    starts_at: AwareDatetime | None = None
+    ends_at: AwareDatetime | None = None
+    matchers: WindowMatchers | None = None
+    enabled: bool | None = None
+
+
+class WindowInfo(WindowInput):
+    id: UUID
+    version: int
+
+
+class WindowsPage(ApiModel):
+    items: list[WindowInfo]
+    total: int
+    page: int
+    page_size: int
+
+
+class PreviewStage(ApiModel):
+    stage: str
+    interval_key: str
+    due_at: datetime
+    recorded_at: datetime
+    channels: list[str]
+    muted: bool
+    roles: dict[str, list[str]]
+
+
+class StagePreview(ApiModel):
+    event_id: UUID
+    scope_id: UUID
+    as_of: datetime
+    muted: bool
+    eligible: list[str]
+    stages: list[PreviewStage]
+    delivery_enabled: Literal[False]
+    gaps: bool

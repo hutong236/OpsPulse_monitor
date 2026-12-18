@@ -592,7 +592,7 @@ it("opens only the authorized inbox and marks the selected message", async () =>
 });
 
 it("reports unsupported SMS without claiming live verification", async () => {
-  const {wrapper} = await mountAlerts(vi.fn(async () => json({
+  const {wrapper} = await mountAlerts(vi.fn(async (input:RequestInfo|URL) => String(input).includes("notification-windows") ? json({items:[],total:0}) : json({
     issues:["SMS_DISABLED"], routes:{P1:["SMS","WECOM"]}, delivery_enabled:false,
   })), "/settings/notifications", ["policy.manage"]);
   expect(wrapper.text()).toContain("SMS_DISABLED");
@@ -608,4 +608,35 @@ it("retains an alert deep link through authentication", async () => {
   session.apply({status:"authenticated",subject:"synthetic",grants:[{scope:SCOPE,permission:"alert.read"}]});
   await router.push({name:"login",query:{return_to:path,from:"inbox"}});
   expect(router.currentRoute.value.path).toBe(path);
+});
+
+it("rejects empty mute targets and displays isolated preview", async () => {
+  const {wrapper}=await mountAlerts(vi.fn(async (input: RequestInfo|URL)=>{
+    if(String(input).includes("notification-preview")) return json({muted:true,eligible:["INITIAL"],stages:[]});
+    if(String(input).includes("notification-windows")) return json({items:[],total:0});
+    return json({issues:[],routes:{},delivery_enabled:false});
+  }),"/settings/notifications",["alert.read","policy.manage"]);
+  expect(wrapper.get('[data-action="create-window"]').attributes("disabled")).toBeDefined();
+  await wrapper.get('[data-field="preview-event"]').setValue(EVENT);
+  await wrapper.get('[data-action="preview-stages"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("静默降级");
+});
+
+it("keeps subsecond UTC endpoints during matcher edits", async () => {
+  const starts_at="2026-12-01T04:00:31.123001Z";
+  const ends_at="2026-12-01T04:00:31.123002Z";
+  let patch="";
+  const {wrapper}=await mountAlerts(vi.fn(async (input: RequestInfo|URL,init?:RequestInit)=>{
+    if (init?.method==="PATCH") patch=String(init.body);
+    if (String(input).includes("notification-windows")) return json({total:1,items:[
+      {id:EVENT,scope_id:SCOPE,enabled:true,version:1,starts_at,ends_at,matchers:{severity:"P2"}}
+    ]});
+    return json({issues:[],routes:{},delivery_enabled:false});
+  }),"/settings/notifications",["policy.manage"]);
+  await wrapper.get('[data-action="edit-window"]').trigger("click");
+  await wrapper.get('fieldset select').setValue("P1");
+  await wrapper.get('[data-action="create-window"]').trigger("click");
+  await flushPromises();
+  expect(JSON.parse(patch)).toMatchObject({starts_at,ends_at,matchers:{severity:"P1"}});
 });

@@ -43,7 +43,12 @@ def write(
             yield conn, changes
             scope = changes.pop("scope_id", None)
             insert_audit(
-                conn, **context, object_id=item, scope_id=scope, result="SUCCESS", after=changes
+                conn,
+                **context,
+                object_id=changes.pop("audit_object_id", item),
+                scope_id=scope,
+                result="SUCCESS",
+                after=changes,
             )
     except Exception as exc:
         denied = isinstance(exc, AppError) and exc.status_code in (403, 404)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import WindowsPanel from "./WindowsPanel.vue";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import { useSessionStore } from "../../stores/session";
@@ -173,6 +174,11 @@ async function save(){
       {{ success }}
     </p>
     <template v-if="mode==='settings-notifications'">
+      <WindowsPanel
+        v-if="scope"
+        :key="scope"
+        :scope="scope"
+      />
       <div v-if="report">
         <p
           v-for="(values,level) in report.routes"
