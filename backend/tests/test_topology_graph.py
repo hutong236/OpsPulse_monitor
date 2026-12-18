@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import NullPool
 from tests.test_alert_disposal import _headers
 from tests.test_alert_disposal import disposal_env as disposal_env
 from tests.test_manual_alerts import manual as manual
@@ -493,41 +494,24 @@ def test_downgrade_history_protection(migrate_database_url):
     run_alembic(url, "upgrade", "head")
     run_alembic(url, "downgrade", "0012_escalation")  # 空库降级成功
     run_alembic(url, "upgrade", "head")
-    scope = str(uuid4())
-    subprocess.run(
-        [
-            "docker",
-            "exec",
-            "compose-postgres-1",
-            "psql",
-            "-U",
-            "opspulse",
-            "-d",
-            "opspulse_migrate",
-            "-q",
-            "-c",
-            f"INSERT INTO scopes(id,code,name,kind,enabled) "
-            f"VALUES ('{scope}','t-down','降级保护','BUSINESS',true)",
-        ],
-        check=True,
-    )
-    subprocess.run(
-        [
-            "docker",
-            "exec",
-            "compose-postgres-1",
-            "psql",
-            "-U",
-            "opspulse",
-            "-d",
-            "opspulse_migrate",
-            "-q",
-            "-c",
-            f"INSERT INTO topologies(id,scope_id,name) "
-            f"VALUES (gen_random_uuid(),'{scope}','保留图')",
-        ],
-        check=True,
-    )
+    seed = create_engine(url, poolclass=NullPool)
+    with seed.begin() as conn:
+        scope = uuid4()
+        conn.execute(
+            text(
+                "INSERT INTO scopes(id,code,name,kind,enabled) "
+                "VALUES (:id,'t-down','降级保护','BUSINESS',true)"
+            ),
+            {"id": scope},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO topologies(id,scope_id,name) "
+                "VALUES (gen_random_uuid(),:scope,'保留图')"
+            ),
+            {"scope": scope},
+        )
+    seed.dispose()
     with pytest.raises(subprocess.CalledProcessError) as excinfo:
         run_alembic(url, "downgrade", "0012_escalation")
     assert "topology history present" in (excinfo.value.stdout or "") + (excinfo.value.stderr or "")
