@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { createAppRouter } from "../src/app/router";
 import { moduleRoutes } from "../src/app/routes";
 import type { SessionState } from "../src/stores/session";
-import ModulePlaceholderView from "../src/views/ModulePlaceholderView.vue";
 import UnauthenticatedView from "../src/views/UnauthenticatedView.vue";
 
 const anonymous: SessionState = { status: "anonymous" };
@@ -51,7 +50,7 @@ describe("module routes", () => {
       expect(typeof record?.meta.permission).toBe("string");
     }
     expect(router.getRoutes().find((route) => route.path === "/resources")?.meta.delivered).toBe(true);
-    expect(router.getRoutes().find((route) => route.path === "/alerts")?.meta.delivered).toBe(false);
+    expect(router.getRoutes().find((route) => route.path === "/alerts")?.meta.delivered).toBe(true);
     expect(router.getRoutes().find((route) => route.path === "/settings/users")?.meta.delivered).toBe(
       true,
     );
@@ -74,7 +73,7 @@ describe("router guard", () => {
     expect(router.currentRoute.value.query.return_to).toBe("/dashboard");
   });
 
-  it("lets an authenticated session reach an undelivered module", async () => {
+  it("lets an authenticated session open the alert route", async () => {
     const router = createAppRouter({
       history: createMemoryHistory(),
       getSession: () => ({
@@ -86,11 +85,10 @@ describe("router guard", () => {
 
     await router.push("/alerts");
     await router.isReady();
-    const wrapper = mount(ModulePlaceholderView, { global: { plugins: [router] } });
 
     expect(router.currentRoute.value.name).toBe("alerts");
-    expect(wrapper.text()).toContain("告警中心");
-    expect(wrapper.text()).toContain("未在 Issue #9 交付");
+    expect(router.currentRoute.value.meta.delivered).toBe(true);
+    expect(router.currentRoute.value.meta.title).toBe("告警中心");
   });
 
   it("redirects a missing permission pair to forbidden", async () => {

@@ -1,6 +1,6 @@
 # 架构与业务决策记录（ADR）
 
-> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。全部条目状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
+> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04** 已于 2026-12-18 由仓库所有者 `hutong236` 批准外，其余 19 项（D01–D10、DD-01–DD-03、DD-05–DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
 
 ## 1. 处理规则
 
@@ -28,7 +28,7 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | DD-01 | UUID/UTC/text CHECK、SQLAlchemy/Alembic、DB持久任务；对比分布式队列减少依赖，需真实DB并发与容量测试，分区待测 | #8、#11；S0 | Proposed |
 | DD-02 | Cookie Session/CSRF、成对(permission,scope)、epoch撤销，候选限流/时限；RLS第二防线待评估 | #10；S0安全评审 | Proposed |
 | DD-03 | 全批提交后202，2MiB/500条为候选；退避/精度/半开聚合窗口；真实AM v4兼容与边界 | #14、#15、#18；S2/S4 | Proposed |
-| DD-04 | 活动成员最高级别/创建级别不变；同K级别变化的升级/聚合语义未定，禁止不确定映射直至批准 | #15、#18、#21；实现前产品确认 | Proposed |
+| DD-04 | 活动成员最高级别 / 创建级别在事件创建时固定；同 K 映射到不同级别一律冲突隔离，禁止不确定改写 | #15、#18、#21；2026-12-18 hutong236 批准 | Accepted |
 | DD-05 | 持久阶段意图、默认收件人、待归档收件人、恢复通知与关闭竞态、停机跨静默追赶；供应商幂等边界 | #20、#21、#30；S5前确认 | Proposed |
 | DD-06 | 审计与业务写角色职责分离，全局委派与session撤销；组合角色限制需安全及产品确认 | #10；S0 | Proposed |
 | DD-07 | 全量托管制品，真实外部fence/CAS，UNKNOWN阻断；对比仅DB租约，可避免迟到写但需适配器能力 | #12、#17；S1/S3，生产 #34 | Proposed |
@@ -38,7 +38,7 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 
 ## 4. 门槛分配
 
-#7 不替代正式技术验收：S0相关技术选择需在对应Issue实施前形成实际评审证据；真实用户与影响MVP的业务规则在#25前确认。仅生产环境专属的D09/D10/DD07/DD10具体选型及供应商生产审批可保留到#34，不作为#7的虚假已批准项；若影响MVP真实集成测试，明确记录阻塞，不能凭mock宣称生产联调通过。所有条目保持未决直到真实批准；不在公开仓库存真实签名、个人或内部系统信息。
+#7 不替代正式技术验收：S0相关技术选择需在对应Issue实施前形成实际评审证据；真实用户与影响MVP的业务规则在#25前确认。仅生产环境专属的D09/D10/DD07/DD10具体选型及供应商生产审批可保留到#34，不作为#7的虚假已批准项；若影响MVP真实集成测试，明确记录阻塞，不能凭mock宣称生产联调通过。除第 7 节已记录的 DD-04 外，其余条目保持未决直到真实批准；不在公开仓库存真实签名、个人或内部系统信息。
 
 ## 5. S0 镜像与许可证记录（未批准）
 
@@ -56,4 +56,15 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 
 ## 6. S2 Webhook 候选边界（未批准）
 
-[#14](https://github.com/hutong236/OpsPulse_monitor/issues/14) 按 DD-03 候选实现了 2MiB、500 条、提交成功后才返回 202，以及超过 6 位小数时保留原文。这些数字和精度策略仍是候选。上表状态没有改成 Accepted。
+[#14](https://github.com/hutong236/OpsPulse_monitor/issues/14) 按 DD-03 候选实现了 2MiB、500 条、提交成功后才返回 202，以及超过 6 位小数时保留原文。这些数字和精度策略仍是候选。DD-03 的状态没有改成 Accepted。
+
+## 7. DD-04 批准记录
+
+| 项 | 内容 |
+|---|---|
+| 决策 | DD-04 |
+| 状态 | Accepted |
+| 批准人 | 仓库所有者 `hutong236` |
+| 日期 | 2026-12-18 |
+| 决定 | `created_severity` 在事件创建时固定，之后不得修改。`current_severity` 取当前 `ACTIVE` 成员的最高级别（P1 > P2 > P3 > P4），成员最新级别驱动运行健康。V1/MVP 禁止把同一告警身份 K 映射到另一个级别：视为冲突并隔离/拒绝，不得不确定地改挂或静默改写。 |
+| 影响 FR | FR-ALERT-01、FR-EVT-01、FR-EVT-02、FR-EVT-04；后续 #18、#21 仍须沿用本决定，不得把其余 ADR 一并视为已批准。 |

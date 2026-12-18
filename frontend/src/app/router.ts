@@ -9,6 +9,8 @@ import {
 import AuditView from "../domains/admin/AuditView.vue";
 import RolesView from "../domains/admin/RolesView.vue";
 import UsersView from "../domains/admin/UsersView.vue";
+import AlertDetailView from "../domains/alerts/AlertDetailView.vue";
+import AlertsView from "../domains/alerts/AlertsView.vue";
 import IntegrationsView from "../domains/integrations/IntegrationsView.vue";
 import ResourcesView from "../domains/resources/ResourcesView.vue";
 import type { SessionState } from "../stores/session";
@@ -28,6 +30,7 @@ const deliveredViews = {
   "settings-audit": AuditView,
   "settings-integrations": IntegrationsView,
   resources: ResourcesView,
+  alerts: AlertsView,
 } as const;
 
 export function createAppRouter(options: {
@@ -38,6 +41,18 @@ export function createAppRouter(options: {
   const records: RouteRecordRaw[] = [
     { path: "/", name: "shell", component: ShellView },
     { path: "/login", name: "login", component: LoginView },
+    {
+      path: "/alerts/:eventId",
+      name: "alert-detail",
+      component: AlertDetailView,
+      meta: {
+        requiresAuth: true,
+        title: "告警详情",
+        delivered: true,
+        permission: "alert.read",
+        access: "any-scope",
+      },
+    },
     ...moduleRoutes.map((route): RouteRecordRaw => {
       const delivered = route.name in deliveredViews;
       return {

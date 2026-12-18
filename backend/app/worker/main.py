@@ -11,6 +11,7 @@ from app.core.db import create_db_engine
 from app.core.health import check_ready
 from app.core.logging import configure_logging
 from app.core.paths import alembic_ini
+from app.domains.alert.service import process_available
 from app.worker.runtime import WorkerRuntime
 
 logger = logging.getLogger("opspulse.worker")
@@ -39,7 +40,17 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings.log_level)
     if args.check:
         return 0 if database_status() == "ok" else 1
-    runtime = WorkerRuntime(tick_seconds=settings.worker_tick_seconds)
+    engine = create_db_engine(settings, pool_size=1)
+
+    def _tick() -> None:
+        if engine is None:
+            return
+        try:
+            process_available(engine)
+        except Exception as exc:
+            logger.warning("worker_tick_failed error_type=%s", type(exc).__name__)
+
+    runtime = WorkerRuntime(tick_seconds=settings.worker_tick_seconds, process=_tick)
 
     def _handle(signum: int, _frame: object) -> None:
         logger.info("worker_signal signal=%s", signum)
@@ -48,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _handle)
     signal.signal(signal.SIGINT, _handle)
     logger.info("worker_database_check status=%s", database_status())
-    return runtime.run(max_ticks=args.max_ticks)
+    try:
+        return runtime.run(max_ticks=args.max_ticks)
+    finally:
+        if engine is not None:
+            engine.dispose()
 
 
 def console() -> None:

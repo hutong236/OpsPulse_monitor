@@ -519,27 +519,77 @@ def replay_raw(conn: Connection, raw_id: UUID) -> dict[str, Any] | None:
                 """
                 UPDATE raw_alerts
                 SET bucket = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN 'PENDING'
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN 'PENDING'
                         ELSE bucket
                     END,
                     binding_state = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN 'UNBOUND'
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN 'UNBOUND'
                         ELSE binding_state
                     END,
+                    isolation_reason = CASE
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
+                        ELSE isolation_reason
+                    END,
                     lease_token = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN NULL
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
                         ELSE lease_token
                     END,
                     lease_until = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN NULL
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
                         ELSE lease_until
                     END,
                     error_code = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN NULL
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
                         ELSE error_code
                     END,
+                    processed_at = CASE
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
+                        ELSE processed_at
+                    END,
+                    event_id = CASE
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
+                        ELSE event_id
+                    END,
+                    resource_id = CASE
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN NULL
+                        ELSE resource_id
+                    END,
+                    attempts = CASE
+                        WHEN bucket = 'DEAD_LETTER' THEN 0
+                        ELSE attempts
+                    END,
                     available_at = CASE
-                        WHEN bucket IN ('PENDING', 'DEAD_LETTER') THEN clock_timestamp()
+                        WHEN bucket IN (
+                            'PENDING', 'DEAD_LETTER', 'NEW_EVENT', 'MERGED', 'STALE',
+                            'CLOSED_ACTIVE', 'RESOLVED'
+                        ) THEN clock_timestamp()
                         ELSE available_at
                     END
                 WHERE id = :id
