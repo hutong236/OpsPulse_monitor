@@ -2,8 +2,8 @@
 
 ## 主线与活动任务
 
-- main [11b430e](https://github.com/hutong236/OpsPulse_monitor/commit/11b430e0bdbee9d7d0e903cd68ee23c7b95256f6) 已合入 [PR #48](https://github.com/hutong236/OpsPulse_monitor/pull/48)。[主线 CI 50311093381](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50311093381) 通过，后端 170 项、前端 87 项，迁移与供应链成功。单次合并授权已用尽。
-- S5-02 · #21 · FR-NOTIFY-03/04 · [计划](plans/issue-21.md) · [分支](https://github.com/hutong236/OpsPulse_monitor/tree/issue/21-notification-escalation) · [Draft PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)。实际提交与 CI 以 [PR 检查](https://github.com/hutong236/OpsPulse_monitor/pull/49/checks) 为准。
+- main [0adccde](https://github.com/hutong236/OpsPulse_monitor/commit/0adccdec15a1) 已合入 [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21 阶段）与 [PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22 阶段）。[主线 CI 50327966430](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50327966430) 通过。main ruleset 要求单次 --admin 授权合入。
+- S6-02 · #23 · FR-RPT-01/02/03 · [计划](plans/issue-23.md) · 分支 issue/23-reports-statistics。实际提交与 CI 以 PR 检查为准。
 - 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程，每小时本机巡检已启用。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
 
@@ -20,9 +20,10 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #19 | TESTING | PR #47 已合入，保持开放，待 #20、#24 联验与人工验收 |
 | #20 | TESTING | [首轮代码 CI](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50306330200) 对应 76669d6，PR #48 已合入，保持开放，待 DD-05 和供应商审批 |
 | #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动；依赖已满足，可与 #22 并行 |
-| #21 | TESTING | [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49) 已合入 d0048b3，[main CI 50316881972](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50316881972) 通过。仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
-| #22 | TESTING | [计划](plans/issue-22.md)已评审落地，分支 issue/22-dashboard-summary。summary/muted/趋势/风险/最新告警已实现，PG16+浏览器复核通过；待 PR 复审与阶段合入 |
-| #23 | READY | 依赖 #21 已合入，可实施；D03 口径 Proposed |
+| #21 | TESTING | PR #49 已合入 d0048b3，主线 CI 通过。仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
+| #22 | TESTING | [PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50) 已合入 0adccde，主线 CI 通过。工作台/下钻/静默口径可用；跨阶段联验与最终验收保持开放 |
+| #23 | TESTING | [计划](plans/issue-23.md)已评审落地，分支 issue/23-reports-statistics。报表/下钻/raw 明细已实现，PG16 通过；待 PR 复审与阶段合入。D03 保持 Proposed |
+| #24 | READY | 依赖 #19/#13 已满足，S6 补齐节点联动，可与 #23 并行 |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
 | #26–31 | BACKLOG | 等待 #25 |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |

@@ -1091,6 +1091,57 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/reports/alerts": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Alert Report */
+        readonly get: operations["report_alerts"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/reports/alerts/drilldown": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Report Drilldown */
+        readonly get: operations["report_alerts_drilldown"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/reports/raw-deliveries": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Raw Deliveries */
+        readonly get: operations["report_raw_deliveries"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/resources": {
         readonly parameters: {
             readonly query?: never;
@@ -1959,6 +2010,48 @@ export type components = {
             readonly page_size: number;
             /** Total */
             readonly total: number;
+        };
+        /** AlertReport */
+        readonly AlertReport: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            readonly buckets: components["schemas"]["ReportBuckets"];
+            /** Business Timezone */
+            readonly business_timezone: string;
+            /** Closed Throughput */
+            readonly closed_throughput: number;
+            /** Cohort Closed */
+            readonly cohort_closed: number;
+            /** Completion Rate */
+            readonly completion_rate?: number | null;
+            /** Compression Rate */
+            readonly compression_rate?: number | null;
+            /** Created Count */
+            readonly created_count: number;
+            /**
+             * End
+             * Format: date-time
+             */
+            readonly end: string;
+            /** New Event Raw Count */
+            readonly new_event_raw_count: number;
+            /** Raw Firing Count */
+            readonly raw_firing_count: number;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /** Settled */
+            readonly settled: boolean;
+            /**
+             * Start
+             * Format: date-time
+             */
+            readonly start: string;
         };
         /** AlertSuggestionModel */
         readonly AlertSuggestionModel: {
@@ -2930,6 +3023,51 @@ export type components = {
             /** Items */
             readonly items: readonly components["schemas"]["QuarantineRawModel"][];
         };
+        /** RawDeliveryItem */
+        readonly RawDeliveryItem: {
+            /** Bucket */
+            readonly bucket: string;
+            /** Event Id */
+            readonly event_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Identity Key */
+            readonly identity_key: string;
+            /** Processed At */
+            readonly processed_at: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            readonly received_at: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Source Key */
+            readonly source_key: string;
+            /**
+             * Source Status
+             * @enum {string}
+             */
+            readonly source_status: "FIRING" | "RESOLVED";
+        };
+        /** RawDeliveryPage */
+        readonly RawDeliveryPage: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Cursor */
+            readonly cursor: string | null;
+            /** Items */
+            readonly items: readonly components["schemas"]["RawDeliveryItem"][];
+        };
         /** RawReplayResult */
         readonly RawReplayResult: {
             /** Attempts */
@@ -3130,6 +3268,71 @@ export type components = {
              * @enum {string}
              */
             readonly status: "PENDING" | "WRITING" | "RELOADING" | "VERIFYING" | "APPLIED" | "FAILED" | "UNKNOWN";
+        };
+        /** ReportBuckets */
+        readonly ReportBuckets: {
+            /** Closed Active */
+            readonly closed_active: number;
+            /** Dead Letter */
+            readonly dead_letter: number;
+            /** Merged */
+            readonly merged: number;
+            /** Pending */
+            readonly pending: number;
+            /** Resolved */
+            readonly resolved: number;
+            /** Stale */
+            readonly stale: number;
+        };
+        /** ReportDrillItem */
+        readonly ReportDrillItem: {
+            /** Closed At */
+            readonly closed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Created Severity
+             * @enum {string}
+             */
+            readonly created_severity: "P1" | "P2" | "P3" | "P4";
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /**
+             * Lifecycle Status
+             * @enum {string}
+             */
+            readonly lifecycle_status: "FIRING" | "PROCESSING" | "RECOVERED" | "CLOSED";
+            /** Resource Id */
+            readonly resource_id: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Title */
+            readonly title: string;
+        };
+        /** ReportDrillPage */
+        readonly ReportDrillPage: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Items */
+            readonly items: readonly components["schemas"]["ReportDrillItem"][];
+            /** Page */
+            readonly page: number;
+            /** Page Size */
+            readonly page_size: number;
+            /** Total */
+            readonly total: number;
         };
         /** ResourceModel */
         readonly ResourceModel: {
@@ -9411,6 +9614,167 @@ export interface operations {
             };
             /** @description Service Unavailable */
             readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly report_alerts: {
+        readonly parameters: {
+            readonly query: {
+                readonly end: string;
+                readonly scope_id: string;
+                readonly severity?: string | null;
+                readonly start: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AlertReport"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly report_alerts_drilldown: {
+        readonly parameters: {
+            readonly query: {
+                readonly end: string;
+                readonly metric: string;
+                readonly page?: number;
+                readonly page_size?: number;
+                readonly scope_id: string;
+                readonly severity?: string | null;
+                readonly start: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReportDrillPage"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly report_raw_deliveries: {
+        readonly parameters: {
+            readonly query: {
+                readonly bucket?: string | null;
+                readonly cursor?: string | null;
+                readonly end: string;
+                readonly limit?: number;
+                readonly scope_id: string;
+                readonly start: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RawDeliveryPage"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

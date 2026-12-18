@@ -35,4 +35,8 @@
 
 ## 复核记录
 
-（实现与独立审查后填写）
+- 实际落点：report/alerts.py（单语句卡片聚合、drilldown 三口径、raw 明细 keyset 分页）、reports.py + report_schemas.py（operation_id=report_alerts / report_alerts_drilldown / report_raw_deliveries）、frontend/src/domains/reports/ 四文件 + deliveredViews 挂载。无新表、无迁移。
+- 候选解释（随 D03 复核）：severity 过滤按对象各自列应用（事件 created_severity、raw 接收快照 severity）；resource 维度与 group_by 留待 S7 多维增强（FR-RPT-05，#27），本切片未实现；比率 round 4 位小数（0.6667 呈现 66.67%）；settled=窗口内无 PENDING/DEAD_LETTER，此时压缩率为暂定值。
+- 测试证据：PG16 五项通过（J10 样例 3/5/2→66.67%、5 raw→2→60%、resolved 排除、跨午夜半开、隔离范围排除、未结算 settled=false、零分母 null、越权 403+审计、drilldown 需成对 alert.read、raw 明细需全局 raw.read 且不含 labels/quarantine、性能基准 <3s）；OpenAPI 5 项通过；前端 Vitest 95 项通过、typecheck/lint 通过。
+- 浏览器复核：待 PR CI 后在最终 head 执行（沿用 #22 的独立库流程）；Vitest 已覆盖卡片 null、下钻参数与 raw 权限显隐。
+- 本地环境限制同 #22：promtool/真实 AM/Prom 用例以 CI 为准。
