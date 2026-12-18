@@ -208,6 +208,12 @@ async function loadRelease(releaseId: string): Promise<void> {
   release.value = await api.request<Release>(`/api/v1/releases/${releaseId}`);
 }
 
+async function refreshMatch(ruleId: string): Promise<void> {
+  await load();
+  const fresh = items.value.find((item) => item.id === ruleId);
+  if (fresh) matchVersion.value = fresh.version;
+}
+
 async function publishRule(): Promise<void> {
   if (!api || !selectedId.value) return;
   const current = items.value.find((item) => item.id === selectedId.value);
@@ -228,6 +234,7 @@ async function publishRule(): Promise<void> {
     if (fresh) await selectRule(fresh);
   } catch (error) {
     showFailure(error);
+    await refreshMatch(current.id);
   }
 }
 
@@ -246,6 +253,7 @@ async function rollbackRule(): Promise<void> {
     if (fresh) await selectRule(fresh);
   } catch (error) {
     showFailure(error);
+    await refreshMatch(selectedId.value);
   }
 }
 

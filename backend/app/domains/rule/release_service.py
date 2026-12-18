@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.core.failures import AppError
@@ -35,6 +37,9 @@ from app.domains.rule.service import _version_document
 from app.domains.rule.templates import document_hash
 
 logger = logging.getLogger("opspulse.rule_release")
+
+# 测试在提交 PENDING 之后、外部写入之前插入对账或崩溃。生产路径保持为空。
+before_apply: Callable[[UUID, UUID], None] | None = None
 
 _OPEN = frozenset({"PENDING", "WRITING", "RELOADING", "VERIFYING", "UNKNOWN"})
 _TERMINAL = frozenset({"APPLIED", "FAILED", "UNKNOWN"})
@@ -248,37 +253,50 @@ def _release(
     if not settings.prom_config_root:
         raise AppError(503, "SERVICE_UNAVAILABLE", "未配置受控配置目录")
     adapter = FileAdapter(Path(settings.prom_config_root))
-    with engine.begin() as conn:
-        release_id, plans = _persist(
-            conn,
+    prom_ids = sorted(_version_prom_ids(engine, rule_id, version_id), key=str)
+    # 咨询锁使用独立连接，避免占满 API 连接池后再开事务。
+    lock_engine = _lock_engine(settings)
+    leases: list[store.PromLease] = []
+    try:
+        for prom_id in prom_ids:
+            leases.append(store.PromLease(lock_engine, prom_id))
+        with engine.begin() as conn:
+            release_id, plans = _persist(
+                conn,
+                caller,
+                rule_id=rule_id,
+                expected_version=expected_version,
+                version_id=version_id,
+                preview_hash=preview_hash,
+                expectations=expectations,
+                request_id=request_id,
+                release_type=release_type,
+                action=action,
+            )
+            if {plan.prom_id for plan in plans} != set(prom_ids):
+                raise AppError(409, "VERSION_CONFLICT", details={"reason": "targets"})
+        for plan in plans:
+            _apply_target(
+                engine,
+                settings,
+                probe,
+                adapter,
+                release_id=release_id,
+                rule_id=rule_id,
+                version_id=version_id,
+                plan=plan,
+            )
+        return _conclude(
+            engine,
             caller,
-            rule_id=rule_id,
-            expected_version=expected_version,
-            version_id=version_id,
-            preview_hash=preview_hash,
-            expectations=expectations,
+            release_id=release_id,
             request_id=request_id,
-            release_type=release_type,
             action=action,
         )
-    for plan in plans:
-        _apply_target(
-            engine,
-            settings,
-            probe,
-            adapter,
-            release_id=release_id,
-            rule_id=rule_id,
-            version_id=version_id,
-            plan=plan,
-        )
-    return _conclude(
-        engine,
-        caller,
-        release_id=release_id,
-        request_id=request_id,
-        action=action,
-    )
+    finally:
+        for lease in reversed(leases):
+            lease.release()
+        lock_engine.dispose()
 
 
 def _persist(
@@ -384,7 +402,7 @@ def _persist(
                 "fence_token": 0,
                 "expected_fence": 0 if expectation is None else expectation[0],
                 "expected_hash": EMPTY_HASH if expectation is None else expectation[1],
-                "previous_sha256": EMPTY_HASH,
+                "previous_sha256": store.last_applied_sha(conn, plan.prom_id) or EMPTY_HASH,
                 "artifact_content": plan.artifact.yaml_text,
                 "artifact_sha256": plan.artifact.sha256,
                 "marker": plan.artifact.marker,
@@ -452,6 +470,9 @@ def _apply_target(
     version_id: UUID,
     plan: TargetPlan,
 ) -> None:
+    hook = before_apply
+    if hook is not None:
+        hook(release_id, plan.prom_id)
     if plan.prefailed:
         _save_mark(
             engine,
@@ -502,6 +523,8 @@ def _apply_target(
     written = False
     try:
         with adapter.rules_writer(plan.prom_id):
+            if not _target_open(engine, release_id, plan.prom_id):
+                return
             current_fence = adapter.read_rules_fence(plan.prom_id)
             previous = adapter.read_rules_bytes(plan.prom_id)
             current_hash = hashlib.sha256(previous).hexdigest()
@@ -683,8 +706,6 @@ def _decide(
         return "applied"
     if _ambiguous(reload) or observed == "unknown":
         return "unknown"
-    if reload.status not in {200, 204} and observed == "unknown":
-        return "unknown"
     return "mismatch"
 
 
@@ -736,53 +757,68 @@ def _reconcile_target(
         )
     except AppError:
         return
+    lock_engine = _lock_engine(settings)
+    lease = store.try_prom_lease(lock_engine, prom_id)
+    if lease is None or not _target_open(engine, release_id, prom_id):
+        if lease is not None:
+            lease.release()
+        lock_engine.dispose()
+        return
     release = None
-    with adapter.rules_writer(prom_id):
-        live_hash = adapter.rules_hash(prom_id)
-        fence = adapter.read_rules_fence(prom_id)
-        observed = _observe(settings, probe, endpoint, artifact)
-        if observed == "match" and live_hash == artifact.sha256:
-            changed = _save_mark(
-                engine,
-                release_id=release_id,
-                prom_id=prom_id,
-                status="APPLIED",
-                observed_hash=live_hash,
-                fence_token=fence,
-                error_code=None,
-                error_message=None,
-                terminal=True,
-                rule_id=target["rule_id"],
-                version_id=_release_version(engine, release_id),
-            )
-            outcome = "APPLIED" if changed else "STALE"
-        elif observed == "mismatch" and live_hash == str(target["previous_sha256"]):
-            changed = _save_mark(
-                engine,
-                release_id=release_id,
-                prom_id=prom_id,
-                status="FAILED",
-                observed_hash=live_hash,
-                fence_token=fence,
-                error_code="VERIFY_FAILED",
-                error_message="外部文件仍是上一份制品",
-                terminal=True,
-            )
-            outcome = "FAILED" if changed else "STALE"
-        else:
-            changed = _save_mark(
-                engine,
-                release_id=release_id,
-                prom_id=prom_id,
-                status="UNKNOWN",
-                observed_hash=live_hash,
-                fence_token=fence,
-                error_code="UNCONFIRMED",
-                error_message="外部状态仍无法安全判定",
-                terminal=True,
-            )
-            outcome = "UNKNOWN" if changed else "STALE"
-        release = release_id
+    outcome = "SKIPPED"
+    try:
+        with adapter.rules_writer(prom_id):
+            if not _target_open(engine, release_id, prom_id):
+                return
+            live_hash = adapter.rules_hash(prom_id)
+            fence = adapter.read_rules_fence(prom_id)
+            observed = _observe(settings, probe, endpoint, artifact)
+            fresh_previous = _previous_sha(engine, release_id, prom_id)
+            if observed == "match" and live_hash == artifact.sha256:
+                changed = _save_mark(
+                    engine,
+                    release_id=release_id,
+                    prom_id=prom_id,
+                    status="APPLIED",
+                    observed_hash=live_hash,
+                    fence_token=fence,
+                    error_code=None,
+                    error_message=None,
+                    terminal=True,
+                    rule_id=target["rule_id"],
+                    version_id=_release_version(engine, release_id),
+                )
+                outcome = "APPLIED" if changed else "STALE"
+            elif observed == "mismatch" and live_hash == fresh_previous:
+                changed = _save_mark(
+                    engine,
+                    release_id=release_id,
+                    prom_id=prom_id,
+                    status="FAILED",
+                    observed_hash=live_hash,
+                    fence_token=fence,
+                    error_code="VERIFY_FAILED",
+                    error_message="外部文件仍是上一份制品",
+                    terminal=True,
+                )
+                outcome = "FAILED" if changed else "STALE"
+            else:
+                changed = _save_mark(
+                    engine,
+                    release_id=release_id,
+                    prom_id=prom_id,
+                    status="UNKNOWN",
+                    observed_hash=live_hash,
+                    fence_token=fence,
+                    error_code="UNCONFIRMED",
+                    error_message="外部状态仍无法安全判定",
+                    terminal=True,
+                )
+                outcome = "UNKNOWN" if changed else "STALE"
+            release = release_id
+    finally:
+        lease.release()
+        lock_engine.dispose()
     if release is not None:
         with engine.begin() as conn:
             row = store.get_release(conn, release)
@@ -984,6 +1020,45 @@ def _artifact_from_bytes(content: bytes) -> RenderedArtifact:
         marker or rebuilt.marker,
         rebuilt.manifest,
     )
+
+
+def _lock_engine(settings: Settings) -> Engine:
+    if not settings.database_url:
+        raise AppError(503, "SERVICE_UNAVAILABLE", "未配置数据库")
+    return create_engine(
+        settings.database_url,
+        poolclass=NullPool,
+        connect_args={"options": "-c timezone=UTC"},
+    )
+
+
+def _version_prom_ids(engine: Engine, rule_id: UUID, version_id: UUID) -> list[UUID]:
+    with engine.connect() as conn:
+        version = store.load_version(conn, version_id)
+    if version is None or version["rule_id"] != rule_id:
+        return []
+    return [UUID(str(item)) for item in version["target_prom_ids"]]
+
+
+def _target_open(engine: Engine, release_id: UUID, prom_id: UUID) -> bool:
+    with engine.connect() as conn:
+        status = store.target_status(conn, release_id, prom_id)
+    return status in _OPEN
+
+
+def _previous_sha(engine: Engine, release_id: UUID, prom_id: UUID) -> str:
+    with engine.connect() as conn:
+        value = conn.execute(
+            text(
+                """
+                SELECT previous_sha256
+                FROM rule_release_targets
+                WHERE release_id = :release_id AND prom_id = :prom_id
+                """
+            ),
+            {"release_id": release_id, "prom_id": prom_id},
+        ).scalar_one()
+    return str(value)
 
 
 def _ambiguous(response: ProbeResponse) -> bool:

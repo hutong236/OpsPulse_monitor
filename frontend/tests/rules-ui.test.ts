@@ -432,6 +432,66 @@ describe("rules page", () => {
     expect(wrapper.get("[data-field='release-status']").text()).toContain("APPLIED");
   });
 
+  it("refreshes If-Match after a failed publish bumps the rule version", async () => {
+    const matches: string[] = [];
+    let listedVersion = 2;
+    const wrapper = await mountRules(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (method === "POST" && url.includes("/publish")) {
+          matches.push(String(new Headers(init?.headers).get("If-Match")));
+          if (matches.length === 1) {
+            listedVersion = 3;
+            return json(
+              {
+                code: "VERIFY_FAILED",
+                message: "核验失败",
+                request_id: "c869a915-e8e6-40a2-91ea-329e753da934",
+                details: {},
+              },
+              409,
+            );
+          }
+          return json({
+            id: "00000000-0000-4000-8000-0000000000aa",
+            scope_id: SCOPE,
+            rule_id: RULE,
+            release_type: "publish",
+            target_version_id: VERSION_2,
+            previous_release_id: null,
+            artifact_sha256: "a".repeat(64),
+            status: "APPLIED",
+            requested_by: SCOPE,
+            created_at: "2026-12-18T00:03:00Z",
+            rule_version: 4,
+            targets: [],
+          });
+        }
+        if (url.includes("/versions") || url.includes("/releases")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(page([rule({ version: listedVersion })]));
+      },
+      true,
+      ["release.manage"],
+    );
+    await wrapper.get(`[data-action='open-${RULE}']`).trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    expect(matches).toEqual(["2", "3"]);
+  });
+
   it("keeps advanced PromQL closed without the separate permission", async () => {
     const wrapper = await mountRules(vi.fn(async () => json(page([]))), false);
     const option = wrapper.get("[data-field='mode'] option[value='PROMQL']");

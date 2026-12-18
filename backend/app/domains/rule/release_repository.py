@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import bindparam, text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
 
 
 def lock_rule_version(conn: Connection, rule_id: UUID, expected: int) -> int | None:
@@ -180,6 +181,95 @@ def insert_release(conn: Connection, row: dict[str, Any]) -> None:
         ),
         row,
     )
+
+
+def last_applied_sha(conn: Connection, prom_id: UUID) -> str | None:
+    value = conn.execute(
+        text(
+            """
+            SELECT artifact_sha256
+            FROM rule_release_targets
+            WHERE prom_id = :prom_id
+              AND status = 'APPLIED'
+            ORDER BY finished_at DESC NULLS LAST, release_id DESC
+            LIMIT 1
+            """
+        ),
+        {"prom_id": prom_id},
+    ).scalar_one_or_none()
+    if value is None:
+        return None
+    return str(value)
+
+
+def target_status(conn: Connection, release_id: UUID, prom_id: UUID) -> str | None:
+    value = conn.execute(
+        text(
+            """
+            SELECT status
+            FROM rule_release_targets
+            WHERE release_id = :release_id AND prom_id = :prom_id
+            """
+        ),
+        {"release_id": release_id, "prom_id": prom_id},
+    ).scalar_one_or_none()
+    if value is None:
+        return None
+    return str(value)
+
+
+def advisory_keys(prom_id: UUID) -> tuple[int, int]:
+    digest = hashlib.sha256(prom_id.bytes).digest()
+    return (
+        int.from_bytes(digest[:4], "big", signed=True),
+        int.from_bytes(digest[4:8], "big", signed=True),
+    )
+
+
+class PromLease:
+    """会话级咨询锁。发布持有期间，对账不能把该集群收成终态。"""
+
+    def __init__(self, engine: Engine, prom_id: UUID) -> None:
+        self.keys = advisory_keys(prom_id)
+        self.conn = engine.connect()
+        self._held = False
+        locked = self.conn.execute(
+            text("SELECT pg_advisory_lock(:a, :b)"),
+            {"a": self.keys[0], "b": self.keys[1]},
+        ).scalar_one()
+        del locked
+        self.conn.commit()
+        self._held = True
+
+    def release(self) -> None:
+        try:
+            if self._held:
+                self.conn.execute(
+                    text("SELECT pg_advisory_unlock(:a, :b)"),
+                    {"a": self.keys[0], "b": self.keys[1]},
+                )
+                self.conn.commit()
+                self._held = False
+        finally:
+            self.conn.close()
+
+
+def try_prom_lease(engine: Engine, prom_id: UUID) -> PromLease | None:
+    keys = advisory_keys(prom_id)
+    conn = engine.connect()
+    got = conn.execute(
+        text("SELECT pg_try_advisory_lock(:a, :b)"),
+        {"a": keys[0], "b": keys[1]},
+    ).scalar_one()
+    conn.commit()
+    if not got:
+        conn.close()
+        return None
+    lease = PromLease.__new__(PromLease)
+    lease.keys = keys
+    lease.conn = conn
+    lease._held = True
+    return lease
 
 
 def insert_target(conn: Connection, row: dict[str, Any]) -> None:

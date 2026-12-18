@@ -45,6 +45,7 @@ from app.core.logging import JsonFormatter
 from app.domains.alert.service import process_available
 from app.domains.integration.adapter import FileAdapter
 from app.domains.integration.probe import ProbeResponse
+from app.domains.rule import release_service
 from app.domains.rule.artifact import (
     EMPTY_HASH,
     ManagedRule,
@@ -617,3 +618,130 @@ def test_e2e_alert_keeps_historical_expr_after_later_edit(publish, tmp_path: Pat
         ).scalar_one()
     assert frozen == original_expr
     assert version_expr == original_expr
+
+
+class _Cut(Exception):
+    pass
+
+
+def test_reconcile_while_pending_keeps_disk_and_db_together(publish) -> None:
+    client, engine, settings, probe, root = publish
+    user, scope_id = _operator(client, engine)
+    prom_ids, resource_id = _seed(engine, scope_id, [PROM_A, PROM_B])
+    probe.bind(PROM_A, UUID(prom_ids[0]))
+    probe.bind(PROM_B, UUID(prom_ids[1]))
+    csrf = str(user["csrf_token"])
+    rule = _create(client, csrf, scope_id, prom_ids, resource_id, for_seconds=0)
+    seen: dict[str, list[str]] = {}
+
+    def hook(release_id: UUID, prom_id: UUID) -> None:
+        del prom_id
+        if seen:
+            return
+        release_service.reconcile_pending(engine, settings, probe)
+        explicit = client.post(
+            f"/api/v1/releases/{release_id}/reconcile",
+            json={},
+            headers=_headers(csrf),
+        )
+        assert explicit.status_code == 200, explicit.text
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT status
+                    FROM rule_release_targets
+                    WHERE release_id = :id
+                    ORDER BY prom_id
+                    """
+                ),
+                {"id": release_id},
+            ).scalars()
+        seen["status"] = [str(item) for item in rows]
+
+    release_service.before_apply = hook
+    try:
+        response = _publish(client, csrf, rule)
+    finally:
+        release_service.before_apply = None
+    assert response.status_code == 200, response.text
+    assert seen["status"] == ["PENDING", "PENDING"]
+    body = response.json()
+    assert body["status"] == "APPLIED"
+    for target in body["targets"]:
+        raw = _file(root, target["prom_id"])
+        assert hashlib.sha256(raw).hexdigest() == target["artifact_sha256"]
+        assert target["status"] == "APPLIED"
+        assert raw != b""
+
+
+def test_pending_crash_before_expectation_reconciles_nonempty_cluster(publish) -> None:
+    client, engine, settings, probe, root = publish
+    user, scope_id = _operator(client, engine)
+    prom_ids, resource_id = _seed(engine, scope_id, [PROM_A])
+    probe.bind(PROM_A, UUID(prom_ids[0]))
+    csrf = str(user["csrf_token"])
+    rule = _create(client, csrf, scope_id, prom_ids, resource_id, for_seconds=0, threshold="90")
+    first = _publish(client, csrf, rule)
+    assert first.status_code == 200, first.text
+    first_sha = first.json()["targets"][0]["artifact_sha256"]
+    assert first_sha != EMPTY_HASH
+    kept = _file(root, prom_ids[0])
+    assert hashlib.sha256(kept).hexdigest() == first_sha
+    patched = client.patch(
+        f"/api/v1/rules/{rule['id']}",
+        json={"threshold": "80"},
+        headers=_headers(csrf, int(first.json()["rule_version"])),
+    )
+    assert patched.status_code == 200, patched.text
+
+    def hook(release_id: UUID, prom_id: UUID) -> None:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT status, previous_sha256
+                    FROM rule_release_targets
+                    WHERE release_id = :release_id AND prom_id = :prom_id
+                    """
+                ),
+                {"release_id": release_id, "prom_id": prom_id},
+            ).one()
+        assert row.status == "PENDING"
+        assert row.previous_sha256 == first_sha
+        raise _Cut()
+
+    release_service.before_apply = hook
+    try:
+        crashed = _publish(client, csrf, patched.json())
+    finally:
+        release_service.before_apply = None
+    assert crashed.status_code == 500, crashed.text
+    assert _file(root, prom_ids[0]) == kept
+    assert release_service.reconcile_pending(engine, settings, probe) == 1
+    with engine.connect() as conn:
+        statuses = list(
+            conn.execute(
+                text(
+                    """
+                    SELECT status
+                    FROM rule_release_targets t
+                    JOIN rule_releases r ON r.id = t.release_id
+                    WHERE r.rule_id = :rule_id
+                    ORDER BY r.created_at
+                    """
+                ),
+                {"rule_id": rule["id"]},
+            ).scalars()
+        )
+    assert statuses == ["APPLIED", "FAILED"]
+    assert _file(root, prom_ids[0]) == kept
+    current = _reload_rule(client, csrf, rule["id"])
+    assert current["applied_version_id"] == rule["draft_version_id"]
+    again = _publish(client, csrf, current)
+    assert again.status_code == 200, again.text
+    assert again.json()["status"] == "APPLIED"
+    assert (
+        hashlib.sha256(_file(root, prom_ids[0])).hexdigest()
+        == again.json()["targets"][0]["artifact_sha256"]
+    )
