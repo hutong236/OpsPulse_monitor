@@ -7,7 +7,7 @@ from app.api.deps import current_engine, current_settings, request_uuid, require
 from app.api.preconditions import parse_if_match
 from app.api.v1 import notification_schemas as schemas
 from app.api.v1.schemas import ErrorBody
-from app.domains.notification import config, service
+from app.domains.notification import config, escalation, service, windows
 
 router = APIRouter(
     tags=["notifications"],
@@ -198,4 +198,109 @@ def draft(
         request_uuid(request),
         body.scope_id,
         parse_if_match(epoch),
+    )
+
+
+@router.get("/notification-windows", response_model=schemas.WindowsPage, operation_id="window_list")
+def list_windows(
+    request: Request,
+    scope_id: UUID,
+    active: bool | None = None,
+    page: int = Query(1, ge=1, le=2147483647),
+    page_size: int = Query(20, ge=1, le=100),
+) -> Any:
+    return windows.listing(
+        current_engine(request),
+        require_user(request, write=False),
+        scope_id,
+        active,
+        page,
+        page_size,
+    )
+
+
+@router.get(
+    "/notification-windows/{window_id}",
+    response_model=schemas.WindowInfo,
+    operation_id="window_get",
+)
+def get_window(request: Request, window_id: UUID) -> Any:
+    return windows.get(current_engine(request), require_user(request, write=False), window_id)
+
+
+@router.post(
+    "/notification-windows",
+    response_model=schemas.WindowInfo,
+    operation_id="window_create",
+    status_code=201,
+)
+def create_window(
+    request: Request,
+    body: schemas.WindowInput,
+    key: str = Header(alias="Idempotency-Key", min_length=1, max_length=200),
+) -> Any:
+    return windows.create(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        body.model_dump(),
+        key,
+        current_settings(request).idempotency_ttl_seconds,
+    )
+
+
+@router.patch(
+    "/notification-windows/{window_id}",
+    response_model=schemas.WindowInfo,
+    operation_id="window_patch",
+    responses={428: {"model": ErrorBody}},
+)
+def patch_window(
+    request: Request,
+    window_id: UUID,
+    body: schemas.WindowPatch,
+    version: str | None = Header(default=None, alias="If-Match"),
+) -> Any:
+    return windows.patch(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        window_id,
+        parse_if_match(version),
+        {k: v for k, v in body.model_dump().items() if k in body.model_fields_set},
+    )
+
+
+@router.delete(
+    "/notification-windows/{window_id}",
+    status_code=204,
+    operation_id="window_disable",
+    responses={428: {"model": ErrorBody}},
+)
+def disable_window(
+    request: Request, window_id: UUID, version: str | None = Header(default=None, alias="If-Match")
+) -> None:
+    windows.patch(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        window_id,
+        parse_if_match(version),
+        {"enabled": False},
+    )
+
+
+@router.post(
+    "/alerts/{event_id}/notification-preview",
+    response_model=schemas.StagePreview,
+    operation_id="preview_escalation",
+)
+def preview_stages(request: Request, event_id: UUID, scope_id: UUID | None = None) -> Any:
+    return escalation.preview(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        event_id,
+        current_settings(request).app_env,
+        scope_id,
     )

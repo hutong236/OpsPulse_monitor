@@ -73,6 +73,7 @@ def _reset(url: str) -> None:
             text(
                 """
                 TRUNCATE TABLE
+                    notification_windows,notification_stages,notification_observations,
                     channels,policy_versions,contacts,
                     alert_event_nodes, topology_nodes,
                     alert_rule_snapshots,

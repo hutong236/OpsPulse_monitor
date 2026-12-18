@@ -55,6 +55,9 @@ RULE_TABLES = {
     "alert_rule_snapshots",
 }
 ALERT_TABLES = {
+    "notification_windows",
+    "notification_stages",
+    "notification_observations",
     "notification_jobs",
     "notification_attempts",
     "notification_results",
@@ -108,7 +111,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0011_notifications"
+    assert version == "0012_escalation"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -150,7 +153,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0011_notifications"
+    assert version == "0012_escalation"
     assert users == 0
 
 
@@ -341,3 +344,20 @@ def test_notification_downgrade_guard(migrate_database_url):
     assert "notification history" in exc.value.stderr
     with engine.connect() as db:
         assert db.scalar(text("SELECT count(*) FROM channels")) == 1
+
+
+def test_window_history_blocks_downgrade(migrate_database_url):
+    import pytest
+
+    run_alembic(migrate_database_url, "upgrade", "head")
+    engine = create_engine(migrate_database_url, poolclass=NullPool)
+    with engine.begin() as db:
+        db.execute(
+            text("""INSERT INTO notification_windows(scope_id,starts_at,ends_at,all_scope)
+        SELECT id,now(),now()+interval '1 hour',true FROM scopes LIMIT 1""")
+        )
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        run_alembic(migrate_database_url, "downgrade", "0011_notifications")
+    assert "preserve window history" in exc.value.stderr
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT count(*) FROM notification_windows")) == 1
