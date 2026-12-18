@@ -288,7 +288,7 @@ def test_node_status_matrix_and_propagation(notify):
     direct_event = node_alert(notify, direct["id"], "P1")
 
     # 无绑定无告警 → UNKNOWN
-    unknown = make_node(notify, graph["id"], "孤岛节点")
+    make_node(notify, graph["id"], "孤岛节点")
 
     # 绑定资源 CRITICAL（人工证据）→ CRITICAL
     critical_holder = make_node(notify, graph["id"], "严重宿主")
