@@ -77,8 +77,8 @@ _SAMPLE_STALE = f"""
 # 读路径有效状态：停用、无关键目标，或样本已超过 2 个 scrape 周期时不再沿用落库的正常/超阈。
 _EFFECTIVE_STATUS = f"""
 CASE
-    WHEN r.enabled IS NOT TRUE OR COALESCE(age_target.critical_count, 0) = 0 THEN 'UNKNOWN'
-    WHEN NOT ({_SAMPLE_STALE}) THEN COALESCE(h.status, 'UNKNOWN')
+    WHEN r.enabled AND age_target.critical_count > 0 AND NOT ({_SAMPLE_STALE})
+        THEN COALESCE(h.status, 'UNKNOWN')
     WHEN {_EVIDENCE_CRITICAL} THEN 'CRITICAL'
     WHEN {_EVIDENCE_WARNING} THEN 'WARNING'
     ELSE 'UNKNOWN'

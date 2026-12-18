@@ -80,6 +80,7 @@ def list_events(
         rows, total = repo.list_events(
             conn,
             scope_ids=scopes,
+            resource_scopes=[s for s in scopes if allows(caller, "resource.read", s)],
             search=pattern,
             severity=cleaned_severity,
             created_severity=cleaned_created_severity,
@@ -99,13 +100,20 @@ def list_events(
         )
         as_of = repo.db_now(conn)
     return _page(
-        [_event_item(row) for row in rows],
+        [_event_item(_visible(row, caller)) for row in rows],
         total,
         page,
         page_size,
         as_of,
         settings.business_tz,
     )
+
+
+def _visible(row: dict[str, Any], caller: Principal) -> dict[str, Any]:
+    if row["source_type"] == "MANUAL" and not allows(caller, "resource.read", row["scope_id"]):
+        row["resource_name"] = None
+        row["resource_id"] = None
+    return row
 
 
 def get_event(
@@ -119,9 +127,12 @@ def get_event(
         row = repo.get_event(conn, event_id)
         if row is None or not allows(caller, "alert.read", row["scope_id"]):
             raise AppError(404, "NOT_FOUND")
+        if not allows(caller, "topology.read", row["scope_id"]):
+            row["node_ids"] = []
+            row["node_names"] = []
         member = repo.representative_member(conn, event_id)
         snapshot = load_snapshot(conn, event_id)
-    return _detail(row, member, snapshot)
+    return _detail(_visible(row, caller), member, snapshot)
 
 
 def list_annotations(
@@ -313,6 +324,8 @@ def _detail(
     body.update(
         {
             "description": row["description"],
+            "node_ids": row["node_ids"],
+            "node_names": row["node_names"],
             "labels": labels,
             "annotations": annotations,
             "expr_status": "VERIFIED" if snapshot else "UNAVAILABLE",

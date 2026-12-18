@@ -377,7 +377,10 @@ def close_event(
                 details={"lifecycle_status": "CLOSED", "current_version": int(event["version"])},
             )
         has_active_source = repo.active_count(conn, event_id) > 0
-        if has_active_source and cleaned_desc is None:
+        active_manual = (
+            event["source_type"] == "MANUAL" and event["lifecycle_status"] in _ACTIVE_LIFECYCLE
+        )
+        if (has_active_source or active_manual) and cleaned_desc is None:
             raise AppError(
                 422,
                 "VALIDATION_ERROR",

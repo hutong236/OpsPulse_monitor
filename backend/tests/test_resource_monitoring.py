@@ -833,6 +833,7 @@ def test_delete_rejects_active_evidence_and_patch_keeps_scope(resources) -> None
     assert blocked.json()["code"] == "ACTIVE_REFERENCE"
     detail = client.get(f"/api/v1/resources/{created['id']}")
     assert detail.json()["health"]["active_source_evidence"][0]["source_state"] == "ACTIVE"
+    assert detail.json()["health"]["active_source_evidence"] == [{"source_state": "ACTIVE"}]
 
 
 def test_read_path_ages_normal_into_unknown(resources) -> None:

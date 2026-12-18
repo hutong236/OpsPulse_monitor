@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 
 from app.api.deps import current_engine, current_settings, request_uuid, require_user
 from app.api.preconditions import parse_if_match
@@ -25,6 +25,8 @@ from app.api.v1.alert_schemas import (
     AlertNotificationIntentPage,
     AlertSuggestionResponse,
     AlertTimelinePage,
+    ManualInput,
+    ManualTarget,
     QuarantineRawPage,
 )
 from app.api.v1.schemas import ErrorBody
@@ -35,6 +37,7 @@ from app.domains.alert.disposal import (
     close_event,
     handover_event,
 )
+from app.domains.alert.manual import recover, register
 from app.domains.alert.read import (
     get_event,
     get_suggestions,
@@ -46,6 +49,7 @@ from app.domains.alert.read import (
     list_quarantine,
     list_timeline,
 )
+from app.domains.topology.selection import targets
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 _ERRORS = {
@@ -117,6 +121,64 @@ def list_alert_events(
 def list_quarantined_raws(request: Request) -> Any:
     caller = require_user(request, write=False)
     return list_quarantine(current_engine(request), caller, request_uuid(request))
+
+
+@router.get(
+    "/manual/targets",
+    response_model=list[ManualTarget],
+    operation_id="manual_targets",
+    responses=_ERRORS,
+)
+def manual_targets(
+    request: Request,
+    search: str = Query(default="", max_length=128, pattern=r"^[^\x00]*$"),
+    page: int = Query(default=1, ge=1, le=2147483647),
+) -> Any:
+    caller = require_user(request, write=False)
+    with current_engine(request).connect() as conn:
+        return targets(conn, caller, search, page)
+
+
+@router.post(
+    "/manual",
+    response_model=AlertEventDetail,
+    status_code=201,
+    operation_id="manual_alert_create",
+    responses=_WRITE_ERRORS,
+)
+def post_manual(
+    request: Request,
+    body: ManualInput,
+    key: str = Header(alias="Idempotency-Key", min_length=1, max_length=200),
+) -> Any:
+    caller = require_user(request, write=True)
+    return register(
+        current_engine(request),
+        caller,
+        request_uuid(request),
+        key=key,
+        ttl=current_settings(request).idempotency_ttl_seconds,
+        **body.model_dump(),
+    )
+
+
+@router.post(
+    "/{event_id}/recover",
+    response_model=AlertEventDetail,
+    operation_id="manual_alert_recover",
+    responses=_WRITE_ERRORS,
+)
+def post_recover(
+    request: Request, event_id: UUID, if_match: str | None = Header(default=None, alias="If-Match")
+) -> Any:
+    caller = require_user(request, write=True)
+    return recover(
+        current_engine(request),
+        caller,
+        event_id,
+        request_uuid(request),
+        parse_if_match(if_match),
+    )
 
 
 @router.get(

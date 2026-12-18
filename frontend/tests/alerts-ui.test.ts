@@ -539,3 +539,38 @@ describe("alert center", () => {
     expect(wrapper.get("[data-field=rule-for]").text()).toContain("60");
   });
 });
+
+it("requires a target and sends a key for manual registration", async () => {
+  const keys:string[]=[];
+  const {wrapper}=await mountAlerts(vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url=String(input);
+    if (url.includes("/manual/targets")) return json([{kind:"node",id:EVENT,scope_id:SCOPE,name:"Gateway"}]);
+    if (url.endsWith("/manual")) {
+      keys.push(new Headers(init?.headers).get("Idempotency-Key") ?? "");
+      return json({},500);
+    }
+    return json(page());
+  }),"/alerts",["alert.read","alert.manual","topology.read"]);
+  await wrapper.get('[data-action="manual"]').trigger("click");
+  await flushPromises();
+  await wrapper.get('[data-field="manual-title"]').setValue("Gateway");
+  expect(wrapper.get('[data-action="register"]').attributes("disabled")).toBeDefined();
+  await wrapper.get('[data-field="manual-node"]').setValue(true);
+  for(let i=0;i<2;i++){
+    await wrapper.get("form[data-manual]").trigger("submit");
+    await flushPromises();
+  }
+  expect(keys[0]).toBeTruthy();
+  expect(keys[0]).toBe(keys[1]);
+});
+
+it("shows manual source as inapplicable and opens registration from the toolbar", async () => {
+  const {wrapper} = await mountAlerts(vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).includes("/manual/targets")) return json([]);
+    return json(page([eventItem({ source_type: "MANUAL", source_still_firing: false })]));
+  }), "/alerts", ["alert.read","alert.manual","resource.read"]);
+  expect(wrapper.text()).toContain("不适用");
+  await wrapper.get('a[href="/alerts?manual=1"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.find("form[data-manual]").exists()).toBe(true);
+});

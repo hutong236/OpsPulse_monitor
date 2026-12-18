@@ -13,6 +13,12 @@ const api = inject(apiClientKey, null);
 const sessionLabel = computed(() =>
   session.snapshot.status === "authenticated" ? session.snapshot.subject : "未认证",
 );
+const canRegister = computed(() => {
+  const user = session.snapshot;
+  return user.status === "authenticated" && user.grants.some(g =>
+    g.permission === "alert.manual" && user.grants.some(r =>
+      r.scope === g.scope && r.permission === "alert.read"));
+});
 const links = computed(() => visibleModuleRoutes(session.snapshot));
 
 async function logout(): Promise<void> {
@@ -39,6 +45,10 @@ async function logout(): Promise<void> {
       <p class="session">
         {{ sessionLabel }}
       </p>
+      <RouterLink
+        v-if="canRegister"
+        to="/alerts?manual=1"
+      >新增告警</RouterLink>
       <GlobalRefresh />
       <button
         v-if="session.snapshot.status === 'authenticated'"

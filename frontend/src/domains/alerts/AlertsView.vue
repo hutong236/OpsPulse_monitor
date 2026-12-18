@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import ManualAlert from "./ManualAlert.vue";
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
@@ -156,6 +157,7 @@ function openDetail(id: string): void {
 <template>
   <section data-page="alerts">
     <h1>告警中心</h1>
+    <ManualAlert @created="openDetail" />
     <form @submit.prevent="onFilter">
       <label>
         关键字
@@ -371,9 +373,10 @@ function openDetail(id: string): void {
               v-else-if="item.source_still_firing"
               data-badge="source-still-firing"
             >源仍在触发</span>
+            <span v-else-if="item.source_type === 'MANUAL'">不适用</span>
             <span v-else>源已恢复</span>
           </td>
-          <td>{{ item.source_key }}</td>
+          <td>{{ item.source_type === 'MANUAL' ? '人工登记' : item.source_key }}</td>
           <td>{{ item.resource_name ?? "未绑定" }}</td>
           <td>{{ item.repeat_count }}</td>
           <td>

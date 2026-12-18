@@ -547,6 +547,7 @@ def list_events(
     conn: Connection,
     *,
     scope_ids: list[UUID],
+    resource_scopes: list[UUID],
     search: str | None,
     severity: str | None,
     created_severity: str | None = None,
@@ -575,15 +576,16 @@ def list_events(
           AND (CAST(:source_key AS text) IS NULL OR e.source_key = CAST(:source_key AS text))
           AND (CAST(:owner_id AS uuid) IS NULL OR e.owner_id = CAST(:owner_id AS uuid))
           AND (CAST(:assignee_id AS uuid) IS NULL OR e.assignee_id = CAST(:assignee_id AS uuid))
-          AND (CAST(:resource_id AS uuid) IS NULL OR e.resource_id = CAST(:resource_id AS uuid))
+          AND (CAST(:resource_id AS uuid) IS NULL OR
+              (e.scope_id=ANY(:resource_scopes) AND e.resource_id = CAST(:resource_id AS uuid)))
           AND (
                 CAST(:source_still_firing AS boolean) IS NULL
-                OR (
+                OR (e.source_type='AUTO' AND (
                     EXISTS (
                         SELECT 1 FROM alert_event_members m
                         WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
                     )
-                ) = CAST(:source_still_firing AS boolean)
+                ) = CAST(:source_still_firing AS boolean))
           )
           AND (
                 CAST(:residual AS boolean) IS NULL
@@ -615,7 +617,8 @@ def list_events(
                 CAST(:search AS text) IS NULL
                 OR e.title ILIKE CAST(:search AS text) ESCAPE :escape
                 OR COALESCE(e.alertname, '') ILIKE CAST(:search AS text) ESCAPE :escape
-                OR COALESCE(r.name, '') ILIKE CAST(:search AS text) ESCAPE :escape
+                OR (e.scope_id=ANY(:resource_scopes) AND
+                    COALESCE(r.name, '') ILIKE CAST(:search AS text) ESCAPE :escape)
           )
     """
     statement = text(
@@ -644,6 +647,7 @@ def list_events(
     ).bindparams(bindparam("scope_ids", expanding=True))
     params = {
         "scope_ids": scope_ids,
+        "resource_scopes": resource_scopes,
         "severity": severity,
         "created_severity": created_severity,
         "lifecycle": lifecycle,
@@ -687,6 +691,13 @@ def get_event(conn: Connection, event_id: UUID) -> dict[str, Any] | None:
                        e.last_firing_at, e.repeat_count, e.version, e.mapping_state,
                        e.severity_anomaly, e.fingerprint, e.identity_key, e.source_key,
                        e.description,
+                       ARRAY(SELECT n.node_id FROM alert_event_nodes n
+                             WHERE n.scope_id=e.scope_id AND n.event_id=e.id
+                             ORDER BY n.node_id) AS node_ids,
+                       ARRAY(SELECT t.name FROM alert_event_nodes n
+                             JOIN topology_nodes t ON t.id=n.node_id AND t.scope_id=n.scope_id
+                             WHERE n.scope_id=e.scope_id AND n.event_id=e.id
+                             ORDER BY n.node_id) AS node_names,
                        e.close_reason, e.close_description, e.aggregation_key,
                        EXISTS (
                            SELECT 1 FROM alert_event_members m

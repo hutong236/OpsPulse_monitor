@@ -369,12 +369,12 @@ def create_user(
     _precheck_roles(engine, caller, unique_roles, request_id)
     try:
         with engine.begin() as conn:
-            replay = _idempotency_enter(
+            replay = idempotency_enter(
                 conn,
                 actor_key=str(caller.user_id),
                 operation="user.create",
                 key=idempotency_key,
-                request_hash=_canonical_hash(raw_body),
+                request_hash=canonical_hash(raw_body),
                 ttl_seconds=settings.idempotency_ttl_seconds,
             )
             if replay is not None:
@@ -1316,7 +1316,7 @@ def _version_conflict(conn: Any, user_id: UUID) -> None:
     raise AppError(409, "VERSION_CONFLICT", details={"current_version": current.version})
 
 
-def _idempotency_enter(
+def idempotency_enter(
     conn: Any,
     *,
     actor_key: str,
@@ -1348,7 +1348,7 @@ def _idempotency_enter(
     return {"status_code": row["status_code"], "response": row["response"]}
 
 
-def _canonical_hash(payload: dict[str, Any]) -> str:
+def canonical_hash(payload: dict[str, Any]) -> str:
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
