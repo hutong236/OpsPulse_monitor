@@ -748,6 +748,110 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/rules": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** List Rule Page */
+        readonly get: operations["rule_list"];
+        readonly put?: never;
+        /** Create One */
+        readonly post: operations["rule_create"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rules/{rule_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get One */
+        readonly get: operations["rule_get"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /** Patch One */
+        readonly patch: operations["rule_patch"];
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rules/{rule_id}/diff": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Diff One */
+        readonly get: operations["rule_diff"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rules/{rule_id}/versions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** List Version Page */
+        readonly get: operations["rule_version_list"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rules/{rule_id}/versions/{version_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Version One */
+        readonly get: operations["rule_version_get"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rules/preview": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Preview One */
+        readonly post: operations["rule_preview"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/health/live": {
         readonly parameters: {
             readonly query?: never;
@@ -1212,6 +1316,18 @@ export type components = {
             /** Total */
             readonly total: number;
         };
+        /** AppliedVersionModel */
+        readonly AppliedVersionModel: {
+            /** Desired Version Id */
+            readonly desired_version_id: string | null;
+            /**
+             * Prom Id
+             * Format: uuid
+             */
+            readonly prom_id: string;
+            /** Version Id */
+            readonly version_id: string | null;
+        };
         /** AuditModel */
         readonly AuditModel: {
             /** Action */
@@ -1300,6 +1416,16 @@ export type components = {
             /** Step */
             readonly step: string;
         };
+        /** ConfigRevisionModel */
+        readonly ConfigRevisionModel: {
+            /** Config Epoch */
+            readonly config_epoch: number;
+            /**
+             * Prom Id
+             * Format: uuid
+             */
+            readonly prom_id: string;
+        };
         /** ConfigStateModel */
         readonly ConfigStateModel: {
             /** Applied Revision */
@@ -1326,6 +1452,15 @@ export type components = {
         readonly CsrfModel: {
             /** Csrf Token */
             readonly csrf_token: string;
+        };
+        /** DiffChangeModel */
+        readonly DiffChangeModel: {
+            /** Field */
+            readonly field: string;
+            /** Left */
+            readonly left: string | null;
+            /** Right */
+            readonly right: string | null;
         };
         /** DisableBody */
         readonly DisableBody: {
@@ -1633,6 +1768,32 @@ export type components = {
         readonly PasswordBody: {
             /** Password */
             readonly password: string;
+        };
+        /** PreviewSampleModel */
+        readonly PreviewSampleModel: {
+            /** Labels */
+            readonly labels: {
+                readonly [key: string]: string;
+            };
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            readonly observed_at: string;
+            /**
+             * Prom Id
+             * Format: uuid
+             */
+            readonly prom_id: string;
+            /** Value */
+            readonly value: string;
+        };
+        /** PreviewWarningModel */
+        readonly PreviewWarningModel: {
+            /** Code */
+            readonly code: string;
+            /** Message */
+            readonly message: string;
         };
         /** PrincipalModel */
         readonly PrincipalModel: {
@@ -1972,6 +2133,279 @@ export type components = {
             /** Version */
             readonly version: number;
         };
+        /** RuleDiffModel */
+        readonly RuleDiffModel: {
+            /** Changes */
+            readonly changes: readonly components["schemas"]["DiffChangeModel"][];
+            /**
+             * Left Version Id
+             * Format: uuid
+             */
+            readonly left_version_id: string;
+            /**
+             * Right Version Id
+             * Format: uuid
+             */
+            readonly right_version_id: string;
+        };
+        /** RuleDraft */
+        readonly RuleDraft: {
+            /** Aggregation Label */
+            readonly aggregation_label?: string | null;
+            /** Annotations */
+            readonly annotations?: {
+                readonly [key: string]: string;
+            };
+            /**
+             * Enabled
+             * @default true
+             */
+            readonly enabled: boolean;
+            /** Expr */
+            readonly expr?: string | null;
+            /** For Seconds */
+            readonly for_seconds: number;
+            /** Labels */
+            readonly labels?: {
+                readonly [key: string]: string;
+            };
+            /** Metric */
+            readonly metric?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            readonly mode: "THRESHOLD" | "PROMQL";
+            /** Name */
+            readonly name: string;
+            /** Operator */
+            readonly operator?: string | null;
+            /** Resource Ids */
+            readonly resource_ids?: readonly string[];
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Target Prom Ids */
+            readonly target_prom_ids: readonly string[];
+            /** Threshold */
+            readonly threshold?: string | null;
+        };
+        /** RuleModel */
+        readonly RuleModel: {
+            /** Aggregation Label */
+            readonly aggregation_label: string | null;
+            /** Annotations */
+            readonly annotations: {
+                readonly [key: string]: string;
+            };
+            /** Applied Versions */
+            readonly applied_versions: readonly components["schemas"]["AppliedVersionModel"][];
+            /**
+             * Draft Version Id
+             * Format: uuid
+             */
+            readonly draft_version_id: string;
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Expr */
+            readonly expr: string;
+            /** For Seconds */
+            readonly for_seconds: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Labels */
+            readonly labels: {
+                readonly [key: string]: string;
+            };
+            /** Latest Version */
+            readonly latest_version: number;
+            /** Metric */
+            readonly metric: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            readonly mode: "THRESHOLD" | "PROMQL";
+            /** Name */
+            readonly name: string;
+            /** Operator */
+            readonly operator: string | null;
+            /** Preview Hash */
+            readonly preview_hash: string;
+            /** Rendered Annotations */
+            readonly rendered_annotations: {
+                readonly [key: string]: string;
+            };
+            /** Rendered Labels */
+            readonly rendered_labels: {
+                readonly [key: string]: string;
+            };
+            /** Resource Ids */
+            readonly resource_ids: readonly string[];
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Stable Alertname */
+            readonly stable_alertname: string;
+            /** Target Prom Ids */
+            readonly target_prom_ids: readonly string[];
+            /** Threshold */
+            readonly threshold: string | null;
+            /** Version */
+            readonly version: number;
+        };
+        /** RulePage */
+        readonly RulePage: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Business Timezone */
+            readonly business_timezone: string;
+            /** Items */
+            readonly items: readonly components["schemas"]["RuleModel"][];
+            /** Page */
+            readonly page: number;
+            /** Page Size */
+            readonly page_size: number;
+            /** Total */
+            readonly total: number;
+        };
+        /** RulePatch */
+        readonly RulePatch: {
+            /** Aggregation Label */
+            readonly aggregation_label?: string | null;
+            /** Annotations */
+            readonly annotations?: {
+                readonly [key: string]: string;
+            } | null;
+            /** Enabled */
+            readonly enabled?: boolean | null;
+            /** Expr */
+            readonly expr?: string | null;
+            /** For Seconds */
+            readonly for_seconds?: number | null;
+            /** Labels */
+            readonly labels?: {
+                readonly [key: string]: string;
+            } | null;
+            /** Metric */
+            readonly metric?: string | null;
+            /** Mode */
+            readonly mode?: ("THRESHOLD" | "PROMQL") | null;
+            /** Name */
+            readonly name?: string | null;
+            /** Operator */
+            readonly operator?: string | null;
+            /** Resource Ids */
+            readonly resource_ids?: readonly string[] | null;
+            /** Severity */
+            readonly severity?: ("P1" | "P2" | "P3" | "P4") | null;
+            /** Target Prom Ids */
+            readonly target_prom_ids?: readonly string[] | null;
+            /** Threshold */
+            readonly threshold?: string | null;
+        };
+        /** RulePreviewModel */
+        readonly RulePreviewModel: {
+            /** Canonical Expr */
+            readonly canonical_expr: string;
+            /** Config Revisions */
+            readonly config_revisions: readonly components["schemas"]["ConfigRevisionModel"][];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            readonly expires_at: string;
+            /** Matched Resource Count */
+            readonly matched_resource_count: number;
+            /** Matched Target Count */
+            readonly matched_target_count: number;
+            /** Normalized Diff */
+            readonly normalized_diff: readonly components["schemas"]["DiffChangeModel"][];
+            /** Preview Hash */
+            readonly preview_hash: string;
+            /**
+             * Sample State
+             * @enum {string}
+             */
+            readonly sample_state: "OK" | "NO_DATA" | "UNAVAILABLE";
+            /** Samples */
+            readonly samples: readonly components["schemas"]["PreviewSampleModel"][];
+            /** Stable Alertname */
+            readonly stable_alertname: string | null;
+            /** Warnings */
+            readonly warnings: readonly components["schemas"]["PreviewWarningModel"][];
+        };
+        /** RulePreviewRequest */
+        readonly RulePreviewRequest: {
+            /** Aggregation Label */
+            readonly aggregation_label?: string | null;
+            /** Annotations */
+            readonly annotations?: {
+                readonly [key: string]: string;
+            };
+            /**
+             * Enabled
+             * @default true
+             */
+            readonly enabled: boolean;
+            /** Expr */
+            readonly expr?: string | null;
+            /** For Seconds */
+            readonly for_seconds: number;
+            /** Labels */
+            readonly labels?: {
+                readonly [key: string]: string;
+            };
+            /** Metric */
+            readonly metric?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            readonly mode: "THRESHOLD" | "PROMQL";
+            /** Name */
+            readonly name: string;
+            /** Operator */
+            readonly operator?: string | null;
+            /** Resource Ids */
+            readonly resource_ids?: readonly string[];
+            /** Rule Id */
+            readonly rule_id?: string | null;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Target Prom Ids */
+            readonly target_prom_ids: readonly string[];
+            /** Threshold */
+            readonly threshold?: string | null;
+        };
         /** RuleSnapshotModel */
         readonly RuleSnapshotModel: {
             /** Expr */
@@ -1994,6 +2428,102 @@ export type components = {
             readonly status: "UNAVAILABLE";
             /** Version Id */
             readonly version_id: string | null;
+        };
+        /** RuleVersionModel */
+        readonly RuleVersionModel: {
+            /** Aggregation Label */
+            readonly aggregation_label: string | null;
+            /** Annotations */
+            readonly annotations: {
+                readonly [key: string]: string;
+            };
+            /**
+             * Author Id
+             * Format: uuid
+             */
+            readonly author_id: string;
+            /** Content Hash */
+            readonly content_hash: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Expr */
+            readonly expr: string;
+            /** For Seconds */
+            readonly for_seconds: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Labels */
+            readonly labels: {
+                readonly [key: string]: string;
+            };
+            /** Metric */
+            readonly metric: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            readonly mode: "THRESHOLD" | "PROMQL";
+            /** Name */
+            readonly name: string;
+            /** Number */
+            readonly number: number;
+            /** Operator */
+            readonly operator: string | null;
+            /** Rendered Annotations */
+            readonly rendered_annotations: {
+                readonly [key: string]: string;
+            };
+            /** Rendered Labels */
+            readonly rendered_labels: {
+                readonly [key: string]: string;
+            };
+            /** Resource Ids */
+            readonly resource_ids: readonly string[];
+            /**
+             * Rule Id
+             * Format: uuid
+             */
+            readonly rule_id: string;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Target Prom Ids */
+            readonly target_prom_ids: readonly string[];
+            /** Threshold */
+            readonly threshold: string | null;
+        };
+        /** RuleVersionPage */
+        readonly RuleVersionPage: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Business Timezone */
+            readonly business_timezone: string;
+            /** Items */
+            readonly items: readonly components["schemas"]["RuleVersionModel"][];
+            /** Page */
+            readonly page: number;
+            /** Page Size */
+            readonly page_size: number;
+            /** Total */
+            readonly total: number;
         };
         /** ScopeAssignment */
         readonly ScopeAssignment: {
@@ -5840,6 +6370,705 @@ export interface operations {
             };
             /** @description Precondition Required */
             readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_list: {
+        readonly parameters: {
+            readonly query?: {
+                readonly enabled?: boolean | null;
+                readonly page?: number;
+                readonly page_size?: number;
+                readonly scope_id?: string | null;
+                readonly search?: string | null;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RulePage"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_create: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RuleDraft"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_get: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly rule_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_patch: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly rule_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RulePatch"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_diff: {
+        readonly parameters: {
+            readonly query: {
+                readonly left: string;
+                readonly right: string;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly rule_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleDiffModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_version_list: {
+        readonly parameters: {
+            readonly query?: {
+                readonly page?: number;
+                readonly page_size?: number;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly rule_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleVersionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_version_get: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly rule_id: string;
+                readonly version_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RuleVersionModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly rule_preview: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RulePreviewRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RulePreviewModel"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

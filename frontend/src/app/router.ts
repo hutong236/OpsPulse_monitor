@@ -13,6 +13,7 @@ import AlertDetailView from "../domains/alerts/AlertDetailView.vue";
 import AlertsView from "../domains/alerts/AlertsView.vue";
 import IntegrationsView from "../domains/integrations/IntegrationsView.vue";
 import ResourcesView from "../domains/resources/ResourcesView.vue";
+import RulesView from "../domains/rules/RulesView.vue";
 import type { SessionState } from "../stores/session";
 import ForbiddenView from "../views/ForbiddenView.vue";
 import LoginView from "../views/LoginView.vue";
@@ -31,6 +32,7 @@ const deliveredViews = {
   "settings-integrations": IntegrationsView,
   resources: ResourcesView,
   alerts: AlertsView,
+  "settings-rules": RulesView,
 } as const;
 
 export function createAppRouter(options: {

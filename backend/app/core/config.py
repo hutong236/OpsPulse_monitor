@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     prom_http_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     prom_query_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     prom_query_concurrency: int = Field(default=4, ge=1, le=32)
+    promtool_path: str = ""
     prom_verify_attempts: int = Field(default=20, ge=1, le=60)
     prom_verify_interval_seconds: float = Field(default=0.5, ge=0, le=5)
     max_webhook_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=8 * 1024 * 1024)

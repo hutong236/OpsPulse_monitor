@@ -43,7 +43,7 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-仓库同时包含 HTML 原型、S0 工程骨架与身份 RBAC、S1 的 Prometheus 接入和资源监控、S2 的 Alertmanager 纳管与 Webhook v4 原始收件，以及告警身份/代次事件化。后端提供 FastAPI、真实 PostgreSQL/Alembic、服务端会话、CSRF、五角色授权、集群登记、目标映射、受控文件发布、资源 CRUD、模板指标查询、健康投影、Alertmanager 绑定、token 轮换、提交后才返回的 202，以及 raw 水位事件化。前端提供可构建的 Vue 3 SPA、真实登录页、接入页、资源监控页、告警列表与详情、顶栏刷新和由 OpenAPI 生成的类型。它不包含认领关闭、最小聚合、规则编排、真实通知、工作台或生产部署，也没有本地身份切换。生产工程 CI 在 `.github/workflows/engineering.yml`，与原型 CI 分开；CI 通过不是生产验收。DD-04 已由仓库所有者于 2026-12-18 批准，其余 19 项 ADR 仍为 Proposed。Issue #12、#13、#14 与 #15 保持打开。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+仓库同时包含 HTML 原型、S0 工程骨架与身份 RBAC、S1 的 Prometheus 接入和资源监控、S2 的 Alertmanager 纳管与 Webhook v4 原始收件、告警身份/代次事件化，以及 S3 的规则草稿。后端提供 FastAPI、真实 PostgreSQL/Alembic、服务端会话、CSRF、五角色授权、集群登记、目标映射、受控文件发布、资源 CRUD、模板指标查询、健康投影、Alertmanager 绑定、token 轮换、提交后才返回的 202、raw 水位事件化，以及不可变规则版本、阈值模板和只读预览。前端提供可构建的 Vue 3 SPA、真实登录页、接入页、资源监控页、告警列表与详情、规则编辑页、顶栏刷新和由 OpenAPI 生成的类型。它不包含规则发布/回滚、认领关闭、最小聚合、真实通知、工作台或生产部署，也没有本地身份切换。生产工程 CI 在 `.github/workflows/engineering.yml`，与原型 CI 分开；CI 通过不是生产验收。DD-04 已由仓库所有者于 2026-12-18 批准，其余 19 项 ADR 仍为 Proposed。Issue #12、#13、#14、#15 与 #16 保持打开。本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 与 FR-TECH-02 都不能因骨架存在而视为验收通过。
 

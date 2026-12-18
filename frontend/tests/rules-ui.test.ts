@@ -1,0 +1,226 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { describe, expect, it, vi } from "vitest";
+import { createMemoryHistory } from "vue-router";
+
+import App from "../src/App.vue";
+import { createApiClient } from "../src/api/client";
+import { apiClientKey } from "../src/api/keys";
+import { createAppRouter } from "../src/app/router";
+import { useSessionStore } from "../src/stores/session";
+
+const SCOPE = "00000000-0000-4000-8000-0000000000a1";
+const RULE = "00000000-0000-4000-8000-0000000000c1";
+const VERSION_1 = "00000000-0000-4000-8000-0000000000d1";
+const VERSION_2 = "00000000-0000-4000-8000-0000000000d2";
+const PROM = "00000000-0000-4000-8000-0000000000e1";
+const RESOURCE = "00000000-0000-4000-8000-0000000000f1";
+
+function rule(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RULE,
+    scope_id: SCOPE,
+    name: "cpu-high",
+    stable_alertname: "op_000000000000400080000000000000c1",
+    enabled: true,
+    latest_version: 2,
+    draft_version_id: VERSION_2,
+    version: 2,
+    mode: "THRESHOLD",
+    metric: "cpu",
+    operator: ">",
+    threshold: "90",
+    expr: "cpu_expr > 90",
+    for_seconds: 60,
+    severity: "P1",
+    labels: {},
+    annotations: {},
+    rendered_labels: { severity: "P1" },
+    rendered_annotations: { platform_rule_version: "2" },
+    aggregation_label: null,
+    resource_ids: [RESOURCE],
+    target_prom_ids: [PROM],
+    preview_hash: "abc123",
+    applied_versions: [{ prom_id: PROM, version_id: null, desired_version_id: null }],
+    ...overrides,
+  };
+}
+
+function page(items = [rule()]) {
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    page_size: 20,
+    as_of: "2026-12-18T00:00:00Z",
+    business_timezone: "Asia/Shanghai",
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "X-Request-ID": "c869a915-e8e6-40a2-91ea-329e753da934" },
+  });
+}
+
+async function mountRules(fetchImpl: typeof fetch, promql = true) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const session = useSessionStore();
+  const grants = [{ permission: "rule.manage", scope: SCOPE }];
+  if (promql) grants.push({ permission: "rule.promql", scope: SCOPE });
+  session.snapshot = {
+    status: "authenticated",
+    subject: "规则管理员",
+    grants,
+    csrfToken: "csrf-token",
+  };
+  const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl });
+  const router = createAppRouter({
+    history: createMemoryHistory(),
+    getSession: () => session.snapshot,
+  });
+  await router.push("/settings/rules");
+  const wrapper = mount(App, {
+    global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+  });
+  await flushPromises();
+  return wrapper;
+}
+
+describe("rules page", () => {
+  it("lists drafts and shows preview hash with an explicit no-data state", async () => {
+    const calls: string[] = [];
+    const wrapper = await mountRules(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url.includes("/preview")) {
+          return json({
+            canonical_expr: "cpu_expr > 90",
+            matched_resource_count: 1,
+            matched_target_count: 1,
+            samples: [],
+            sample_state: "NO_DATA",
+            normalized_diff: [],
+            warnings: [{ code: "NO_DATA", message: "Prometheus 没有返回样本，这不是正常值" }],
+            preview_hash: "hash-no-data",
+            expires_at: "2026-12-18T00:15:00Z",
+            config_revisions: [],
+            stable_alertname: null,
+          });
+        }
+        return json(page());
+      }),
+    );
+    expect(wrapper.text()).toContain("cpu-high");
+    expect(wrapper.text()).toContain("op_000000000000400080000000000000c1");
+    expect(wrapper.text()).toContain("P1");
+    await wrapper.get("[data-action='open-00000000-0000-4000-8000-0000000000c1']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-field='scope-id']").setValue(SCOPE);
+    await wrapper.get("[data-field='name']").setValue("cpu-high");
+    await wrapper.get("[data-field='prom-ids']").setValue(PROM);
+    await wrapper.get("[data-field='resource-ids']").setValue(RESOURCE);
+    await wrapper.get("[data-action='preview-rule']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field='sample-state']").text()).toBe("NO_DATA");
+    expect(wrapper.get("[data-field='no-data']").text()).toContain("无样本");
+    expect(wrapper.get("[data-field='preview-hash']").text()).toBe("hash-no-data");
+    expect(calls.some((call) => call.includes("/api/v1/rules/preview"))).toBe(true);
+  });
+
+  it("compares two versions from the API", async () => {
+    const wrapper = await mountRules(
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/versions")) {
+          return json({
+            items: [
+              {
+                id: VERSION_2,
+                rule_id: RULE,
+                scope_id: SCOPE,
+                number: 2,
+                name: "cpu-high",
+                mode: "THRESHOLD",
+                metric: "cpu",
+                operator: ">",
+                threshold: "80",
+                expr: "cpu_expr > 80",
+                for_seconds: 60,
+                severity: "P1",
+                labels: {},
+                annotations: {},
+                rendered_labels: {},
+                rendered_annotations: {},
+                aggregation_label: null,
+                enabled: false,
+                resource_ids: [RESOURCE],
+                target_prom_ids: [PROM],
+                content_hash: "b",
+                author_id: SCOPE,
+                created_at: "2026-12-18T00:01:00Z",
+              },
+              {
+                id: VERSION_1,
+                rule_id: RULE,
+                scope_id: SCOPE,
+                number: 1,
+                name: "cpu-high",
+                mode: "THRESHOLD",
+                metric: "cpu",
+                operator: ">",
+                threshold: "90",
+                expr: "cpu_expr > 90",
+                for_seconds: 60,
+                severity: "P1",
+                labels: {},
+                annotations: {},
+                rendered_labels: {},
+                rendered_annotations: {},
+                aggregation_label: null,
+                enabled: true,
+                resource_ids: [RESOURCE],
+                target_prom_ids: [PROM],
+                content_hash: "a",
+                author_id: SCOPE,
+                created_at: "2026-12-18T00:00:00Z",
+              },
+            ],
+            total: 2,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        if (url.includes("/diff")) {
+          return json({
+            left_version_id: VERSION_1,
+            right_version_id: VERSION_2,
+            changes: [{ field: "expr", left: "cpu_expr > 90", right: "cpu_expr > 80" }],
+          });
+        }
+        return json(page());
+      }),
+    );
+    await wrapper.get("[data-action='open-00000000-0000-4000-8000-0000000000c1']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field='versions']").text()).toContain("cpu_expr > 90");
+    expect(wrapper.get("[data-field='versions']").text()).toContain("cpu_expr > 80");
+    await wrapper.get("[data-field='diff-left']").setValue(VERSION_1);
+    await wrapper.get("[data-field='diff-right']").setValue(VERSION_2);
+    await wrapper.get("[data-action='compare-versions']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field='diff']").text()).toContain("expr: cpu_expr > 90 -> cpu_expr > 80");
+  });
+
+  it("keeps advanced PromQL closed without the separate permission", async () => {
+    const wrapper = await mountRules(vi.fn(async () => json(page([]))), false);
+    const option = wrapper.get("[data-field='mode'] option[value='PROMQL']");
+    expect(option.attributes("disabled")).toBeDefined();
+    expect(wrapper.get("[data-field='promql-gate']").text()).toContain("单独授权");
+  });
+});

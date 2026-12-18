@@ -19,7 +19,8 @@ from app.domains.integration.probe import RealTlsProbe
 
 _DESCRIPTION = (
     "OpsPulse Monitor API。本修订提供进程探针、服务端会话、CSRF、RBAC、"
-    "Prometheus 接入、资源监控、Alertmanager Webhook v4 原始收件，以及告警事件化。"
+    "Prometheus 接入、资源监控、Alertmanager Webhook v4 原始收件、告警事件化，"
+    "以及规则草稿、阈值模板和只读预览。本修订不发布 Prometheus 规则。"
     "202 只表示 raw 已提交，不是通知成功。"
     "DD-04 已于 2026-12-18 批准：创建级别不变，当前级别取活动成员最高级，同 K 不同级别隔离。"
     "DD-02、DD-03、DD-06 与 DD-07 仍是 Proposed。"

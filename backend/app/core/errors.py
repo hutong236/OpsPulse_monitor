@@ -61,6 +61,7 @@ _MESSAGES = {
     "UNKNOWN_BLOCKED": "配置状态未知，已阻断写入",
     "VERIFY_FAILED": "配置发布后核验失败",
     "TEMPLATE_REJECTED": "只允许受控指标模板",
+    "PROMQL_REJECTED": "PromQL 未通过语法或安全校验",
     "QUERY_BUDGET": "查询超出预算",
     "CROSS_SCOPE_ASSOCIATION": "关联对象不在同一业务范围",
     "ACTIVE_REFERENCE": "资源仍有活动来源证据",

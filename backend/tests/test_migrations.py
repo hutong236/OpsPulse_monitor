@@ -46,6 +46,11 @@ ALERTMANAGER_TABLES = {
     "raw_alerts",
     "webhook_test_receipts",
 }
+RULE_TABLES = {
+    "rules",
+    "rule_versions",
+    "rule_targets",
+}
 ALERT_TABLES = {
     "alert_identities",
     "alert_events",
@@ -80,13 +85,14 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     assert RESOURCE_TABLES <= tables
     assert ALERTMANAGER_TABLES <= tables
     assert ALERT_TABLES <= tables
+    assert RULE_TABLES <= tables
     engine = create_engine(migrate_database_url, poolclass=NullPool)
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0006_alert_eventization"
+    assert version == "0007_rule_drafts"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -103,6 +109,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     assert RESOURCE_TABLES.isdisjoint(downgraded)
     assert ALERTMANAGER_TABLES.isdisjoint(downgraded)
     assert ALERT_TABLES.isdisjoint(downgraded)
+    assert RULE_TABLES.isdisjoint(downgraded)
     assert "preserve_me" in downgraded
     assert "alembic_version" in downgraded
 
@@ -114,6 +121,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
     assert RESOURCE_TABLES <= restored
     assert ALERTMANAGER_TABLES <= restored
     assert ALERT_TABLES <= restored
+    assert RULE_TABLES <= restored
     assert "preserve_me" in restored
     _assert_identity_seed(migrate_database_url)
 
@@ -126,7 +134,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0006_alert_eventization"
+    assert version == "0007_rule_drafts"
     assert users == 0
 
 
@@ -140,6 +148,7 @@ def test_downgrade_stops_at_platform_revision(migrate_database_url: str) -> None
     assert RESOURCE_TABLES.isdisjoint(tables)
     assert ALERTMANAGER_TABLES.isdisjoint(tables)
     assert ALERT_TABLES.isdisjoint(tables)
+    assert RULE_TABLES.isdisjoint(tables)
     engine = create_engine(migrate_database_url, poolclass=NullPool)
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()

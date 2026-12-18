@@ -51,6 +51,9 @@ describe("module routes", () => {
     }
     expect(router.getRoutes().find((route) => route.path === "/resources")?.meta.delivered).toBe(true);
     expect(router.getRoutes().find((route) => route.path === "/alerts")?.meta.delivered).toBe(true);
+    expect(router.getRoutes().find((route) => route.path === "/settings/rules")?.meta.delivered).toBe(
+      true,
+    );
     expect(router.getRoutes().find((route) => route.path === "/settings/users")?.meta.delivered).toBe(
       true,
     );

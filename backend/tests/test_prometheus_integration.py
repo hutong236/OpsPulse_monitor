@@ -73,6 +73,9 @@ def _reset(url: str) -> None:
             text(
                 """
                 TRUNCATE TABLE
+                    rule_targets,
+                    rule_versions,
+                    rules,
                     resource_health,
                     resource_targets,
                     resources,
