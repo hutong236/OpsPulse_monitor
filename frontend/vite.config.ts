@@ -21,6 +21,15 @@ export default defineConfig({
       "/health": { target: apiOrigin },
     },
   },
+  preview: {
+    host: "127.0.0.1",
+    port: 4173,
+    strictPort: true,
+    proxy: {
+      "/api": { target: apiOrigin },
+      "/health": { target: apiOrigin },
+    },
+  },
   build: {
     outDir: "dist",
     sourcemap: true,

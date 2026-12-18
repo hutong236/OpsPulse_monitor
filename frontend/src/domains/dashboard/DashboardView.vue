@@ -37,7 +37,6 @@ onMounted(() => {
   const candidates = scopes.value;
   if (typeof requested === "string" && candidates.includes(requested)) scopeId.value = requested;
   else if (candidates.length > 0) scopeId.value = candidates[0] ?? "";
-  if (scopeId.value) void load();
   else loaded.value = true;
 });
 
@@ -51,6 +50,7 @@ watch(
 
 watch(scopeId, (value, previous) => {
   if (value && value !== previous) void load();
+  if (!value) loaded.value = true;
 });
 
 async function load(): Promise<void> {
@@ -71,7 +71,8 @@ async function load(): Promise<void> {
     failure.value = null;
     refresh.lastSuccessAt = body.as_of;
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return;
+    // 本请求已被新请求取消：静默让位，避免覆盖新请求的状态
+    if (signal.aborted) return;
     failure.value = error instanceof ApiError ? error : null;
     refresh.error = failure.value?.message ?? "工作台加载失败";
   } finally {
