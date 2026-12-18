@@ -607,6 +607,23 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/dashboard/summary": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Dashboard Summary */
+        readonly get: operations["dashboard_summary"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/inbox": {
         readonly parameters: {
             readonly query?: never;
@@ -2254,6 +2271,36 @@ export type components = {
             /** Csrf Token */
             readonly csrf_token: string;
         };
+        /** DashboardSummary */
+        readonly DashboardSummary: {
+            /** Actionable Active */
+            readonly actionable_active: number;
+            /** Active Total */
+            readonly active_total: number;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            readonly as_of: string;
+            /** Business Timezone */
+            readonly business_timezone: string;
+            /** Closed Source Active */
+            readonly closed_source_active: number;
+            /** Health Rate */
+            readonly health_rate?: number | null;
+            /** Latest Alerts */
+            readonly latest_alerts: readonly components["schemas"]["LatestAlertItem"][];
+            /** Muted Active */
+            readonly muted_active: number;
+            /** Pending Archive */
+            readonly pending_archive: number;
+            /** Resource Total */
+            readonly resource_total: number;
+            /** Risk Objects */
+            readonly risk_objects: readonly components["schemas"]["RiskObject"][];
+            /** Trend 7D */
+            readonly trend_7d: readonly components["schemas"]["TrendDay"][];
+        };
         /** DiffChangeModel */
         readonly DiffChangeModel: {
             /** Field */
@@ -2488,6 +2535,40 @@ export type components = {
             readonly unit: string;
             /** Value */
             readonly value: string;
+        };
+        /** LatestAlertItem */
+        readonly LatestAlertItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Created Severity
+             * @enum {string}
+             */
+            readonly created_severity: "P1" | "P2" | "P3" | "P4";
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /**
+             * Lifecycle Status
+             * @enum {string}
+             */
+            readonly lifecycle_status: "FIRING" | "PROCESSING" | "RECOVERED" | "CLOSED";
+            /** Resource Id */
+            readonly resource_id: string | null;
+            /** Resource Name */
+            readonly resource_name: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            readonly severity: "P1" | "P2" | "P3" | "P4";
+            /** Title */
+            readonly title: string;
         };
         /** LoginBody */
         readonly LoginBody: {
@@ -3176,6 +3257,23 @@ export type components = {
             readonly expected_version: number;
             /** Reason */
             readonly reason: string;
+        };
+        /** RiskObject */
+        readonly RiskObject: {
+            /** Active Alerts */
+            readonly active_alerts: number;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            readonly effective_status: "NORMAL" | "WARNING" | "CRITICAL" | "UNKNOWN";
+            /** Name */
+            readonly name: string;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            readonly resource_id: string;
         };
         /** RoleAssignment */
         readonly RoleAssignment: {
@@ -3870,6 +3968,16 @@ export type components = {
              * Format: uuid
              */
             readonly prom_id: string;
+        };
+        /** TrendDay */
+        readonly TrendDay: {
+            /** Created */
+            readonly created: number;
+            /**
+             * Date
+             * Format: date
+             */
+            readonly date: string;
         };
         /** UserCreate */
         readonly UserCreate: {
@@ -5091,6 +5199,7 @@ export interface operations {
                 readonly created_severity?: string | null;
                 readonly created_to?: string | null;
                 readonly lifecycle?: string | null;
+                readonly muted?: boolean | null;
                 readonly owner_id?: string | null;
                 readonly page?: number;
                 readonly page_size?: number;
@@ -6799,6 +6908,55 @@ export interface operations {
             };
             /** @description Precondition Required */
             readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly dashboard_summary: {
+        readonly parameters: {
+            readonly query: {
+                readonly scope_id: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

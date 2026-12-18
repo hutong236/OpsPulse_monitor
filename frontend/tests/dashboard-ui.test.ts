@@ -1,0 +1,195 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { describe, expect, it, vi } from "vitest";
+import { createMemoryHistory } from "vue-router";
+
+import App from "../src/App.vue";
+import { createApiClient } from "../src/api/client";
+import { apiClientKey } from "../src/api/keys";
+import { createAppRouter } from "../src/app/router";
+import { useSessionStore } from "../src/stores/session";
+
+const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
+const SCOPE = "00000000-0000-4000-8000-0000000000a1";
+const RESOURCE = "00000000-0000-4000-8000-0000000000b1";
+const EVENT = "00000000-0000-4000-8000-0000000000c1";
+
+function summary() {
+  return {
+    as_of: "2026-12-18T02:10:00Z",
+    business_timezone: "Asia/Shanghai",
+    resource_total: 4,
+    health_rate: null,
+    active_total: 2,
+    muted_active: 1,
+    actionable_active: 1,
+    pending_archive: 0,
+    closed_source_active: 0,
+    trend_7d: Array.from({ length: 7 }, (_, index) => ({
+      date: `2026-12-${12 + index}`,
+      created: 0,
+    })),
+    risk_objects: [
+      {
+        resource_id: RESOURCE,
+        name: "web-node-a",
+        effective_status: "CRITICAL",
+        active_alerts: 1,
+      },
+    ],
+    latest_alerts: [
+      {
+        id: EVENT,
+        title: "CpuHigh",
+        severity: "P1",
+        created_severity: "P1",
+        lifecycle_status: "FIRING",
+        resource_id: RESOURCE,
+        resource_name: "web-node-a",
+        created_at: "2026-12-18T02:00:00Z",
+      },
+    ],
+  } as const;
+}
+
+function eventItem() {
+  return {
+    id: EVENT,
+    scope_id: SCOPE,
+    source_type: "MANUAL",
+    title: "CpuHigh",
+    alertname: null,
+    resource_id: RESOURCE,
+    resource_name: "web-node-a",
+    severity: "P1",
+    created_severity: "P1",
+    lifecycle_status: "FIRING",
+    notification_muted: true,
+    source_still_firing: false,
+    source_residual: false,
+    owner_id: null,
+    assignee_id: null,
+    created_at: "2026-12-18T00:00:00Z",
+    claimed_at: null,
+    resolved_at: null,
+    closed_at: null,
+    last_firing_at: null,
+    repeat_count: 0,
+    close_reason: null,
+    close_description: null,
+    aggregation_key: null,
+    version: 1,
+    mapping_state: "BOUND",
+    severity_anomaly: false,
+    fingerprint: null,
+    identity_key: "manual-cpu",
+    source_key: "MANUAL",
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "X-Request-ID": REQUEST_ID },
+  });
+}
+
+async function mountDashboard(fetchImpl: typeof fetch, path = "/dashboard") {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const session = useSessionStore();
+  session.snapshot = {
+    status: "authenticated",
+    subject: "值班甲",
+    grants: [
+      { permission: "dashboard.read", scope: SCOPE },
+      { permission: "alert.read", scope: SCOPE },
+    ],
+    globalPermissions: [],
+    csrfToken: "csrf-token",
+  };
+  const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl });
+  const router = createAppRouter({
+    history: createMemoryHistory(),
+    getSession: () => session.snapshot,
+  });
+  await router.push(path);
+  const wrapper = mount(App, {
+    global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+  });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+describe("dashboard ui", () => {
+  it("renders cards, keeps null health rate as no-data, and drills down with shared predicates", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/dashboard/summary")) return json(summary());
+      if (url.includes("/api/v1/alerts?")) {
+        return json({ items: [], total: 0, page: 1, page_size: 20, as_of: "2026-12-18T02:11:00Z", business_timezone: "Asia/Shanghai" });
+      }
+      return json({}, 404);
+    });
+    const { wrapper } = await mountDashboard(fetchMock as unknown as typeof fetch);
+
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes(`scope_id=${SCOPE}`))).toBe(
+      true,
+    );
+    expect(wrapper.find('[data-card="health_rate"]').text()).toContain("暂无数据");
+    expect(wrapper.find('[data-card="muted_active"]').text()).toContain("1");
+    expect(wrapper.find('[data-field="trend-empty"]').exists()).toBe(true);
+    expect(wrapper.find('[data-field="risk-empty"]').exists()).toBe(false);
+    const riskLink = wrapper.find('a[data-action="open-risk"]');
+    expect(riskLink.attributes("href")).toContain("/resources");
+    expect(riskLink.attributes("href")).toContain("search=web-node-a");
+
+    await wrapper.find('[data-card="muted_active"] a').trigger("click");
+    await flushPromises();
+    const alertCall = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .find((url) => url.includes("/api/v1/alerts?"));
+    expect(alertCall).toBeTruthy();
+    expect(alertCall).toContain("lifecycle=FIRING%2CPROCESSING");
+    expect(alertCall).toContain("muted=true");
+  });
+
+  it("opens the latest alert in the detail drawer route", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/dashboard/summary")) return json(summary());
+      if (url.includes(`/api/v1/alerts/${EVENT}`)) {
+        return json({
+          ...eventItem(),
+          description: null,
+          labels: {},
+          annotations: {},
+          node_ids: [],
+          node_names: [],
+          expr_status: "UNAVAILABLE",
+          expr: null,
+          rule_snapshot: {
+            status: "UNAVAILABLE",
+            reason: "HISTORICAL_EXPR_UNVERIFIED",
+            rule_id: null,
+            version_id: null,
+            release_id: null,
+            expr: null,
+            severity: null,
+            for_seconds: null,
+            labels: null,
+          },
+          suggestions: [],
+          suggestion_disclaimer: "",
+        });
+      }
+      return json({}, 404);
+    });
+    const { wrapper, router } = await mountDashboard(fetchMock as unknown as typeof fetch);
+
+    await wrapper.find(`[data-action="open-${EVENT}"]`).trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("alert-detail");
+    expect(router.currentRoute.value.params.eventId).toBe(EVENT);
+  });
+});

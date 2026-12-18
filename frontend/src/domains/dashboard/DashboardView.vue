@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { computed, inject, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+
+import LatestAlerts from "./LatestAlerts.vue";
+import RiskList from "./RiskList.vue";
+import SummaryCards from "./SummaryCards.vue";
+import TrendChart from "./TrendChart.vue";
+import { ApiError } from "../../api/errors";
+import type { components } from "../../api/generated/openapi";
+import { apiClientKey } from "../../api/keys";
+import EmptyState from "../../components/EmptyState.vue";
+import { useRefreshStore } from "../../stores/refresh";
+import { useSessionStore } from "../../stores/session";
+
+type Summary = components["schemas"]["DashboardSummary"];
+
+const api = inject(apiClientKey, null);
+const route = useRoute();
+const session = useSessionStore();
+const refresh = useRefreshStore();
+const summary = ref<Summary | null>(null);
+const loaded = ref(false);
+const failure = ref<ApiError | null>(null);
+const scopeId = ref("");
+let controller: AbortController | null = null;
+
+const scopes = computed<string[]>(() => {
+  if (session.snapshot.status !== "authenticated") return [];
+  return session.snapshot.grants
+    .filter((grant) => grant.permission === "dashboard.read")
+    .map((grant) => grant.scope);
+});
+
+onMounted(() => {
+  const requested = route.query.scope_id;
+  const candidates = scopes.value;
+  if (typeof requested === "string" && candidates.includes(requested)) scopeId.value = requested;
+  else if (candidates.length > 0) scopeId.value = candidates[0] ?? "";
+  if (scopeId.value) void load();
+  else loaded.value = true;
+});
+
+watch(
+  () => refresh.tick,
+  (value, previous) => {
+    if (value === previous || !scopeId.value) return;
+    void load();
+  },
+);
+
+watch(scopeId, (value, previous) => {
+  if (value && value !== previous) void load();
+});
+
+async function load(): Promise<void> {
+  if (!api || !scopeId.value) return;
+  controller?.abort();
+  controller = new AbortController();
+  const signal = controller.signal;
+  refresh.inflight = true;
+  refresh.error = null;
+  try {
+    const params = new URLSearchParams({ scope_id: scopeId.value });
+    const body = await api.request<Summary>(`/api/v1/dashboard/summary?${params.toString()}`, {
+      signal,
+    });
+    if (signal.aborted) return;
+    summary.value = body;
+    loaded.value = true;
+    failure.value = null;
+    refresh.lastSuccessAt = body.as_of;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    failure.value = error instanceof ApiError ? error : null;
+    refresh.error = failure.value?.message ?? "工作台加载失败";
+  } finally {
+    refresh.inflight = false;
+  }
+}
+</script>
+
+<template>
+  <section data-page="dashboard">
+    <h1>工作台</h1>
+    <label>
+      业务范围
+      <select
+        v-model="scopeId"
+        data-field="scope-id"
+      >
+        <option
+          v-for="scope in scopes"
+          :key="scope"
+          :value="scope"
+        >
+          {{ scope }}
+        </option>
+      </select>
+    </label>
+    <p
+      v-if="failure"
+      role="alert"
+      data-field="page-error"
+    >
+      {{ failure.message }}
+    </p>
+    <p
+      v-else-if="loaded && !scopeId"
+      data-field="no-scope"
+    >
+      当前账号没有可显示的工作台范围
+    </p>
+    <EmptyState
+      v-else-if="loaded && !summary"
+      title="暂无工作台数据"
+      description="当前范围还没有可显示的摘要"
+    />
+    <template v-if="summary">
+      <SummaryCards :summary="summary" />
+      <TrendChart :days="summary.trend_7d" />
+      <RiskList :items="summary.risk_objects" />
+      <LatestAlerts :items="summary.latest_alerts" />
+      <p data-field="as-of">
+        快照时间 {{ new Date(summary.as_of).toLocaleString() }}（{{
+          summary.business_timezone
+        }}）
+      </p>
+    </template>
+  </section>
+</template>

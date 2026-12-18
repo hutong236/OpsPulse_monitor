@@ -1,4 +1,4 @@
-"""业务路由。当前挂载身份、会话、管理、Prometheus、Alertmanager、资源、告警与规则草稿。"""
+"""业务路由。当前挂载身份、会话、管理、Prometheus、Alertmanager、资源、告警、规则草稿与工作台。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.alertmanager import router as alertmanager_router
 from app.api.v1.alerts import router as alert_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.dashboards import router as dashboard_router
 from app.api.v1.integrations import router as integration_router
 from app.api.v1.notifications import router as notification_router
 from app.api.v1.releases import router as release_router
@@ -25,3 +26,4 @@ router.include_router(rule_router)
 router.include_router(release_router)
 
 router.include_router(notification_router)
+router.include_router(dashboard_router)

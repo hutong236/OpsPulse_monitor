@@ -59,6 +59,7 @@ const createdSeverity = ref("");
 const lifecycle = ref("");
 const source = ref("");
 const residual = ref("");
+const muted = ref("");
 const sourceStillFiring = ref("");
 const ownerId = ref("");
 const createdFrom = ref("");
@@ -79,6 +80,7 @@ onMounted(() => {
   if (typeof q.lifecycle === "string") lifecycle.value = q.lifecycle;
   if (typeof q.source === "string") source.value = q.source;
   if (typeof q.residual === "string") residual.value = q.residual;
+  if (typeof q.muted === "string") muted.value = q.muted;
   if (typeof q.source_still_firing === "string") sourceStillFiring.value = q.source_still_firing;
   if (typeof q.owner_id === "string") ownerId.value = q.owner_id;
   if (typeof q.created_from === "string") createdFrom.value = q.created_from;
@@ -122,6 +124,7 @@ async function load(): Promise<void> {
     if (lifecycle.value) params.set("lifecycle", lifecycle.value);
     if (source.value.trim()) params.set("source", source.value.trim());
     if (residual.value) params.set("residual", residual.value);
+    if (muted.value) params.set("muted", muted.value);
     if (sourceStillFiring.value) params.set("source_still_firing", sourceStillFiring.value);
     if (ownerId.value.trim()) params.set("owner_id", ownerId.value.trim());
     if (createdFrom.value.trim()) params.set("created_from", createdFrom.value.trim());
@@ -226,6 +229,9 @@ function openDetail(id: string): void {
           <option value="">
             全部
           </option>
+          <option value="FIRING,PROCESSING">
+            未恢复
+          </option>
           <option value="FIRING">
             触发中
           </option>
@@ -237,6 +243,24 @@ function openDetail(id: string): void {
           </option>
           <option value="CLOSED">
             已关闭
+          </option>
+        </select>
+      </label>
+      <label>
+        静默
+        <select
+          v-model="muted"
+          data-field="muted"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="true">
+            静默中
+          </option>
+          <option value="false">
+            未静默
           </option>
         </select>
       </label>

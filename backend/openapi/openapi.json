@@ -2446,6 +2446,93 @@
         "title": "CsrfModel",
         "type": "object"
       },
+      "DashboardSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "actionable_active": {
+            "title": "Actionable Active",
+            "type": "integer"
+          },
+          "active_total": {
+            "title": "Active Total",
+            "type": "integer"
+          },
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "business_timezone": {
+            "title": "Business Timezone",
+            "type": "string"
+          },
+          "closed_source_active": {
+            "title": "Closed Source Active",
+            "type": "integer"
+          },
+          "health_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Rate"
+          },
+          "latest_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/LatestAlertItem"
+            },
+            "title": "Latest Alerts",
+            "type": "array"
+          },
+          "muted_active": {
+            "title": "Muted Active",
+            "type": "integer"
+          },
+          "pending_archive": {
+            "title": "Pending Archive",
+            "type": "integer"
+          },
+          "resource_total": {
+            "title": "Resource Total",
+            "type": "integer"
+          },
+          "risk_objects": {
+            "items": {
+              "$ref": "#/components/schemas/RiskObject"
+            },
+            "title": "Risk Objects",
+            "type": "array"
+          },
+          "trend_7d": {
+            "items": {
+              "$ref": "#/components/schemas/TrendDay"
+            },
+            "title": "Trend 7D",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "business_timezone",
+          "resource_total",
+          "active_total",
+          "muted_active",
+          "actionable_active",
+          "pending_archive",
+          "closed_source_active",
+          "trend_7d",
+          "risk_objects",
+          "latest_alerts"
+        ],
+        "title": "DashboardSummary",
+        "type": "object"
+      },
       "DiffChangeModel": {
         "additionalProperties": false,
         "properties": {
@@ -3084,6 +3171,90 @@
           "unit"
         ],
         "title": "LastGoodValueModel",
+        "type": "object"
+      },
+      "LatestAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_severity": {
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ],
+            "title": "Created Severity",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle_status": {
+            "enum": [
+              "FIRING",
+              "PROCESSING",
+              "RECOVERED",
+              "CLOSED"
+            ],
+            "title": "Lifecycle Status",
+            "type": "string"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Name"
+          },
+          "severity": {
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "severity",
+          "created_severity",
+          "lifecycle_status",
+          "resource_id",
+          "resource_name",
+          "created_at"
+        ],
+        "title": "LatestAlertItem",
         "type": "object"
       },
       "LoginBody": {
@@ -4867,6 +5038,42 @@
           "reason"
         ],
         "title": "Retry",
+        "type": "object"
+      },
+      "RiskObject": {
+        "additionalProperties": false,
+        "properties": {
+          "active_alerts": {
+            "title": "Active Alerts",
+            "type": "integer"
+          },
+          "effective_status": {
+            "enum": [
+              "NORMAL",
+              "WARNING",
+              "CRITICAL",
+              "UNKNOWN"
+            ],
+            "title": "Effective Status",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "resource_id": {
+            "format": "uuid",
+            "title": "Resource Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_id",
+          "name",
+          "effective_status",
+          "active_alerts"
+        ],
+        "title": "RiskObject",
         "type": "object"
       },
       "RoleAssignment": {
@@ -6875,6 +7082,26 @@
           "prom_id"
         ],
         "title": "TestReceiptWrite",
+        "type": "object"
+      },
+      "TrendDay": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "created"
+        ],
+        "title": "TrendDay",
         "type": "object"
       },
       "UserCreate": {
@@ -8908,7 +9135,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 16,
+                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -9000,6 +9227,22 @@
                 }
               ],
               "title": "Residual"
+            }
+          },
+          {
+            "in": "query",
+            "name": "muted",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Muted"
             }
           },
           {
@@ -11366,6 +11609,69 @@
         "summary": "Put Contact",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "operationId": "dashboard_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Scope Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Dashboard Summary",
+        "tags": [
+          "dashboard"
         ]
       }
     },

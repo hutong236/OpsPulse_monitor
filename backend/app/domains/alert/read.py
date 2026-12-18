@@ -18,6 +18,7 @@ from app.domains.identity.repository import insert_audit
 from app.domains.rule.snapshot import load_snapshot
 
 _LIFECYCLE = frozenset({"FIRING", "PROCESSING", "RECOVERED", "CLOSED"})
+_ACTIVE_LIFECYCLE = frozenset({"FIRING", "PROCESSING"})
 _SEVERITY = frozenset({"P1", "P2", "P3", "P4"})
 _SECRET_PARTS = ("token", "password", "secret", "authorization", "cookie")
 _RULE_SNAPSHOT = {
@@ -48,6 +49,7 @@ def list_events(
     assignee_id: UUID | None = None,
     resource_id: UUID | None = None,
     residual: bool | None = None,
+    muted: bool | None = None,
     source_still_firing: bool | None = None,
     created_from: datetime | None = None,
     created_to: datetime | None = None,
@@ -61,8 +63,17 @@ def list_events(
     pattern = _like(search)
     cleaned_severity = _choice(severity, _SEVERITY, "severity")
     cleaned_created_severity = _choice(created_severity, _SEVERITY, "created_severity")
-    cleaned_lifecycle = _choice(lifecycle, _LIFECYCLE, "lifecycle")
+    cleaned_lifecycle = _lifecycle_values(lifecycle)
     cleaned_source = _source(source_key)
+    if muted is not None:
+        requested = set(cleaned_lifecycle.split(",")) if cleaned_lifecycle else set()
+        # 静默筛选只作用于活动事件：与非活动生命周期或残留组合属冲突谓词。
+        if (requested and not requested <= _ACTIVE_LIFECYCLE) or residual is True:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                details={"field": "muted", "reason": "conflict"},
+            )
     if created_from and created_to and created_from > created_to:
         raise AppError(
             422,
@@ -90,6 +101,7 @@ def list_events(
             assignee_id=assignee_id,
             resource_id=resource_id,
             residual=residual,
+            muted=muted,
             source_still_firing=source_still_firing,
             created_from=created_from,
             created_to=created_to,
@@ -525,6 +537,16 @@ def _choice(value: str | None, allowed: frozenset[str], field: str) -> str | Non
     if value not in allowed:
         raise AppError(422, "VALIDATION_ERROR", details={"field": field, "reason": "invalid"})
     return value
+
+
+def _lifecycle_values(value: str | None) -> str | None:
+    """接受逗号分隔的多值生命周期（如 FIRING,PROCESSING），去重并校验。"""
+    if value is None or value == "":
+        return None
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if not parts or any(part not in _LIFECYCLE for part in parts):
+        raise AppError(422, "VALIDATION_ERROR", details={"field": "lifecycle", "reason": "invalid"})
+    return ",".join(dict.fromkeys(parts))
 
 
 def _source(value: str | None) -> str | None:
