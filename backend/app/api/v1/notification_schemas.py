@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -67,7 +67,50 @@ class Preflight(ApiModel):
     scope_id: UUID
 
 
+class PolicyDraft(ApiModel):
+    version: int
+    delivery_enabled: Literal[False]
+
+
 class CheckResult(ApiModel):
+    version: int
+    current: bool
     issues: list[str]
     routes: dict[str, list[str]]
     delivery_enabled: Literal[False]
+
+
+Kind = Literal["WECOM", "SMS", "EMAIL"]
+Reference = Annotated[str, Field(pattern=r"^secret://[a-z0-9][a-z0-9_-]{0,79}$")]
+Role = Literal["FIRST_ONCALL", "SECOND_OWNER", "MANAGER", "APP_OWNER"]
+
+
+class ContactInput(ApiModel):
+    scope_id: UUID
+    user_id: UUID
+    enabled: bool
+    roles: list[Role] = Field(max_length=4)
+    endpoint_refs: dict[Kind, Reference]
+
+
+class ContactInfo(ContactInput):
+    config_epoch: int
+
+
+class ChannelInput(ApiModel):
+    kind: Kind
+    enabled: bool
+    credential_ref: Reference
+    endpoint_ref: Reference
+
+
+class ChannelInfo(ChannelInput):
+    config_epoch: int
+    verified_epoch: int | None
+
+
+class ContactsPage(ApiModel):
+    items: list[ContactInfo]
+    total: int
+    page: int
+    page_size: int

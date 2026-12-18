@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query, Request
 
 from app.api.deps import current_engine, current_settings, request_uuid, require_user
+from app.api.preconditions import parse_if_match
 from app.api.v1 import notification_schemas as schemas
 from app.api.v1.schemas import ErrorBody
 from app.domains.notification import config, service
@@ -43,11 +44,22 @@ def mark(request: Request, message_id: UUID, body: schemas.MarkRead) -> Any:
 )
 def jobs(
     request: Request,
+    scope_id: UUID | None = None,
+    event_id: UUID | None = None,
+    status: str | None = Query(None, max_length=40, pattern="^[A-Z_]+$"),
+    stage: str | None = Query(None, max_length=40, pattern="^[A-Z0-9_]+$"),
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
 ) -> Any:
     return service.jobs(
-        current_engine(request), require_user(request, write=False), page, page_size
+        current_engine(request),
+        require_user(request, write=False),
+        page,
+        page_size,
+        scope_id,
+        event_id,
+        status,
+        stage,
     )
 
 
@@ -71,6 +83,7 @@ def retry(
         key,
         current_settings(request).idempotency_ttl_seconds,
         body.model_dump(),
+        app_env=current_settings(request).app_env,
         retry=True,
     )
 
@@ -94,6 +107,7 @@ def reconcile(
         key,
         current_settings(request).idempotency_ttl_seconds,
         body.model_dump(),
+        app_env=current_settings(request).app_env,
         retry=False,
     )
 
@@ -105,3 +119,83 @@ def reconcile(
 )
 def preflight(request: Request, body: schemas.Preflight) -> Any:
     return config.check(current_engine(request), require_user(request, write=True), body.scope_id)
+
+
+@router.get(
+    "/channels", response_model=list[schemas.ChannelInfo], operation_id="notification_channels"
+)
+def channels(request: Request) -> Any:
+    return config.channels(current_engine(request), require_user(request, write=False))
+
+
+@router.put(
+    "/channels",
+    response_model=schemas.ChannelInfo,
+    operation_id="configure_channel",
+    responses={428: {"model": ErrorBody}},
+)
+def put_channel(
+    request: Request,
+    body: schemas.ChannelInput,
+    epoch: str | None = Header(default=None, alias="If-Match"),
+) -> Any:
+    return config.configure_channel(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        parse_if_match(epoch),
+        body.model_dump(),
+    )
+
+
+@router.get("/contacts", response_model=schemas.ContactsPage, operation_id="notification_contacts")
+def contacts(
+    request: Request,
+    scope_id: UUID,
+    page: int = Query(1, ge=1, le=2147483647),
+    page_size: int = Query(20, ge=1, le=100),
+) -> Any:
+    return config.contacts(
+        current_engine(request), require_user(request, write=False), scope_id, page, page_size
+    )
+
+
+@router.put(
+    "/contacts",
+    response_model=schemas.ContactInfo,
+    operation_id="configure_contact",
+    responses={428: {"model": ErrorBody}},
+)
+def put_contact(
+    request: Request,
+    body: schemas.ContactInput,
+    epoch: str | None = Header(default=None, alias="If-Match"),
+) -> Any:
+    return config.configure_contact(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        parse_if_match(epoch),
+        body.model_dump(),
+    )
+
+
+@router.post(
+    "/notification-policies",
+    response_model=schemas.PolicyDraft,
+    status_code=201,
+    operation_id="notification_policy_draft",
+    responses={428: {"model": ErrorBody}},
+)
+def draft(
+    request: Request,
+    body: schemas.Preflight,
+    epoch: str | None = Header(default=None, alias="If-Match"),
+) -> Any:
+    return config.draft(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        body.scope_id,
+        parse_if_match(epoch),
+    )

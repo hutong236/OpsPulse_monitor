@@ -124,12 +124,29 @@ def mark_read(
 _FIELDS = "id,event_id,scope_id,channel_kind,status,version,attempt_count,simulated,last_error"
 
 
-def jobs(engine: Engine, caller: Principal, page: int, size: int) -> dict[str, Any]:
+def jobs(
+    engine: Engine,
+    caller: Principal,
+    page: int,
+    size: int,
+    scope: UUID | None,
+    event: UUID | None,
+    status: str | None,
+    stage: str | None,
+) -> dict[str, Any]:
     permitted = scopes(caller, "notification.retry", "notification.reconcile")
+    if scope is not None:
+        if scope not in permitted:
+            raise AppError(403, "FORBIDDEN")
+        permitted = [scope]
     with engine.begin() as db:
         db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
         params = {"scopes": permitted, "size": size, "offset": (page - 1) * size}
         sql = "FROM notification_jobs WHERE scope_id=ANY(:scopes)"
+        for field, value in (("event_id", event), ("status", status), ("stage", stage)):
+            if value is not None:
+                sql += f" AND {field}=:{field}"
+                params[field] = value
         total = db.scalar(text("SELECT count(*) " + sql), params)
         rows = (
             db.execute(
@@ -153,9 +170,12 @@ def change_job(
     body: dict[str, Any],
     *,
     retry: bool,
+    app_env: str,
 ) -> dict[str, Any]:
     action = "notification.retry" if retry else "notification.reconcile"
     with write(engine, caller, request_id, action, job_id) as (db, changes):
+        if app_env not in {"test", "local"}:
+            raise AppError(403, "FORBIDDEN")
         if not key.strip() or not body["reason"].strip():
             raise AppError(422, "VALIDATION_ERROR")
         row = db.execute(

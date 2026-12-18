@@ -590,3 +590,22 @@ it("opens only the authorized inbox and marks the selected message", async () =>
   await flushPromises();
   expect(wrapper.get('[data-unread]').text()).toContain("0");
 });
+
+it("reports unsupported SMS without claiming live verification", async () => {
+  const {wrapper} = await mountAlerts(vi.fn(async () => json({
+    issues:["SMS_DISABLED"], routes:{P1:["SMS","WECOM"]}, delivery_enabled:false,
+  })), "/settings/notifications", ["policy.manage"]);
+  expect(wrapper.text()).toContain("SMS_DISABLED");
+  expect(wrapper.text()).toContain("真实投递未启用");
+});
+
+it("retains an alert deep link through authentication", async () => {
+  const session=useSessionStore(createPinia());
+  const router=createAppRouter({history:createMemoryHistory(),getSession:()=>session.snapshot});
+  const path="/alerts/"+EVENT;
+  await router.push(path);
+  expect(router.currentRoute.value.query.return_to).toBe(path);
+  session.apply({status:"authenticated",subject:"synthetic",grants:[{scope:SCOPE,permission:"alert.read"}]});
+  await router.push({name:"login",query:{return_to:path,from:"inbox"}});
+  expect(router.currentRoute.value.path).toBe(path);
+});
