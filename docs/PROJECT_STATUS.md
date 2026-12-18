@@ -2,7 +2,7 @@
 
 ## 主线与活动任务
 
-- main 830b455 已合入 [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）与 [PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23），主线 CI 均通过。main ruleset 要求单次 --admin 授权合入。
+- main 67daaaba 已合入 [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）与 [PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24），主线 CI 均通过。main ruleset 要求单次 --admin 授权合入。
 - S6-02 · #23 · FR-RPT-01/02/03 · [计划](plans/issue-23.md) · 分支 issue/23-reports-statistics。实际提交与 CI 以 PR 检查为准。
 - 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程，每小时本机巡检已启用。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
