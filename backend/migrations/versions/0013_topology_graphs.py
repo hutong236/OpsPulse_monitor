@@ -75,10 +75,7 @@ def upgrade() -> None:
         )
     )
     op.execute(
-        sa.text(
-            "CREATE INDEX ix_edges_graph ON topo_edges "
-            "(topology_id, from_node_id, to_node_id)"
-        )
+        sa.text("CREATE INDEX ix_edges_graph ON topo_edges (topology_id, from_node_id, to_node_id)")
     )
     op.execute(
         sa.text(
@@ -98,10 +95,7 @@ def upgrade() -> None:
         )
     )
     op.execute(
-        sa.text(
-            "CREATE INDEX ix_tr_node ON topo_resources "
-            "(scope_id, node_id, resource_id)"
-        )
+        sa.text("CREATE INDEX ix_tr_node ON topo_resources (scope_id, node_id, resource_id)")
     )
 
 
