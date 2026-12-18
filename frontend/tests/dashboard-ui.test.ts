@@ -7,6 +7,7 @@ import App from "../src/App.vue";
 import { createApiClient } from "../src/api/client";
 import { apiClientKey } from "../src/api/keys";
 import { createAppRouter } from "../src/app/router";
+import { useRefreshStore } from "../src/stores/refresh";
 import { useSessionStore } from "../src/stores/session";
 
 const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
@@ -142,6 +143,7 @@ describe("dashboard ui", () => {
     expect(wrapper.find('[data-field="risk-empty"]').exists()).toBe(false);
     const riskLink = wrapper.find('a[data-action="open-risk"]');
     expect(riskLink.attributes("href")).toContain("/resources");
+    expect(riskLink.attributes("href")).toContain(`scope_id=${SCOPE}`);
     expect(riskLink.attributes("href")).toContain("search=web-node-a");
 
     await wrapper.find('[data-card="muted_active"] a').trigger("click");
@@ -150,8 +152,52 @@ describe("dashboard ui", () => {
       .map(([input]) => String(input))
       .find((url) => url.includes("/api/v1/alerts?"));
     expect(alertCall).toBeTruthy();
+    expect(alertCall).toContain(`scope_id=${SCOPE}`);
     expect(alertCall).toContain("lifecycle=FIRING%2CPROCESSING");
     expect(alertCall).toContain("muted=true");
+  });
+
+  it("aborts the previous request on refresh and keeps the latest as_of", async () => {
+    const signals: AbortSignal[] = [];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal ?? new AbortController().signal);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return json({ ...summary(), as_of: `2026-12-18T02:${10 + signals.length}:00Z` });
+    });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "值班甲",
+      grants: [
+        { permission: "dashboard.read", scope: SCOPE },
+        { permission: "alert.read", scope: SCOPE },
+      ],
+      globalPermissions: [],
+      csrfToken: "csrf-token",
+    };
+    const api = createApiClient({
+      csrfToken: () => "csrf-token",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      getSession: () => session.snapshot,
+    });
+    await router.push("/dashboard");
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    const refresh = useRefreshStore();
+    const firstAsOf = refresh.lastSuccessAt;
+    refresh.tick += 1;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(signals.length).toBe(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(refresh.lastSuccessAt).not.toBe(firstAsOf);
+    expect(wrapper.find('[data-card="active_total"]').text()).toContain("2");
   });
 
   it("opens the latest alert in the detail drawer route", async () => {

@@ -76,7 +76,8 @@ async function load(): Promise<void> {
     failure.value = error instanceof ApiError ? error : null;
     refresh.error = failure.value?.message ?? "工作台加载失败";
   } finally {
-    refresh.inflight = false;
+    // 仅当仍是当前请求时才熄灭 loading，避免被取消的旧请求提前复位
+    if (controller?.signal === signal) refresh.inflight = false;
   }
 }
 </script>
@@ -118,9 +119,15 @@ async function load(): Promise<void> {
       description="当前范围还没有可显示的摘要"
     />
     <template v-if="summary">
-      <SummaryCards :summary="summary" />
+      <SummaryCards
+        :summary="summary"
+        :scope-id="scopeId"
+      />
       <TrendChart :days="summary.trend_7d" />
-      <RiskList :items="summary.risk_objects" />
+      <RiskList
+        :items="summary.risk_objects"
+        :scope-id="scopeId"
+      />
       <LatestAlerts :items="summary.latest_alerts" />
       <p data-field="as-of">
         快照时间 {{ new Date(summary.as_of).toLocaleString() }}（{{

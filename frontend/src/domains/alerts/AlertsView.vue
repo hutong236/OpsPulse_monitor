@@ -60,6 +60,7 @@ const lifecycle = ref("");
 const source = ref("");
 const residual = ref("");
 const muted = ref("");
+const scopeFilter = ref("");
 const sourceStillFiring = ref("");
 const ownerId = ref("");
 const createdFrom = ref("");
@@ -81,6 +82,7 @@ onMounted(() => {
   if (typeof q.source === "string") source.value = q.source;
   if (typeof q.residual === "string") residual.value = q.residual;
   if (typeof q.muted === "string") muted.value = q.muted;
+  if (typeof q.scope_id === "string") scopeFilter.value = q.scope_id;
   if (typeof q.source_still_firing === "string") sourceStillFiring.value = q.source_still_firing;
   if (typeof q.owner_id === "string") ownerId.value = q.owner_id;
   if (typeof q.created_from === "string") createdFrom.value = q.created_from;
@@ -118,6 +120,7 @@ async function load(): Promise<void> {
   refresh.error = null;
   try {
     const params = new URLSearchParams();
+    if (scopeFilter.value.trim()) params.set("scope_id", scopeFilter.value.trim());
     if (search.value.trim()) params.set("search", search.value.trim());
     if (severity.value) params.set("severity", severity.value);
     if (createdSeverity.value) params.set("created_severity", createdSeverity.value);

@@ -3,7 +3,7 @@ import type { components } from "../../api/generated/openapi";
 
 type RiskObject = components["schemas"]["RiskObject"];
 
-defineProps<{ items: readonly RiskObject[] }>();
+defineProps<{ items: readonly RiskObject[]; scopeId: string }>();
 
 const STATUS_LABEL: Record<RiskObject["effective_status"], string> = {
   CRITICAL: "严重",
@@ -32,7 +32,10 @@ const STATUS_LABEL: Record<RiskObject["effective_status"], string> = {
         :data-risk="item.resource_id"
       >
         <router-link
-          :to="{ path: '/resources', query: { search: item.name } }"
+          :to="{
+            path: '/resources',
+            query: { scope_id: scopeId, search: item.name },
+          }"
           data-action="open-risk"
         >
           <span

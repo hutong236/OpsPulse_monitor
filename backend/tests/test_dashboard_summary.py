@@ -82,7 +82,7 @@ def make_resource(env, name, *, status="UNKNOWN", evidence="[]", critical_target
             db.execute(
                 text("""INSERT INTO resource_targets(id,scope_id,resource_id,prom_id,target_id,
                 job,instance,scrape_interval_seconds,created_at)
-                SELECT gen_random_uuid(),:scope,:id,t.prom_id,:tid,'node',:instance,15,now()
+                SELECT gen_random_uuid(),:scope,:id,t.prom_id,:tid,'node',:instance,3600,now()
                 FROM resource_targets t WHERE t.resource_id=:source AND t.deleted_at IS NULL
                 LIMIT 1"""),
                 {

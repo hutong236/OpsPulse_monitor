@@ -41,3 +41,4 @@
 - 浏览器复核（构建 Vue + 真实 API + 独立 PG16 库 opspulse_e2e22，合成数据）：登录与菜单权限裁剪正常；7 卡片初值 25%/2/1/1/0/0；静默下钻列表 1 条与卡片一致、筛选回填「未恢复+静默中」；未恢复下钻 2 条一致；趋势 12-18=2；风险对象严重→预警排序；最新告警打开详情页；确认恢复+模拟采集新鲜 → 健康率 50%、待归档 1；归档后健康率保持 50%、待归档 0、无残留。未发送真实通知。
 - 本地环境限制：promtool 桩与真实 AM/Prom 服务测试在 clean 基线同样失败（可复现、与本次改动无关），按既有边界交 Linux CI。
 - 技术验证不替代 D03/D04/DD-08 及治理 #7 审批；跨阶段联验与最终验收保持开放。
+- 独立复审（changes_requested，已整改）：①阻塞项——下钻链接未携带 scope_id，多 scope 下卡片与列表计数不一致（FR-DASH-03/设计 02 §4）：SummaryCards/RiskList 链接补 scope_id，AlertsView/ResourcesView 读取并携带 query scope_id，UI 测试断言同步；②顺手项——finally 无条件熄灭 loading 改为仅当前请求生效，补「刷新取消前次请求并保留 as_of」用例；③CI 首跑失败根因——测试克隆 target 的 scrape_interval_seconds=15 使新鲜窗口仅 30 秒，超时即判过期（本地快、CI 慢的时序差异），改为 3600 后与用例语义一致。复审非阻塞项留存：MANUAL 脱敏无直接后端用例（口径复用 alert/read）、趋势图硬编码色值待设计 token 体系、scope 选择器显示 UUID 待 UX 优化、P95 正式基准随阶段验收开放。
