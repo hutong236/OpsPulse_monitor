@@ -1,4 +1,4 @@
-"""业务路由。当前挂载身份、会话、管理、Prometheus、Alertmanager、资源、告警、规则草稿、工作台与报表。"""
+"""业务路由。当前挂载身份、会话、管理、Prometheus、Alertmanager、资源、告警、规则草稿、工作台、报表与拓扑。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from app.api.v1.releases import router as release_router
 from app.api.v1.reports import router as report_router
 from app.api.v1.resources import router as resource_router
 from app.api.v1.rules import router as rule_router
+from app.api.v1.topologies import router as topology_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -29,3 +30,4 @@ router.include_router(release_router)
 router.include_router(notification_router)
 router.include_router(dashboard_router)
 router.include_router(report_router)
+router.include_router(topology_router)

@@ -3,7 +3,7 @@ import { ApiError, parseApiError, readRequestId } from "./errors";
 
 export type HealthLive = components["schemas"]["HealthLive"];
 
-type Method = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type Method = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface RequestOptions {
   method?: Method;

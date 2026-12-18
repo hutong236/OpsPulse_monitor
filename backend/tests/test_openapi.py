@@ -105,6 +105,13 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/reports/alerts",
         "/api/v1/reports/alerts/drilldown",
         "/api/v1/reports/raw-deliveries",
+        "/api/v1/topologies",
+        "/api/v1/topologies/{graph_id}",
+        "/api/v1/topologies/{graph_id}/nodes",
+        "/api/v1/topologies/{graph_id}/nodes/{node_id}",
+        "/api/v1/topologies/{graph_id}/nodes/{node_id}/resources",
+        "/api/v1/topologies/{graph_id}/edges",
+        "/api/v1/topologies/{graph_id}/edges/{edge_id}",
     }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]
