@@ -60,6 +60,9 @@ ALERT_TABLES = {
     "alert_event_members",
     "alert_timelines",
     "alert_raw_outcomes",
+    "aggregation_locks",
+    "alert_notes",
+    "alert_notification_intents",
 }
 
 
@@ -95,7 +98,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0008_rule_releases"
+    assert version == "0009_alert_disposal"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -137,7 +140,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0008_rule_releases"
+    assert version == "0009_alert_disposal"
     assert users == 0
 
 
@@ -188,3 +191,112 @@ def test_alembic_refuses_offline_sql(migrate_database_url: str) -> None:
     )
     assert result.returncode != 0
     assert "离线" in result.stderr + result.stdout
+
+
+def test_0009_downgrade_preserves_events_and_watermarks(migrate_database_url: str) -> None:
+    run_alembic(migrate_database_url, "upgrade", "0009_alert_disposal")
+    engine = create_engine(migrate_database_url, poolclass=NullPool)
+    scope_id = "00000000-0000-4000-8000-000000000901"
+    identity_id = "00000000-0000-4000-8000-000000000902"
+    event_id = "00000000-0000-4000-8000-000000000903"
+    member_id = "00000000-0000-4000-8000-000000000904"
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO scopes (id, code, name, kind, enabled)
+                VALUES (:id, 'mig0009', 'mig0009', 'BUSINESS', true)
+                """
+            ),
+            {"id": scope_id},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO alert_events (
+                    id, scope_id, source_type, title, source_key, identity_key,
+                    created_severity, current_severity, lifecycle_status,
+                    mapping_state, source_still_firing
+                ) VALUES (
+                    :id, :scope_id, 'AUTO', 'KeepMe', 'src.a', 'k-keep',
+                    'P1', 'P1', 'FIRING', 'PENDING_BIND', true
+                )
+                """
+            ),
+            {"id": event_id, "scope_id": scope_id},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO alert_identities (
+                    id, source_key, identity_key, scope_id, last_seen_at
+                ) VALUES (
+                    :id, 'src.a', 'k-keep', :scope_id, now()
+                )
+                """
+            ),
+            {"id": identity_id, "scope_id": scope_id},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO alert_event_members (
+                    id, identity_id, source_key, identity_key,
+                    starts_at, starts_at_exact, event_id, scope_id,
+                    severity, source_state, last_received_at, labels, annotations
+                ) VALUES (
+                    :id, :identity_id, 'src.a', 'k-keep',
+                    '2026-12-18T00:00:00Z', '2026-12-18T00:00:00Z', :event_id, :scope_id,
+                    'P1', 'ACTIVE', now(), '{}'::jsonb, '{}'::jsonb
+                )
+                """
+            ),
+            {
+                "id": member_id,
+                "identity_id": identity_id,
+                "event_id": event_id,
+                "scope_id": scope_id,
+            },
+        )
+        conn.execute(
+            text(
+                """
+                UPDATE alert_identities
+                SET mapping_state = 'PENDING_BIND',
+                    bound_severity = 'P1',
+                    latest_starts_at = '2026-12-18T00:00:00Z',
+                    latest_starts_at_exact = '2026-12-18T00:00:00Z',
+                    generation_status = 'ACTIVE',
+                    current_member_id = :member_id
+                WHERE id = :identity_id
+                """
+            ),
+            {"member_id": member_id, "identity_id": identity_id},
+        )
+    run_alembic(migrate_database_url, "downgrade", "0008_rule_releases")
+    run_alembic(migrate_database_url, "upgrade", "0009_alert_disposal")
+    with engine.connect() as conn:
+        event_row = (
+            conn.execute(
+                text("SELECT title, source_still_firing FROM alert_events WHERE id = :id"),
+                {"id": event_id},
+            )
+            .mappings()
+            .one()
+        )
+        wm = (
+            conn.execute(
+                text(
+                    "SELECT latest_starts_at_exact, generation_status "
+                    "FROM alert_identities WHERE id = :id"
+                ),
+                {"id": identity_id},
+            )
+            .mappings()
+            .one()
+        )
+    engine.dispose()
+    assert event_row["title"] == "KeepMe"
+    assert event_row["source_still_firing"] is True
+    assert wm["latest_starts_at_exact"] == "2026-12-18T00:00:00Z"
+    assert wm["generation_status"] == "ACTIVE"

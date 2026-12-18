@@ -17,9 +17,13 @@ from app.domains.alert.identity import (
     highest_severity,
     severity_of,
 )
-from app.domains.rule.snapshot import attach_event_snapshot
+from app.domains.alert.intents import cancel_pending_escalation_intents, enqueue_intent
+from app.domains.resource.evidence import sync_resource_health_evidence
+from app.domains.rule.snapshot import attach_event_snapshot, resolve_published
 
 _ACTIVE_LIFECYCLE = frozenset({"FIRING", "PROCESSING"})
+_SEVERITY_RANK = {"P1": 1, "P2": 2, "P3": 3, "P4": 4}
+_EXPLICIT_AGG_LABELS = ("aggregation_group", "opspulse_aggregation_group")
 
 
 @dataclass(frozen=True)
@@ -131,6 +135,7 @@ def _transition(
                 labels,
                 action="NEW_EVENT",
                 bucket="NEW_EVENT",
+                allow_aggregation=True,
             )
         else:
             _resolved_only(
@@ -276,7 +281,9 @@ def _same(
                 lifecycle=None,
                 recover=False,
                 current_severity=str(event["current_severity"]),
+                source_still_firing=True,
             )
+            sync_resource_health_evidence(conn, identity["resource_id"])
             _close_raw(
                 conn,
                 raw,
@@ -378,6 +385,9 @@ def _newer(
                 source_state="SUPERSEDED",
                 received_at=raw["received_at"],
             )
+        if event is not None:
+            # 旧事件已 CLOSED/RECOVERED：对账其 source_still_firing 与 current_severity（DD-04）
+            _reconcile_after_member_inactive(conn, event, raw)
         _open_event(
             conn,
             raw,
@@ -392,6 +402,7 @@ def _newer(
             labels,
             action="NEW_EVENT",
             bucket="NEW_EVENT",
+            allow_aggregation=event is None,
         )
         return
     if member["source_state"] == "ACTIVE":
@@ -401,9 +412,9 @@ def _newer(
             source_state="SUPERSEDED",
             received_at=raw["received_at"],
         )
-    if event is not None and str(event["lifecycle_status"]) in _ACTIVE_LIFECYCLE:
-        if repo.active_count(conn, event["id"]) == 0:
-            _recover(conn, event, raw)
+    if event is not None:
+        _reconcile_after_member_inactive(conn, event, raw)
+    sync_resource_health_evidence(conn, identity["resource_id"])
     new_member = _add_member(
         conn,
         raw,
@@ -463,9 +474,9 @@ def _resolve_active(
             "member_id": member["id"],
         },
     )
-    if event is not None and str(event["lifecycle_status"]) in _ACTIVE_LIFECYCLE:
-        if repo.active_count(conn, event["id"]) == 0:
-            _recover(conn, event, raw)
+    if event is not None:
+        _reconcile_after_member_inactive(conn, event, raw)
+    sync_resource_health_evidence(conn, identity["resource_id"])
     _close_raw(
         conn,
         raw,
@@ -494,10 +505,60 @@ def _open_event(
     *,
     action: str,
     bucket: str,
+    allow_aggregation: bool = False,
 ) -> None:
     scope_id = identity["scope_id"]
     resource_id = identity["resource_id"] if identity["mapping_state"] else mapping.resource_id
     mapping_state = identity["mapping_state"] or mapping.state
+    agg_key = _aggregation_key(
+        conn,
+        raw=raw,
+        source_key=source_key,
+        scope_id=scope_id,
+        resource_id=resource_id,
+        mapping_state=mapping_state,
+        severity=severity,
+        labels=labels,
+    )
+    if allow_aggregation and agg_key is not None:
+        repo.lock_aggregation_group(conn, group_key=agg_key, scope_id=scope_id)
+        existing = repo.find_aggregatable_event(
+            conn,
+            scope_id=scope_id,
+            aggregation_key=agg_key,
+        )
+        if existing is not None:
+            member_id = _add_member(
+                conn,
+                raw,
+                identity,
+                source_key,
+                identity_key,
+                existing["id"],
+                scope_id,
+                resource_id,
+                severity,
+                anomaly,
+                original,
+                labels,
+                "ACTIVE",
+            )
+            _merge_firing(conn, raw, existing, member_id, repeat_delta=1, action="AGGREGATED")
+            _write_watermark(conn, identity, mapping, severity, anomaly, raw, member_id, "ACTIVE")
+            sync_resource_health_evidence(conn, resource_id)
+            _close_raw(
+                conn,
+                raw,
+                lease_token,
+                source_key,
+                identity_key,
+                "MERGED",
+                existing["id"],
+                member_id,
+                resource_id,
+            )
+            return
+
     title, alertname = display_title(labels)
     event_id = uuid4()
     repo.insert_event(
@@ -516,6 +577,8 @@ def _open_event(
             "last_firing_at": raw["received_at"],
             "mapping_state": mapping_state,
             "severity_anomaly": bool(identity["severity_anomaly"] or anomaly),
+            "aggregation_key": agg_key,
+            "source_still_firing": True,
         },
     )
     member_id = _add_member(
@@ -535,7 +598,24 @@ def _open_event(
     )
     event = {"id": event_id, "scope_id": scope_id}
     _timeline(conn, event, action, raw)
+    enqueue_intent(
+        conn,
+        scope_id=scope_id,
+        event_id=event_id,
+        intent_type="EVENT_CREATED",
+        severity=severity,
+        lifecycle_status="FIRING",
+        source_still_firing=True,
+        dedupe_key=f"created:{event_id}",
+        payload={
+            "event_id": str(event_id),
+            "title": title,
+            "severity": severity,
+            "resource_id": str(resource_id) if resource_id else None,
+        },
+    )
     _write_watermark(conn, identity, mapping, severity, anomaly, raw, member_id, "ACTIVE")
+    sync_resource_health_evidence(conn, resource_id)
     _close_raw(
         conn,
         raw,
@@ -611,9 +691,8 @@ def _merge_firing(
             source_state="ACTIVE",
             received_at=raw["received_at"],
         )
-    current = highest_severity(repo.active_severities(conn, event["id"])) or str(
-        event["current_severity"]
-    )
+    previous = str(event["current_severity"])
+    current = highest_severity(repo.active_severities(conn, event["id"])) or previous
     repo.touch_event(
         conn,
         event_id=event["id"],
@@ -623,8 +702,64 @@ def _merge_firing(
         lifecycle=None,
         recover=False,
         current_severity=current,
+        source_still_firing=True,
     )
     _timeline(conn, event, action, raw)
+    if _SEVERITY_RANK.get(current, 9) < _SEVERITY_RANK.get(previous, 9):
+        enqueue_intent(
+            conn,
+            scope_id=event["scope_id"],
+            event_id=event["id"],
+            intent_type="EVENT_ESCALATED",
+            severity=current,
+            lifecycle_status=str(event["lifecycle_status"]),
+            source_still_firing=True,
+            dedupe_key=f"escalated:{event['id']}:{member_id}:{current}",
+            payload={
+                "event_id": str(event["id"]),
+                "from_severity": previous,
+                "to_severity": current,
+            },
+        )
+    sync_resource_health_evidence(conn, event.get("resource_id"))
+
+
+def _reconcile_after_member_inactive(
+    conn: Connection, event: dict[str, Any], raw: dict[str, Any]
+) -> None:
+    remaining = repo.active_severities(conn, event["id"])
+    life = str(event["lifecycle_status"])
+    if remaining:
+        new_severity = highest_severity(remaining) or str(event["current_severity"])
+        repo.touch_event(
+            conn,
+            event_id=event["id"],
+            repeat_delta=0,
+            received_at=raw["received_at"],
+            touch_firing=False,
+            lifecycle=None,
+            recover=False,
+            current_severity=new_severity,
+            source_still_firing=True,
+        )
+        _timeline(conn, event, "MEMBER_RESOLVED", raw)
+        return
+    if life in _ACTIVE_LIFECYCLE:
+        _recover(conn, event, raw)
+        return
+    if life == "CLOSED":
+        repo.touch_event(
+            conn,
+            event_id=event["id"],
+            repeat_delta=0,
+            received_at=raw["received_at"],
+            touch_firing=False,
+            lifecycle=None,
+            recover=False,
+            current_severity=str(event["current_severity"]),
+            source_still_firing=False,
+        )
+        _timeline(conn, event, "SOURCE_RECOVERED", raw)
 
 
 def _recover(conn: Connection, event: dict[str, Any], raw: dict[str, Any]) -> None:
@@ -638,8 +773,69 @@ def _recover(conn: Connection, event: dict[str, Any], raw: dict[str, Any]) -> No
         lifecycle="RECOVERED",
         recover=True,
         current_severity=current,
+        source_still_firing=False,
     )
     _timeline(conn, event, "RECOVERED", raw)
+    cancel_pending_escalation_intents(conn, event_id=event["id"])
+    enqueue_intent(
+        conn,
+        scope_id=event["scope_id"],
+        event_id=event["id"],
+        intent_type="EVENT_RECOVERED",
+        severity=current,
+        lifecycle_status="RECOVERED",
+        source_still_firing=False,
+        dedupe_key=f"recovered:{event['id']}:{raw['id']}",
+        payload={
+            "event_id": str(event["id"]),
+            "severity": current,
+        },
+    )
+
+
+def _aggregation_key(
+    conn: Connection,
+    *,
+    raw: dict[str, Any],
+    source_key: str,
+    scope_id: UUID,
+    resource_id: UUID | None,
+    mapping_state: str | None,
+    severity: str,
+    labels: dict[str, str],
+) -> str | None:
+    """D02：默认不聚合；仅已绑定资源且显式配置聚合标签时生成同域聚合键。"""
+    if mapping_state != "BOUND" or resource_id is None:
+        return None
+    group_label: str | None = None
+    group_value: str | None = None
+    for candidate in _EXPLICIT_AGG_LABELS:
+        val = labels.get(candidate, "").strip()
+        if val:
+            group_label = candidate
+            group_value = val
+            break
+    if group_label is None:
+        published = resolve_published(
+            conn,
+            scope_id=scope_id,
+            labels=labels,
+            annotations=_string_map(raw.get("annotations")),
+        )
+        if published is not None:
+            agg_label = published.get("aggregation_label")
+            if isinstance(agg_label, str) and agg_label.strip():
+                val = labels.get(agg_label.strip(), "").strip()
+                if val:
+                    group_label = agg_label.strip()
+                    group_value = val
+    if group_label is None or not group_value:
+        return None
+    raw_key = f"v1|{source_key}|{scope_id}|{resource_id}|{group_label}={group_value}|{severity}"
+    if len(raw_key) <= 512:
+        return raw_key
+    digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+    return f"v1|{scope_id}|{digest}"
 
 
 def _add_member(

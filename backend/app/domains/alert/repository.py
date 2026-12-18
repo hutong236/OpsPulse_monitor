@@ -206,8 +206,11 @@ def lock_event(conn: Connection, event_id: UUID) -> dict[str, Any] | None:
         conn.execute(
             text(
                 """
-                SELECT id, scope_id, lifecycle_status, repeat_count, last_firing_at,
-                       current_severity, created_severity, version, resource_id, mapping_state
+                SELECT id, scope_id, source_type, title, alertname, lifecycle_status,
+                       repeat_count, last_firing_at, current_severity, created_severity,
+                       version, resource_id, mapping_state, owner_id, assignee_id,
+                       claimed_at, resolved_at, closed_at, close_reason, close_description,
+                       source_still_firing, aggregation_key
                 FROM alert_events
                 WHERE id = :id
                 FOR UPDATE
@@ -219,6 +222,9 @@ def lock_event(conn: Connection, event_id: UUID) -> dict[str, Any] | None:
 
 
 def insert_event(conn: Connection, values: dict[str, Any]) -> None:
+    payload = dict(values)
+    payload.setdefault("aggregation_key", None)
+    payload.setdefault("source_still_firing", True)
     conn.execute(
         text(
             """
@@ -226,15 +232,16 @@ def insert_event(conn: Connection, values: dict[str, Any]) -> None:
                 id, scope_id, source_type, title, alertname, source_key, identity_key,
                 fingerprint, resource_id, created_severity, current_severity,
                 lifecycle_status, notification_muted, last_firing_at, repeat_count,
-                mapping_state, severity_anomaly
+                mapping_state, severity_anomaly, aggregation_key, source_still_firing
             ) VALUES (
                 :id, :scope_id, 'AUTO', :title, :alertname, :source_key, :identity_key,
                 :fingerprint, :resource_id, :created_severity, :current_severity,
-                'FIRING', false, :last_firing_at, 0, :mapping_state, :severity_anomaly
+                'FIRING', false, :last_firing_at, 0, :mapping_state, :severity_anomaly,
+                :aggregation_key, :source_still_firing
             )
             """
         ),
-        values,
+        payload,
     )
 
 
@@ -266,13 +273,16 @@ def insert_member(conn: Connection, values: dict[str, Any]) -> None:
 def insert_timeline(conn: Connection, values: dict[str, Any]) -> None:
     payload = dict(values)
     payload["metadata"] = _json(values["metadata"])
+    payload.setdefault("actor_type", "SYSTEM")
+    payload.setdefault("actor_id", None)
     conn.execute(
         text(
             """
             INSERT INTO alert_timelines (
-                id, event_id, scope_id, seq, action, actor_type, metadata
+                id, event_id, scope_id, seq, action, actor_type, actor_id, metadata
             ) VALUES (
-                :id, :event_id, :scope_id, :seq, :action, 'SYSTEM', CAST(:metadata AS jsonb)
+                :id, :event_id, :scope_id, :seq, :action, :actor_type, :actor_id,
+                CAST(:metadata AS jsonb)
             )
             """
         ),
@@ -352,6 +362,7 @@ def touch_event(
     lifecycle: str | None,
     recover: bool,
     current_severity: str,
+    source_still_firing: bool | None = None,
 ) -> None:
     conn.execute(
         text(
@@ -369,6 +380,7 @@ def touch_event(
                     ELSE resolved_at
                 END,
                 current_severity = :current_severity,
+                source_still_firing = COALESCE(:source_still_firing, source_still_firing),
                 version = version + 1,
                 updated_at = clock_timestamp()
             WHERE id = :id
@@ -382,6 +394,7 @@ def touch_event(
             "lifecycle": lifecycle,
             "recover": recover,
             "current_severity": current_severity,
+            "source_still_firing": source_still_firing,
         },
     )
 
@@ -536,35 +549,95 @@ def list_events(
     scope_ids: list[UUID],
     search: str | None,
     severity: str | None,
+    created_severity: str | None = None,
     lifecycle: str | None,
     source_key: str | None,
+    owner_id: UUID | None = None,
+    assignee_id: UUID | None = None,
+    resource_id: UUID | None = None,
+    residual: bool | None = None,
+    source_still_firing: bool | None = None,
+    created_from: Any = None,
+    created_to: Any = None,
+    closed_from: Any = None,
+    closed_to: Any = None,
     limit: int,
     offset: int,
 ) -> tuple[list[dict[str, Any]], int]:
-    statement = text(
-        """
-        SELECT e.id, e.scope_id, e.source_type, e.title, e.alertname, e.resource_id,
-               r.name AS resource_name, e.current_severity, e.created_severity,
-               e.lifecycle_status, e.notification_muted, e.owner_id, e.assignee_id,
-               e.created_at, e.claimed_at, e.resolved_at, e.closed_at, e.last_firing_at,
-               e.repeat_count, e.version, e.mapping_state, e.severity_anomaly,
-               e.fingerprint, e.identity_key, e.source_key,
-               EXISTS (
-                   SELECT 1 FROM alert_event_members m
-                   WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
-               ) AND e.lifecycle_status = 'CLOSED' AS source_residual
-        FROM alert_events e
-        LEFT JOIN resources r ON r.id = e.resource_id
+    where_clause = """
         WHERE e.scope_id IN :scope_ids
           AND (CAST(:severity AS text) IS NULL OR e.current_severity = CAST(:severity AS text))
+          AND (
+                CAST(:created_severity AS text) IS NULL
+                OR e.created_severity = CAST(:created_severity AS text)
+          )
           AND (CAST(:lifecycle AS text) IS NULL OR e.lifecycle_status = CAST(:lifecycle AS text))
           AND (CAST(:source_key AS text) IS NULL OR e.source_key = CAST(:source_key AS text))
+          AND (CAST(:owner_id AS uuid) IS NULL OR e.owner_id = CAST(:owner_id AS uuid))
+          AND (CAST(:assignee_id AS uuid) IS NULL OR e.assignee_id = CAST(:assignee_id AS uuid))
+          AND (CAST(:resource_id AS uuid) IS NULL OR e.resource_id = CAST(:resource_id AS uuid))
+          AND (
+                CAST(:source_still_firing AS boolean) IS NULL
+                OR (
+                    EXISTS (
+                        SELECT 1 FROM alert_event_members m
+                        WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
+                    )
+                ) = CAST(:source_still_firing AS boolean)
+          )
+          AND (
+                CAST(:residual AS boolean) IS NULL
+                OR (
+                    e.lifecycle_status = 'CLOSED'
+                    AND EXISTS (
+                        SELECT 1 FROM alert_event_members m
+                        WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
+                    )
+                ) = CAST(:residual AS boolean)
+          )
+          AND (
+                CAST(:created_from AS timestamptz) IS NULL
+                OR e.created_at >= CAST(:created_from AS timestamptz)
+          )
+          AND (
+                CAST(:created_to AS timestamptz) IS NULL
+                OR e.created_at <= CAST(:created_to AS timestamptz)
+          )
+          AND (
+                CAST(:closed_from AS timestamptz) IS NULL
+                OR e.closed_at >= CAST(:closed_from AS timestamptz)
+          )
+          AND (
+                CAST(:closed_to AS timestamptz) IS NULL
+                OR e.closed_at <= CAST(:closed_to AS timestamptz)
+          )
           AND (
                 CAST(:search AS text) IS NULL
                 OR e.title ILIKE CAST(:search AS text) ESCAPE :escape
                 OR COALESCE(e.alertname, '') ILIKE CAST(:search AS text) ESCAPE :escape
                 OR COALESCE(r.name, '') ILIKE CAST(:search AS text) ESCAPE :escape
           )
+    """
+    statement = text(
+        f"""
+        SELECT e.id, e.scope_id, e.source_type, e.title, e.alertname, e.resource_id,
+               r.name AS resource_name, e.current_severity, e.created_severity,
+               e.lifecycle_status, e.notification_muted, e.owner_id, e.assignee_id,
+               e.created_at, e.claimed_at, e.resolved_at, e.closed_at, e.last_firing_at,
+               e.repeat_count, e.version, e.mapping_state, e.severity_anomaly,
+               e.fingerprint, e.identity_key, e.source_key,
+               e.close_reason, e.close_description, e.aggregation_key,
+               EXISTS (
+                   SELECT 1 FROM alert_event_members m
+                   WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
+               ) AS source_still_firing,
+               EXISTS (
+                   SELECT 1 FROM alert_event_members m
+                   WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
+               ) AND e.lifecycle_status = 'CLOSED' AS source_residual
+        FROM alert_events e
+        LEFT JOIN resources r ON r.id = e.resource_id
+        {where_clause}
         ORDER BY e.severity_rank ASC, e.created_at DESC, e.id ASC
         LIMIT :limit OFFSET :offset
         """
@@ -572,8 +645,18 @@ def list_events(
     params = {
         "scope_ids": scope_ids,
         "severity": severity,
+        "created_severity": created_severity,
         "lifecycle": lifecycle,
         "source_key": source_key,
+        "owner_id": owner_id,
+        "assignee_id": assignee_id,
+        "resource_id": resource_id,
+        "residual": residual,
+        "source_still_firing": source_still_firing,
+        "created_from": created_from,
+        "created_to": created_to,
+        "closed_from": closed_from,
+        "closed_to": closed_to,
         "search": search,
         "escape": "\\",
         "limit": limit,
@@ -581,20 +664,11 @@ def list_events(
     }
     rows = _all(conn.execute(statement, params))
     count_sql = text(
-        """
+        f"""
         SELECT count(*)
         FROM alert_events e
         LEFT JOIN resources r ON r.id = e.resource_id
-        WHERE e.scope_id IN :scope_ids
-          AND (CAST(:severity AS text) IS NULL OR e.current_severity = CAST(:severity AS text))
-          AND (CAST(:lifecycle AS text) IS NULL OR e.lifecycle_status = CAST(:lifecycle AS text))
-          AND (CAST(:source_key AS text) IS NULL OR e.source_key = CAST(:source_key AS text))
-          AND (
-                CAST(:search AS text) IS NULL
-                OR e.title ILIKE CAST(:search AS text) ESCAPE :escape
-                OR COALESCE(e.alertname, '') ILIKE CAST(:search AS text) ESCAPE :escape
-                OR COALESCE(r.name, '') ILIKE CAST(:search AS text) ESCAPE :escape
-          )
+        {where_clause}
         """
     ).bindparams(bindparam("scope_ids", expanding=True))
     total = int(conn.execute(count_sql, params).scalar_one())
@@ -613,6 +687,11 @@ def get_event(conn: Connection, event_id: UUID) -> dict[str, Any] | None:
                        e.last_firing_at, e.repeat_count, e.version, e.mapping_state,
                        e.severity_anomaly, e.fingerprint, e.identity_key, e.source_key,
                        e.description,
+                       e.close_reason, e.close_description, e.aggregation_key,
+                       EXISTS (
+                           SELECT 1 FROM alert_event_members m
+                           WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
+                       ) AS source_still_firing,
                        EXISTS (
                            SELECT 1 FROM alert_event_members m
                            WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
@@ -735,3 +814,306 @@ def _one(result: Any) -> dict[str, Any] | None:
 
 def _all(result: Any) -> list[dict[str, Any]]:
     return [dict(row) for row in result.mappings().all()]
+
+
+def lock_aggregation_group(conn: Connection, *, group_key: str, scope_id: UUID) -> None:
+    conn.execute(
+        text(
+            """
+            INSERT INTO aggregation_locks (group_key, scope_id, last_used_at)
+            VALUES (:group_key, :scope_id, now())
+            ON CONFLICT (group_key) DO UPDATE SET last_used_at = now()
+            """
+        ),
+        {"group_key": group_key, "scope_id": scope_id},
+    )
+    conn.execute(
+        text("SELECT group_key FROM aggregation_locks WHERE group_key = :group_key FOR UPDATE"),
+        {"group_key": group_key},
+    )
+
+
+def find_aggregatable_event(
+    conn: Connection,
+    *,
+    scope_id: UUID,
+    aggregation_key: str,
+) -> dict[str, Any] | None:
+    """在锁保护下查找同域固定 5 分钟窗口内最早活动事件。
+
+    用 clock_timestamp() 而非 now()：now() 是事务开始时间，先开始事务的等待者在拿到
+    聚合锁后会因 now() < created_at 漏掉后开始但先提交的事件，导致重复建事件。
+    已提交事件的 created_at 不会晚于当前 clock_timestamp()，因此不再比较下界。
+    """
+    return _one(
+        conn.execute(
+            text(
+                """
+                SELECT id, scope_id, lifecycle_status, repeat_count, last_firing_at,
+                       current_severity, created_severity, version, resource_id, mapping_state,
+                       owner_id, assignee_id, claimed_at, source_still_firing, aggregation_key
+                FROM alert_events
+                WHERE scope_id = :scope_id
+                  AND aggregation_key = :aggregation_key
+                  AND lifecycle_status IN ('FIRING', 'PROCESSING')
+                  AND clock_timestamp() < created_at + interval '5 minutes'
+                ORDER BY created_at ASC, id ASC
+                LIMIT 1
+                FOR UPDATE
+                """
+            ),
+            {"scope_id": scope_id, "aggregation_key": aggregation_key},
+        )
+    )
+
+
+def claim_event_atomic(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    expected_version: int,
+    owner_id: UUID,
+) -> dict[str, Any] | None:
+    return _one(
+        conn.execute(
+            text(
+                """
+                UPDATE alert_events
+                SET lifecycle_status = 'PROCESSING',
+                    owner_id = :owner_id,
+                    claimed_at = clock_timestamp(),
+                    version = version + 1,
+                    updated_at = clock_timestamp()
+                WHERE id = :id
+                  AND version = :expected_version
+                  AND lifecycle_status = 'FIRING'
+                  AND owner_id IS NULL
+                RETURNING id, scope_id, lifecycle_status, owner_id, claimed_at,
+                          version, current_severity, source_still_firing
+                """
+            ),
+            {"id": event_id, "expected_version": expected_version, "owner_id": owner_id},
+        )
+    )
+
+
+def assign_event_atomic(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    expected_version: int,
+    assignee_id: UUID,
+) -> dict[str, Any] | None:
+    return _one(
+        conn.execute(
+            text(
+                """
+                UPDATE alert_events
+                SET assignee_id = :assignee_id,
+                    version = version + 1,
+                    updated_at = clock_timestamp()
+                WHERE id = :id
+                  AND version = :expected_version
+                  AND lifecycle_status IN ('FIRING', 'PROCESSING')
+                RETURNING id, scope_id, lifecycle_status, assignee_id,
+                          version, current_severity, source_still_firing
+                """
+            ),
+            {
+                "id": event_id,
+                "expected_version": expected_version,
+                "assignee_id": assignee_id,
+            },
+        )
+    )
+
+
+def handover_event_atomic(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    expected_version: int,
+    owner_id: UUID,
+) -> dict[str, Any] | None:
+    """交接只变更 owner_id，严禁覆盖首次 claimed_at。"""
+    return _one(
+        conn.execute(
+            text(
+                """
+                UPDATE alert_events
+                SET owner_id = :owner_id,
+                    version = version + 1,
+                    updated_at = clock_timestamp()
+                WHERE id = :id
+                  AND version = :expected_version
+                  AND lifecycle_status = 'PROCESSING'
+                  AND owner_id IS NOT NULL
+                RETURNING id, scope_id, lifecycle_status, owner_id, claimed_at,
+                          version, current_severity, source_still_firing
+                """
+            ),
+            {"id": event_id, "expected_version": expected_version, "owner_id": owner_id},
+        )
+    )
+
+
+def bump_event_version_atomic(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    expected_version: int,
+) -> int | None:
+    row = conn.execute(
+        text(
+            """
+            UPDATE alert_events
+            SET version = version + 1,
+                updated_at = clock_timestamp()
+            WHERE id = :id AND version = :expected_version
+            RETURNING version
+            """
+        ),
+        {"id": event_id, "expected_version": expected_version},
+    ).scalar_one_or_none()
+    return int(row) if row is not None else None
+
+
+def close_event_atomic(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    expected_version: int,
+    reason: str,
+    description: str | None,
+    source_still_firing: bool,
+) -> dict[str, Any] | None:
+    """直接关闭只变更事件状态与关闭原因，绝不修改成员或清除 source_still_firing。
+
+    source_still_firing 按关闭时是否仍有 ACTIVE 成员在同一条 UPDATE 内同步，
+    避免二次 touch_event 额外递增 version。
+    """
+    return _one(
+        conn.execute(
+            text(
+                """
+                UPDATE alert_events
+                SET lifecycle_status = 'CLOSED',
+                    closed_at = clock_timestamp(),
+                    close_reason = :reason,
+                    close_description = :description,
+                    source_still_firing = :source_still_firing,
+                    version = version + 1,
+                    updated_at = clock_timestamp()
+                WHERE id = :id
+                  AND version = :expected_version
+                  AND lifecycle_status <> 'CLOSED'
+                RETURNING id, scope_id, lifecycle_status, closed_at, close_reason,
+                          close_description, version, current_severity, source_still_firing
+                """
+            ),
+            {
+                "id": event_id,
+                "expected_version": expected_version,
+                "reason": reason,
+                "description": description,
+                "source_still_firing": source_still_firing,
+            },
+        )
+    )
+
+
+def insert_note(
+    conn: Connection,
+    *,
+    note_id: UUID,
+    event_id: UUID,
+    scope_id: UUID,
+    timeline_seq: int,
+    author_id: UUID,
+    body: str,
+) -> dict[str, Any]:
+    row = _one(
+        conn.execute(
+            text(
+                """
+                INSERT INTO alert_notes (
+                    id, event_id, scope_id, timeline_seq, author_id, body
+                ) VALUES (
+                    :id, :event_id, :scope_id, :timeline_seq, :author_id, :body
+                )
+                RETURNING id, event_id, scope_id, timeline_seq, author_id, body, created_at
+                """
+            ),
+            {
+                "id": note_id,
+                "event_id": event_id,
+                "scope_id": scope_id,
+                "timeline_seq": timeline_seq,
+                "author_id": author_id,
+                "body": body,
+            },
+        )
+    )
+    if row is None:
+        raise RuntimeError("note insert failed")
+    return row
+
+
+def list_notes(
+    conn: Connection,
+    *,
+    event_id: UUID,
+    limit: int,
+    offset: int,
+) -> tuple[list[dict[str, Any]], int]:
+    rows = _all(
+        conn.execute(
+            text(
+                """
+                SELECT n.id, n.event_id, n.scope_id, n.timeline_seq, n.author_id,
+                       u.display_name AS author_display, n.body, n.created_at
+                FROM alert_notes n
+                JOIN users u ON u.id = n.author_id
+                WHERE n.event_id = :id
+                ORDER BY n.timeline_seq ASC, n.id ASC
+                LIMIT :limit OFFSET :offset
+                """
+            ),
+            {"id": event_id, "limit": limit, "offset": offset},
+        )
+    )
+    total = int(
+        conn.execute(
+            text("SELECT count(*) FROM alert_notes WHERE event_id = :id"),
+            {"id": event_id},
+        ).scalar_one()
+    )
+    return rows, total
+
+
+def user_has_scope_permission(
+    conn: Connection,
+    *,
+    user_id: UUID,
+    scope_id: UUID,
+    permission: str,
+) -> bool:
+    row = conn.execute(
+        text(
+            """
+            SELECT 1
+            FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN role_permissions rp ON rp.role_id = ur.role_id
+            JOIN permissions p ON p.id = rp.permission_id
+            JOIN role_scopes rs ON rs.role_id = ur.role_id
+            WHERE u.id = :user_id
+              AND u.enabled = true
+              AND p.code = :permission
+              AND rs.scope_id = :scope_id
+            LIMIT 1
+            """
+        ),
+        {"user_id": user_id, "scope_id": scope_id, "permission": permission},
+    ).first()
+    return row is not None
