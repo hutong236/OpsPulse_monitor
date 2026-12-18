@@ -74,7 +74,12 @@ def upgrade() -> None:
             """
         )
     )
-    op.execute(sa.text("CREATE INDEX ix_edges_graph ON topo_edges (topology_id, from_node_id, to_node_id)"))
+    op.execute(
+        sa.text(
+            "CREATE INDEX ix_edges_graph ON topo_edges "
+            "(topology_id, from_node_id, to_node_id)"
+        )
+    )
     op.execute(
         sa.text(
             """
@@ -92,7 +97,12 @@ def upgrade() -> None:
             """
         )
     )
-    op.execute(sa.text("CREATE INDEX ix_tr_node ON topo_resources (scope_id, node_id, resource_id)"))
+    op.execute(
+        sa.text(
+            "CREATE INDEX ix_tr_node ON topo_resources "
+            "(scope_id, node_id, resource_id)"
+        )
+    )
 
 
 def downgrade() -> None:
@@ -109,7 +119,8 @@ def downgrade() -> None:
                      + (SELECT count(*) FROM topology_nodes WHERE topology_id IS NOT NULL)
                   INTO total;
                 IF total > 0 THEN
-                    LOCK TABLE topo_resources, topo_edges, topologies, topology_nodes IN ACCESS EXCLUSIVE MODE;
+                    LOCK TABLE topo_resources, topo_edges, topologies,
+                       topology_nodes IN ACCESS EXCLUSIVE MODE;
                     RAISE EXCEPTION 'topology history present; refusing destructive downgrade';
                 END IF;
             END $$;

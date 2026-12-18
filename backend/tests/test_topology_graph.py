@@ -318,8 +318,10 @@ def test_node_status_matrix_and_propagation(notify):
         # 一个 prom target 只能绑定一个资源：为该资源克隆独立 cluster target
         db.execute(
             text("""INSERT INTO prom_targets(id,prom_id,scope_id,job,instance)
-            SELECT gen_random_uuid(),t.prom_id,:scope,'node','10.30.9.20:9100'
-            FROM resource_targets t WHERE t.resource_id=:source AND t.deleted_at IS NULL LIMIT 1"""),
+            SELECT gen_random_uuid(),t.prom_id,:scope,'node',
+                   '10.30.9.20:9100'
+            FROM resource_targets t
+            WHERE t.resource_id=:source AND t.deleted_at IS NULL LIMIT 1"""),
             {"scope": notify["scope_a"], "source": notify["res_a"]["id"]},
         )
         db.execute(
