@@ -2,7 +2,7 @@
 
 统一监控告警平台（V1.0），基于 Prometheus 与 Alertmanager 的企业内网监控管理平面。
 
-> 当前阶段为 S4。工程进度、审批与验收限制见[项目状态](docs/PROJECT_STATUS.md)。HTML 原型独立于正式应用。
+> 当前阶段为 S5。工程进度、审批与验收限制见[项目状态](docs/PROJECT_STATUS.md)。HTML 原型独立于正式应用。
 
 ## 核心链路
 
@@ -43,7 +43,7 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控，S2 Alertmanager 收件与告警事件化，S3 规则草稿、配置发布、核验和回滚，以及 S4 的告警处置、聚合和源残留。参见 [#45](https://github.com/hutong236/OpsPulse_monitor/pull/45) 和 [#46](https://github.com/hutong236/OpsPulse_monitor/pull/46)。工程 CI 与原型 CI 分开。真实通知、生产部署和最终验收仍待完成。运行方式见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控，S2 Alertmanager 收件与告警事件化，S3 规则草稿、配置发布、核验和回滚，以及 S4 的告警处置、聚合、源残留和人工登记。参见 [#45](https://github.com/hutong236/OpsPulse_monitor/pull/45)、[#46](https://github.com/hutong236/OpsPulse_monitor/pull/46) 和 [#47](https://github.com/hutong236/OpsPulse_monitor/pull/47)。工程 CI 与原型 CI 分开。真实通知、生产部署和最终验收仍待完成。运行方式见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 与 FR-TECH-02 都不能因骨架存在而视为验收通过。
 

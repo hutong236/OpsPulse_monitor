@@ -1,0 +1,239 @@
+"""Explicit initial-stage verification. No automatic recipient selection or external I/O."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from uuid import UUID, uuid4
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection, Engine
+
+from app.core.config import get_settings
+from app.core.failures import AppError
+from app.domains.identity.repository import insert_audit, load_principal
+
+ROUTES = {"P1": ("WECOM", "SMS"), "P2": ("WECOM", "EMAIL"), "P3": ("INBOX",), "P4": ("INBOX",)}
+
+
+@dataclass(frozen=True)
+class Lease:
+    id: UUID
+    token: UUID
+    key: str
+    channel: str
+
+
+def eligible(conn: Connection, user: UUID, scope: UUID, *, inbox: bool) -> bool:
+    if not conn.scalar(
+        text("""SELECT 1 FROM contacts c JOIN users u ON u.id=c.user_id
+        WHERE c.scope_id=:s AND c.user_id=:u AND c.enabled AND u.enabled FOR SHARE"""),
+        {"s": scope, "u": user},
+    ):
+        return False
+    caller = load_principal(conn, user)
+    return bool(
+        caller
+        and caller.enabled
+        and ("alert.read", scope) in caller.grant_pairs
+        and (not inbox or ("inbox.read", scope) in caller.grant_pairs)
+    )
+
+
+def _log(conn: Connection, job: UUID, scope: UUID, status: str) -> None:
+    insert_audit(
+        conn,
+        scope_id=scope,
+        actor_id=None,
+        actor_type="SYSTEM",
+        action="notification.delivery",
+        object_type="notification_job",
+        object_id=job,
+        request_id=uuid4(),
+        result="SUCCESS",
+        before=None,
+        after={"status": status},
+    )
+
+
+def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
+    """Synthetic fixture entry only. Requires an existing INITIAL intent and explicit contact."""
+    if get_settings().app_env not in {"local", "test"}:
+        raise AppError(403, "FORBIDDEN")
+    with engine.begin() as conn:
+        event = conn.execute(
+            text("""SELECT e.scope_id,e.created_severity,e.notification_muted
+            FROM alert_events e JOIN alert_notification_intents i ON e.id=i.event_id
+            WHERE e.id=:event AND i.intent_type='EVENT_CREATED' AND i.status='PENDING'
+            AND e.lifecycle_status IN ('FIRING','PROCESSING') FOR UPDATE OF e"""),
+            {"event": event_id},
+        ).one_or_none()
+        if not event or event.notification_muted:
+            raise AppError(409, "INVALID_STATE")
+        channels = ROUTES[event.created_severity]
+        if not eligible(conn, user_id, event.scope_id, inbox="INBOX" in channels):
+            raise AppError(403, "FORBIDDEN")
+        for channel in channels:
+            job = uuid4()
+            key = sha256(f"{job}{channel}".encode()).hexdigest()
+            if conn.scalar(
+                text("""INSERT INTO notification_jobs
+                (id,scope_id,event_id,recipient_user_id,channel_kind,simulated,provider_key)
+                VALUES (:id,:scope,:event,:user,:channel,:simulated,:key)
+                ON CONFLICT(event_id,stage,recipient_user_id,channel_kind,interval_key)
+                DO NOTHING RETURNING id"""),
+                {
+                    "id": job,
+                    "scope": event.scope_id,
+                    "event": event_id,
+                    "user": user_id,
+                    "channel": channel,
+                    "simulated": channel != "INBOX",
+                    "key": key,
+                },
+            ):
+                _log(conn, job, event.scope_id, "PENDING")
+
+
+def _transition(
+    conn: Connection, job_id: UUID, state: str, error: str | None = None, delay: int = 0
+) -> None:
+    scope = conn.scalar(
+        text("""UPDATE notification_jobs SET status=:state,version=version+1,
+            lease_token=NULL,lease_until=NULL,last_error=:error,
+            available_at=clock_timestamp()+make_interval(secs=>:delay)
+            WHERE id=:id RETURNING scope_id"""),
+        {"state": state, "error": error, "delay": delay, "id": job_id},
+    )
+    _log(conn, job_id, scope, state)
+
+
+def _result(conn: Connection, token: UUID, outcome: str) -> None:
+    conn.execute(
+        text("""INSERT INTO notification_results(lease_token,result)
+         VALUES (:token,:outcome)"""),
+        {"token": token, "outcome": outcome},
+    )
+
+
+def claim(engine: Engine, *, simulation: bool = False) -> Lease | None:
+    if simulation and get_settings().app_env not in {"local", "test"}:
+        raise AppError(403, "FORBIDDEN")
+    with engine.begin() as conn:
+        expired = conn.execute(
+            text("""SELECT id,lease_token FROM notification_jobs
+            WHERE status='SENDING' AND lease_until<=clock_timestamp()
+            ORDER BY lease_until LIMIT 50 FOR UPDATE SKIP LOCKED""")
+        ).all()
+        for lost in expired:
+            _result(conn, lost.lease_token, "AMBIGUOUS")
+            _transition(conn, lost.id, "UNKNOWN", "LEASE_EXPIRED")
+        token = uuid4()
+        row = conn.execute(
+            text("""WITH next AS (
+              SELECT id FROM notification_jobs WHERE simulated=:simulation AND (
+                (status IN ('PENDING','RETRY_WAIT') AND available_at<=now())
+                OR (status='LEASED' AND lease_until<=now()))
+              ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
+            UPDATE notification_jobs j SET status='LEASED',lease_token=:token,
+              version=version+1,lease_until=clock_timestamp()+interval '60 seconds'
+            FROM next WHERE next.id=j.id
+            RETURNING j.id,j.provider_key,j.channel_kind,j.scope_id"""),
+            {"simulation": simulation, "token": token},
+        ).first()
+        if row:
+            _log(conn, row.id, row.scope_id, "LEASED")
+        return Lease(row.id, token, row.provider_key, row.channel_kind) if row else None
+
+
+def start(engine: Engine, job: Lease) -> bool:
+    """Commit SENDING before adapter work. Local inbox delivery is one transaction."""
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("""SELECT * FROM notification_jobs WHERE id=:id AND status='LEASED'
+            AND lease_token=:token AND lease_until>clock_timestamp() FOR UPDATE"""),
+            {"id": job.id, "token": job.token},
+        ).first()
+        if row is None:
+            return False
+        event = conn.execute(
+            text("""SELECT title,lifecycle_status,notification_muted
+            FROM alert_events WHERE id=:id FOR UPDATE"""),
+            {"id": row.event_id},
+        ).one()
+        inbox = row.channel_kind == "INBOX"
+        if event.lifecycle_status not in ("FIRING", "PROCESSING"):
+            _transition(conn, job.id, "CANCELLED")
+            return False
+        if event.notification_muted and not inbox:
+            _transition(conn, job.id, "SKIPPED_MUTED")
+            return False
+        if not eligible(conn, row.recipient_user_id, row.scope_id, inbox=inbox):
+            _transition(conn, job.id, "SKIPPED_AUTH")
+            return False
+        attempt = conn.scalar(
+            text("""UPDATE notification_jobs SET status='SENDING',
+            attempt_count=attempt_count+1,version=version+1
+            WHERE id=:id AND lease_until>clock_timestamp() RETURNING attempt_count"""),
+            {"id": job.id},
+        )
+        if not attempt:
+            return False
+        conn.execute(
+            text("""INSERT INTO notification_attempts
+            (job_id,attempt_no,lease_token,provider_key) VALUES (:id,:attempt,:token,:key)"""),
+            {"id": job.id, "attempt": attempt, "token": job.token, "key": row.provider_key},
+        )
+        if inbox:
+            conn.execute(
+                text("""INSERT INTO inbox_messages
+                (job_id,event_id,scope_id,recipient_user_id,subject)
+                VALUES (:id,:event,:scope,:user,:subject)"""),
+                {
+                    "id": row.id,
+                    "event": row.event_id,
+                    "scope": row.scope_id,
+                    "user": row.recipient_user_id,
+                    "subject": event.title,
+                },
+            )
+            _result(conn, job.token, "INBOX_WRITTEN")
+            _transition(conn, job.id, "SENT")
+            return False
+        _log(conn, job.id, row.scope_id, "SENDING")
+        return True
+
+
+def finish(engine: Engine, job: Lease, outcome: str) -> bool:
+    """Only synthetic adapters are available. Never claim a simulated delivery was sent."""
+    with engine.begin() as conn:
+        attempt = conn.scalar(
+            text("""SELECT attempt_count FROM notification_jobs
+            WHERE id=:id AND simulated AND status='SENDING' AND lease_token=:token
+            AND lease_until>clock_timestamp() FOR UPDATE"""),
+            {"id": job.id, "token": job.token},
+        )
+        if not attempt:
+            return False
+        if outcome not in {"ACCEPTED", "RETRYABLE_NOT_ACCEPTED", "PERMANENT_FAILURE"}:
+            outcome = "AMBIGUOUS"
+        _result(conn, job.token, outcome)
+        if outcome == "ACCEPTED":
+            _transition(conn, job.id, "SIMULATED")
+        elif outcome == "AMBIGUOUS":
+            _transition(conn, job.id, "UNKNOWN", outcome)
+        elif outcome == "RETRYABLE_NOT_ACCEPTED" and attempt < 5:
+            _transition(conn, job.id, "RETRY_WAIT", outcome, (30, 120, 600, 1800)[attempt - 1])
+        else:
+            _transition(conn, job.id, "FAILED", outcome)
+        return True
+
+
+def process(
+    engine: Engine, *, simulation: bool = False, outcome: str = "AMBIGUOUS", limit: int = 20
+) -> None:
+    for _ in range(limit):
+        job = claim(engine, simulation=simulation)
+        if not job:
+            break
+        if start(engine, job):
+            # Synthetic result injection only, no network or DB transaction here.
+            finish(engine, job, outcome)

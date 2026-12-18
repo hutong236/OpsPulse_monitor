@@ -69,6 +69,15 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 在隔离的 PG16 测试环境中从 backend 执行 `.venv/bin/pytest tests/test_manual_alerts.py tests/test_migrations.py`。测试会重建测试库 schema，严禁连接共享业务库。浏览器用授权测试账号从顶栏登记仅节点事件，检查进入详情、恢复、刷新、关闭及再次刷新后的状态。
 - 回退时先禁用登记写入并保留关联历史。有节点或人工事件时迁移会拒绝降级。不要清理历史来强制降级。仅空数据环境可退至 `0009_alert_disposal`。
 
+## S5 通知任务与消息中心联调（#20）
+
+[计划和审查](docs/plans/issue-20.md) 跟踪 FR-NOTIFY-01/02。先在隔离 PG16 运行 `0011_notifications` 迁移，再部署匹配版本的 API、Worker 和前端。真实外发保持关闭。本阶段显式指定测试收件人，禁止扫描或批量重放历史通知意图。DD-05 未批准前不会推断首批收件人。
+
+- 在专用测试库运行 `backend/.venv/bin/pytest backend/tests/test_notifications.py backend/tests/test_migrations.py`。测试创建合成用户、联系人和事件，重建测试 schema，禁止连接业务数据库。
+- P3/P4 的站内任务按事件、阶段、收件人、渠道和区间去重。Worker 处理时重新核验资格，消息与任务状态在同一事务提交。使用同域具备 `alert.read` 和 `inbox.read` 的测试身份访问 `/inbox`。核对顶栏未读、本人消息、登录后跳转和事件详情。标记已读还要求同域 `inbox.mark_read`。以同域另一身份复核列表、未读数及已读接口均不泄漏。
+- P1/P2 仅验证模拟状态。模拟接受记录为 `SIMULATED`，不代表供应商送达。超时且无法确定是否受理、发送中租约失效均保留 `UNKNOWN`，必须持有同域对账权限并提供证据和原因，不能直接重试。发送尝试和结果追加保存。
+- 回退先停消费并禁止新任务写入。已有联系人、渠道、策略或投递历史时保留数据库和兼容读取能力。仅空环境验证降级到 `0010_manual_alerts`，不要为通过降级清除历史。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。

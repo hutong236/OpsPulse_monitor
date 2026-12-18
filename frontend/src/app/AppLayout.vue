@@ -3,6 +3,7 @@ import { computed, inject } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 
 import { apiClientKey } from "../api/keys";
+import InboxBadge from "../domains/notifications/InboxBadge.vue";
 import GlobalRefresh from "../components/GlobalRefresh.vue";
 import { useSessionStore } from "../stores/session";
 import { visibleModuleRoutes } from "./navigation";
@@ -49,6 +50,7 @@ async function logout(): Promise<void> {
         v-if="canRegister"
         to="/alerts?manual=1"
       >新增告警</RouterLink>
+      <InboxBadge />
       <GlobalRefresh />
       <button
         v-if="session.snapshot.status === 'authenticated'"

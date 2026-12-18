@@ -55,6 +55,14 @@ RULE_TABLES = {
     "alert_rule_snapshots",
 }
 ALERT_TABLES = {
+    "notification_jobs",
+    "notification_attempts",
+    "notification_results",
+    "inbox_messages",
+    "contacts",
+    "channels",
+    "notification_groups",
+    "policy_versions",
     "topology_nodes",
     "alert_event_nodes",
     "alert_identities",
@@ -100,7 +108,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0010_manual_alerts"
+    assert version == "0011_notifications"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -142,7 +150,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0010_manual_alerts"
+    assert version == "0011_notifications"
     assert users == 0
 
 
@@ -319,3 +327,17 @@ def test_manual_downgrade_preserves_history(migrate_database_url):
     assert "topology history present" in exc.value.stderr
     with engine.connect() as db:
         assert db.scalar(text("SELECT count(*) FROM topology_nodes")) == 1
+
+
+def test_notification_downgrade_guard(migrate_database_url):
+    import pytest
+
+    run_alembic(migrate_database_url, "upgrade", "head")
+    engine = create_engine(migrate_database_url, poolclass=NullPool)
+    with engine.begin() as db:
+        db.execute(text("INSERT INTO channels(kind) VALUES ('SMS')"))
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        run_alembic(migrate_database_url, "downgrade", "0010_manual_alerts")
+    assert "notification history" in exc.value.stderr
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT count(*) FROM channels")) == 1
