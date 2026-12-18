@@ -385,6 +385,9 @@ def _newer(
                 source_state="SUPERSEDED",
                 received_at=raw["received_at"],
             )
+        if event is not None:
+            # 旧事件已 CLOSED/RECOVERED：对账其 source_still_firing 与 current_severity（DD-04）
+            _reconcile_after_member_inactive(conn, event, raw)
         _open_event(
             conn,
             raw,

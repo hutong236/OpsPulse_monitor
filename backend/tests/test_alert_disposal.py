@@ -1060,3 +1060,342 @@ def test_real_alertmanager_disposal_and_health_recovery(
         server.should_exit = True
         thread.join(timeout=10)
         engine.dispose()
+
+
+def _claim_raws(engine, count: int):
+    from uuid import uuid4
+
+    from app.domains.integration.alertmanager_repository import claim_pending
+
+    token = uuid4()
+    with engine.begin() as conn:
+        claimed = claim_pending(conn, lease_token=token, lease_seconds=60, claim_limit=count)
+    assert len(claimed) == count
+    return token, [row["id"] for row in claimed]
+
+
+def _agg_alert(res_id: str, fingerprint: str, alertname: str, group: str = "race-grp") -> dict:
+    return _alert(
+        fingerprint=fingerprint,
+        alertname=alertname,
+        severity="P1",
+        starts_at=START,
+        extra_labels={
+            "platform_resource_id": res_id,
+            "platform_source_id": "lab.prom",
+            "aggregation_group": group,
+        },
+    )
+
+
+def test_concurrent_aggregation_with_earlier_transaction_start_merges_into_one_event(
+    disposal_env,
+) -> None:
+    """Must Fix 1：事务 B 先开始、等待事务 A 提交后才拿聚合锁，仍必须合并为同一事件。"""
+    from app.domains.alert.engine import apply_claimed
+
+    client = disposal_env["client"]
+    engine = disposal_env["engine"]
+    am_a = disposal_env["am_a"]
+    res_a = disposal_env["res_a"]
+
+    first = _agg_alert(res_a["id"], "race-agg-1", "RaceOne")
+    second = _agg_alert(res_a["id"], "race-agg-2", "RaceTwo")
+    assert _post_webhook(client, am_a["id"], am_a["token_once"], _batch([first])).status_code == 202
+    token_a, raw_a = _claim_raws(engine, 1)
+    assert (
+        _post_webhook(client, am_a["id"], am_a["token_once"], _batch([second])).status_code == 202
+    )
+    token_b, raw_b = _claim_raws(engine, 1)
+
+    b_started = threading.Event()
+    a_committed = threading.Event()
+    errors: list[BaseException] = []
+
+    def worker_b() -> None:
+        try:
+            with engine.connect() as conn:
+                trans = conn.begin()
+                # 固定 B 的事务开始时间 now()，早于 A 的事务开始时间
+                conn.execute(text("SELECT now()")).scalar_one()
+                b_started.set()
+                assert a_committed.wait(timeout=20)
+                apply_claimed(conn, raw_b[0], token_b)
+                trans.commit()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+            b_started.set()
+
+    thread_b = threading.Thread(target=worker_b)
+    thread_b.start()
+    assert b_started.wait(timeout=20)
+    time.sleep(0.05)
+    with engine.begin() as conn:
+        apply_claimed(conn, raw_a[0], token_a)
+    a_committed.set()
+    thread_b.join(timeout=30)
+    assert not thread_b.is_alive()
+    assert errors == []
+
+    with engine.connect() as conn:
+        events = conn.execute(
+            text("SELECT id, aggregation_key FROM alert_events WHERE aggregation_key IS NOT NULL")
+        ).all()
+        member_events = conn.execute(
+            text("SELECT DISTINCT event_id FROM alert_event_members WHERE event_id IS NOT NULL")
+        ).all()
+        buckets = [
+            row[0]
+            for row in conn.execute(
+                text("SELECT result_bucket FROM alert_raw_outcomes ORDER BY created_at")
+            ).all()
+        ]
+    assert len(events) == 1, events
+    assert len(member_events) == 1
+    assert sorted(buckets) == ["MERGED", "NEW_EVENT"]
+
+
+def test_parallel_threads_aggregating_same_key_create_single_event(disposal_env) -> None:
+    """Must Fix 1：多线程独立连接并发写入同一 aggregation_key，严格只生成 1 条事件。"""
+    from app.domains.alert.engine import apply_claimed
+
+    client = disposal_env["client"]
+    engine = disposal_env["engine"]
+    am_a = disposal_env["am_a"]
+    res_a = disposal_env["res_a"]
+    workers = 6
+    claimed: list[tuple[object, object]] = []
+    for idx in range(workers):
+        item = _agg_alert(res_a["id"], f"par-agg-{idx}", f"Par{idx}", group="parallel-grp")
+        assert (
+            _post_webhook(client, am_a["id"], am_a["token_once"], _batch([item])).status_code == 202
+        )
+        token, raws = _claim_raws(engine, 1)
+        claimed.append((token, raws[0]))
+
+    barrier = threading.Barrier(workers)
+
+    def run(pair) -> None:
+        token, raw_id = pair
+        with engine.connect() as conn:
+            trans = conn.begin()
+            conn.execute(text("SELECT now()")).scalar_one()
+            barrier.wait(timeout=20)
+            apply_claimed(conn, raw_id, token)
+            trans.commit()
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(run, claimed))
+
+    with engine.connect() as conn:
+        event_count = int(conn.execute(text("SELECT count(*) FROM alert_events")).scalar_one())
+        member_count = int(
+            conn.execute(
+                text("SELECT count(*) FROM alert_event_members WHERE event_id IS NOT NULL")
+            ).scalar_one()
+        )
+    assert event_count == 1
+    assert member_count == workers
+
+
+def _db_event(engine, event_id: str) -> dict:
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                text(
+                    """
+                    SELECT lifecycle_status, source_still_firing, current_severity,
+                           created_severity, version
+                    FROM alert_events WHERE id = :id
+                    """
+                ),
+                {"id": event_id},
+            )
+            .mappings()
+            .one()
+        )
+    return dict(row)
+
+
+def _close_with_reason(client, csrf: str, event_id: str) -> dict:
+    detail = client.get(f"/api/v1/alerts/{event_id}").json()
+    closed = client.post(
+        f"/api/v1/alerts/{event_id}/close",
+        json={"reason": "KNOWN_ISSUE", "description": "源仍活跃，人工关闭"},
+        headers=_if_match(csrf, int(detail["version"])),
+    )
+    assert closed.status_code == 200, closed.text
+    return closed.json()
+
+
+def test_new_generation_after_close_clears_old_event_source_still_firing_column(
+    disposal_env,
+) -> None:
+    """Must Fix 2：新代次取代已关闭事件唯一 ACTIVE 成员后，旧事件列 source_still_firing=false。"""
+    client = disposal_env["client"]
+    engine = disposal_env["engine"]
+    am_a = disposal_env["am_a"]
+    res_a = disposal_env["res_a"]
+
+    firing = _alert(
+        fingerprint="sup-solo",
+        alertname="CpuHigh",
+        severity="P1",
+        starts_at=START,
+        extra_labels={"platform_resource_id": res_a["id"], "platform_source_id": "lab.prom"},
+    )
+    assert (
+        _post_webhook(client, am_a["id"], am_a["token_once"], _batch([firing])).status_code == 202
+    )
+    assert process_available(engine, limit=10) == 1
+    sess = _login(client, "duty.a1")
+    old_id = client.get("/api/v1/alerts").json()["items"][0]["id"]
+    closed = _close_with_reason(client, sess["csrf_token"], old_id)
+    assert closed["source_still_firing"] is True
+    assert _db_event(engine, old_id)["source_still_firing"] is True
+
+    newer = dict(firing)
+    newer["startsAt"] = NEWER
+    assert _post_webhook(client, am_a["id"], am_a["token_once"], _batch([newer])).status_code == 202
+    assert process_available(engine, limit=10) == 1
+
+    with engine.connect() as conn:
+        states = [
+            row[0]
+            for row in conn.execute(
+                text("SELECT source_state FROM alert_event_members WHERE event_id = :id"),
+                {"id": old_id},
+            ).all()
+        ]
+        actions = [
+            row[0]
+            for row in conn.execute(
+                text("SELECT action FROM alert_timelines WHERE event_id = :id ORDER BY seq"),
+                {"id": old_id},
+            ).all()
+        ]
+        total_events = int(conn.execute(text("SELECT count(*) FROM alert_events")).scalar_one())
+    assert states == ["SUPERSEDED"]
+    assert total_events == 2
+    old_db = _db_event(engine, old_id)
+    assert old_db["lifecycle_status"] == "CLOSED"
+    assert old_db["source_still_firing"] is False
+    assert "SOURCE_RECOVERED" in actions
+    old_api = client.get(f"/api/v1/alerts/{old_id}").json()
+    assert old_api["source_still_firing"] is False
+    assert old_api["source_residual"] is False
+    residual = client.get("/api/v1/alerts", params={"residual": "true"}).json()
+    assert old_id not in [item["id"] for item in residual["items"]]
+
+
+def test_new_generation_after_close_recomputes_old_aggregated_event_severity(
+    disposal_env,
+) -> None:
+    """Must Fix 2：旧关闭聚合事件仍有其他 ACTIVE 成员时保留 true，并按 DD-04 重算当前级别。"""
+    client = disposal_env["client"]
+    engine = disposal_env["engine"]
+    am_a = disposal_env["am_a"]
+    res_a = disposal_env["res_a"]
+
+    m1 = _agg_alert(res_a["id"], "sup-agg-1", "DiskFull", group="sup-grp")
+    m2 = _agg_alert(res_a["id"], "sup-agg-2", "InodeHigh", group="sup-grp")
+    assert (
+        _post_webhook(client, am_a["id"], am_a["token_once"], _batch([m1, m2])).status_code == 202
+    )
+    assert process_available(engine, limit=10) == 2
+    sess = _login(client, "duty.a1")
+    listed = client.get("/api/v1/alerts").json()
+    assert listed["total"] == 1
+    old_id = listed["items"][0]["id"]
+
+    # 聚合键含 severity，聚合成员同级；将第二个成员调整为 P3 以验证 DD-04 重算
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE alert_event_members SET severity = 'P3' WHERE identity_key = 'sup-agg-2'")
+        )
+    _close_with_reason(client, sess["csrf_token"], old_id)
+    assert _db_event(engine, old_id)["source_still_firing"] is True
+
+    newer = dict(m1)
+    newer["startsAt"] = NEWER
+    assert _post_webhook(client, am_a["id"], am_a["token_once"], _batch([newer])).status_code == 202
+    assert process_available(engine, limit=10) == 1
+
+    with engine.connect() as conn:
+        states = sorted(
+            (row[0], row[1])
+            for row in conn.execute(
+                text(
+                    "SELECT identity_key, source_state FROM alert_event_members "
+                    "WHERE event_id = :id"
+                ),
+                {"id": old_id},
+            ).all()
+        )
+    assert states == [("sup-agg-1", "SUPERSEDED"), ("sup-agg-2", "ACTIVE")]
+    old_db = _db_event(engine, old_id)
+    assert old_db["lifecycle_status"] == "CLOSED"
+    assert old_db["source_still_firing"] is True
+    assert old_db["created_severity"] == "P1"
+    assert old_db["current_severity"] == "P3"
+    old_api = client.get(f"/api/v1/alerts/{old_id}").json()
+    assert old_api["source_still_firing"] is True
+    assert old_api["source_residual"] is True
+    assert old_api["severity"] == "P3"
+
+
+def test_close_syncs_source_still_firing_without_extra_version_bump(disposal_env) -> None:
+    """顺带清理：关闭在同一条 UPDATE 同步 source_still_firing，version 只递增 1。"""
+    client = disposal_env["client"]
+    engine = disposal_env["engine"]
+    am_a = disposal_env["am_a"]
+    res_a = disposal_env["res_a"]
+
+    firing = _alert(
+        fingerprint="close-ver",
+        alertname="CpuHigh",
+        severity="P1",
+        starts_at=START,
+        extra_labels={"platform_resource_id": res_a["id"], "platform_source_id": "lab.prom"},
+    )
+    assert (
+        _post_webhook(client, am_a["id"], am_a["token_once"], _batch([firing])).status_code == 202
+    )
+    assert process_available(engine, limit=10) == 1
+    sess = _login(client, "duty.a1")
+    event_id = client.get("/api/v1/alerts").json()["items"][0]["id"]
+    # 模拟列滞后：成员仍 ACTIVE，但列值为 false，关闭必须把它同步回 true
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE alert_events SET source_still_firing = false WHERE id = :id"),
+            {"id": event_id},
+        )
+    before = int(_db_event(engine, event_id)["version"])
+    closed = _close_with_reason(client, sess["csrf_token"], event_id)
+    after = _db_event(engine, event_id)
+    assert int(after["version"]) == before + 1
+    assert int(closed["version"]) == before + 1
+    assert after["source_still_firing"] is True
+    assert closed["source_still_firing"] is True
+    with engine.connect() as conn:
+        intent_versions = [
+            int(row[0])
+            for row in conn.execute(
+                text(
+                    "SELECT (payload ->> 'version')::bigint FROM alert_notification_intents "
+                    "WHERE event_id = :id AND intent_type = 'EVENT_CLOSED'"
+                ),
+                {"id": event_id},
+            ).all()
+        ]
+        audit_versions = [
+            int(row[0])
+            for row in conn.execute(
+                text(
+                    "SELECT (after ->> 'version')::bigint FROM audit_logs "
+                    "WHERE action = 'alert.close' AND result = 'SUCCESS'"
+                )
+            ).all()
+        ]
+    assert intent_versions == [before + 1]
+    assert audit_versions == [before + 1]

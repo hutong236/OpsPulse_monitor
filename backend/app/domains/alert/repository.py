@@ -839,7 +839,12 @@ def find_aggregatable_event(
     scope_id: UUID,
     aggregation_key: str,
 ) -> dict[str, Any] | None:
-    """在锁保护下查找同域固定 5 分钟窗口 [created_at, created_at + 5min) 内最早活动事件。"""
+    """在锁保护下查找同域固定 5 分钟窗口内最早活动事件。
+
+    用 clock_timestamp() 而非 now()：now() 是事务开始时间，先开始事务的等待者在拿到
+    聚合锁后会因 now() < created_at 漏掉后开始但先提交的事件，导致重复建事件。
+    已提交事件的 created_at 不会晚于当前 clock_timestamp()，因此不再比较下界。
+    """
     return _one(
         conn.execute(
             text(
@@ -851,8 +856,7 @@ def find_aggregatable_event(
                 WHERE scope_id = :scope_id
                   AND aggregation_key = :aggregation_key
                   AND lifecycle_status IN ('FIRING', 'PROCESSING')
-                  AND now() >= created_at
-                  AND now() < created_at + interval '5 minutes'
+                  AND clock_timestamp() < created_at + interval '5 minutes'
                 ORDER BY created_at ASC, id ASC
                 LIMIT 1
                 FOR UPDATE
@@ -981,8 +985,13 @@ def close_event_atomic(
     expected_version: int,
     reason: str,
     description: str | None,
+    source_still_firing: bool,
 ) -> dict[str, Any] | None:
-    """直接关闭只变更事件状态与关闭原因，绝不修改成员或清除 source_still_firing。"""
+    """直接关闭只变更事件状态与关闭原因，绝不修改成员或清除 source_still_firing。
+
+    source_still_firing 按关闭时是否仍有 ACTIVE 成员在同一条 UPDATE 内同步，
+    避免二次 touch_event 额外递增 version。
+    """
     return _one(
         conn.execute(
             text(
@@ -992,6 +1001,7 @@ def close_event_atomic(
                     closed_at = clock_timestamp(),
                     close_reason = :reason,
                     close_description = :description,
+                    source_still_firing = :source_still_firing,
                     version = version + 1,
                     updated_at = clock_timestamp()
                 WHERE id = :id
@@ -1006,6 +1016,7 @@ def close_event_atomic(
                 "expected_version": expected_version,
                 "reason": reason,
                 "description": description,
+                "source_still_firing": source_still_firing,
             },
         )
     )

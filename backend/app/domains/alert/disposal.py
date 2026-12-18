@@ -389,22 +389,11 @@ def close_event(
             expected_version=expected_version,
             reason=reason,
             description=cleaned_desc,
+            source_still_firing=has_active_source,
         )
         if updated is None:
             raise AppError(409, "VERSION_CONFLICT")
         # D06: 直接关闭绝不修改 alert_event_members.source_state，也绝不清除 source_still_firing
-        if has_active_source and not bool(updated["source_still_firing"]):
-            repo.touch_event(
-                conn,
-                event_id=event_id,
-                repeat_delta=0,
-                received_at=None,
-                touch_firing=False,
-                lifecycle=None,
-                recover=False,
-                current_severity=str(updated["current_severity"]),
-                source_still_firing=True,
-            )
         meta: dict[str, Any] = {
             "reason": reason,
             "source_still_firing": has_active_source,
