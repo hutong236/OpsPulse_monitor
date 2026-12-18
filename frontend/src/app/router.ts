@@ -6,6 +6,7 @@ import {
   type RouterHistory,
 } from "vue-router";
 
+import InboxView from "../domains/notifications/InboxView.vue";
 import AuditView from "../domains/admin/AuditView.vue";
 import RolesView from "../domains/admin/RolesView.vue";
 import UsersView from "../domains/admin/UsersView.vue";
@@ -26,6 +27,7 @@ import { landingPath } from "./navigation";
 import { moduleRoutes } from "./routes";
 
 const deliveredViews = {
+  inbox: InboxView,
   "settings-users": UsersView,
   "settings-roles": RolesView,
   "settings-audit": AuditView,

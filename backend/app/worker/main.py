@@ -13,6 +13,7 @@ from app.core.logging import configure_logging
 from app.core.paths import alembic_ini
 from app.domains.alert.service import process_available
 from app.domains.integration.probe import RealTlsProbe
+from app.domains.notification.delivery import process as deliver
 from app.domains.rule.release_service import reconcile_pending
 from app.worker.runtime import WorkerRuntime
 
@@ -52,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
             reconcile_pending(engine, settings, RealTlsProbe())
         except Exception as exc:
             logger.warning("worker_tick_failed error_type=%s", type(exc).__name__)
+
+        try:
+            deliver(engine)
+        except Exception as exc:
+            logger.warning("inbox_tick_failed error_type=%s", type(exc).__name__)
 
     runtime = WorkerRuntime(tick_seconds=settings.worker_tick_seconds, process=_tick)
 

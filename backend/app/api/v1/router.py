@@ -9,6 +9,7 @@ from app.api.v1.alertmanager import router as alertmanager_router
 from app.api.v1.alerts import router as alert_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.integrations import router as integration_router
+from app.api.v1.notifications import router as notification_router
 from app.api.v1.releases import router as release_router
 from app.api.v1.resources import router as resource_router
 from app.api.v1.rules import router as rule_router
@@ -22,3 +23,5 @@ router.include_router(resource_router)
 router.include_router(alert_router)
 router.include_router(rule_router)
 router.include_router(release_router)
+
+router.include_router(notification_router)

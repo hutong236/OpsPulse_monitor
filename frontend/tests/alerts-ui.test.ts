@@ -574,3 +574,19 @@ it("shows manual source as inapplicable and opens registration from the toolbar"
   await flushPromises();
   expect(wrapper.find("form[data-manual]").exists()).toBe(true);
 });
+
+it("opens only the authorized inbox and marks the selected message", async () => {
+  let read=false;
+  const {wrapper}=await mountAlerts(vi.fn(async (_input: RequestInfo|URL,init?:RequestInit)=>{
+    if (init?.method==="PATCH") {
+      read=true;
+      return json({id:USER_B,read_at:"2026-12-01"});
+    }
+    return json({items:[{id:USER_B,scope_id:SCOPE,event_id:EVENT,subject:"Synthetic",read_at:read?"2026-12-01":null}],total:1,unread_count:read?0:1});
+  }),"/inbox",["inbox.read","alert.read","inbox.mark_read"]);
+  expect(wrapper.get('[data-unread]').text()).toContain("1");
+  expect(wrapper.get('a[href="/alerts/'+EVENT+'"]').text()).toContain("Synthetic");
+  await wrapper.get('[data-action="mark-read"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.get('[data-unread]').text()).toContain("0");
+});
