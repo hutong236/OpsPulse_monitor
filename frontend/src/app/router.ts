@@ -10,6 +10,7 @@ import ConfigView from "../domains/notifications/ConfigView.vue";
 import InboxView from "../domains/notifications/InboxView.vue";
 import AuditView from "../domains/admin/AuditView.vue";
 import DashboardView from "../domains/dashboard/DashboardView.vue";
+import ReportsView from "../domains/reports/ReportsView.vue";
 import RolesView from "../domains/admin/RolesView.vue";
 import UsersView from "../domains/admin/UsersView.vue";
 import AlertDetailView from "../domains/alerts/AlertDetailView.vue";
@@ -30,6 +31,7 @@ import { moduleRoutes } from "./routes";
 
 const deliveredViews = {
   dashboard: DashboardView,
+  reports: ReportsView,
   inbox: InboxView,
   "settings-channels": ConfigView,
   "settings-oncall": ConfigView,
