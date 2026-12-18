@@ -717,9 +717,9 @@ def test_e2e01_stage_accepts_firing_without_event(am) -> None:
     assert "event_id" not in response.json()
     with engine.connect() as conn:
         status = conn.execute(text("SELECT source_status FROM raw_alerts")).scalar_one()
-        events = conn.execute(text("SELECT to_regclass('alert_events')")).scalar_one()
+        events = conn.execute(text("SELECT count(*) FROM alert_events")).scalar_one()
     assert status == "FIRING"
-    assert events is None
+    assert events == 0
 
 
 def test_e2e03_stage_replay_does_not_duplicate_batch(am) -> None:

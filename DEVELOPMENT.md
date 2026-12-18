@@ -38,6 +38,10 @@ make openapi-check
 
 Alertmanager 纳管与 Webhook inbox 的计划见 [docs/plans/issue-14.md](docs/plans/issue-14.md)。`deploy/alertmanager/` 提供 `send_resolved: true` 的模板，以及 Alertmanager 0.28.1 的发行包校验值。Webhook 202 只表示 raw 已提交。DD-03 仍是 Proposed。Issue #14 不因 inbox 存在而关闭。
 
+告警事件化的计划见 [docs/plans/issue-15.md](docs/plans/issue-15.md)。`0006_alert_eventization` 在 raw 之上增加身份、事件、成员、时间线和重放账本。Worker 按 `K + startsAt` 推进水位。DD-04 已批准：`created_severity` 不可改，`current_severity` 取活动成员最高级别，同 K 不同级别隔离。历史 expr 在规则版本落地前返回不可用。认领、关闭、聚合和真实通知不在本修订。Issue #15 不因事件列表存在而关闭。
+
+回退事件化：先停止 worker。`alembic downgrade 0005_alertmanager_webhook_inbox` 会删除事件表，并清空 raw 上的 `event_id` / `resource_id`。`receipt_scope_id` 与 `received_at` 保持不变。已经形成的事件历史会丢失，先备份。
+
 Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)。`deploy/prometheus/` 提供最小 scrape 模板、web TLS 模板，以及 Prometheus 2.55.1 与 node_exporter 1.8.2 的发行包校验值。控制面默认不放行任何地址，必须配置 `OPSPULSE_PROM_ALLOWLIST`、`OPSPULSE_PROM_ALLOW_CIDRS` 和绝对的 `OPSPULSE_PROM_CONFIG_ROOT`。Exporter scrape 在 Prometheus 配置里使用 http；平台访问 Prometheus 只使用 https 并校验证书。DD-07 仍是 Proposed。Issue #12 不因这套最小发布存在而关闭。
 
 资源监控的计划见 [docs/plans/issue-13.md](docs/plans/issue-13.md)。`0004_resources` 在接入表之上增加资源、目标关联和健康投影。指标查询只接受 `cpu`、`memory`、`up` 模板，并沿用同一套地址白名单。`up=0`、空样本和陈旧样本不会被记成正常；刷新失败保留 `last_good_metrics`。查询超时由 `OPSPULSE_PROM_QUERY_TIMEOUT_SECONDS` 控制，默认 5 秒，并发默认 4。D04 仍是 Proposed。Issue #13 不因这套投影存在而关闭。
@@ -65,7 +69,7 @@ npm run dev
 
 生产同域反代见 `deploy/nginx/opspulse.conf`。Compose 的 Nginx 使用 profile `frontend`，不改变 `make dev-db` 只启动 PostgreSQL 的行为。镜像是 `nginx:stable`，digest 未钉死。本环境没有 Docker，不能实跑 Compose。若本机没有 `nginx` 二进制，就不能把 `nginx -t` 写成通过。
 
-`/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles`、`/settings/audit`、`/settings/integrations` 和 `/resources` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。顶栏「刷新数据」在已登录时重拉当前资源列表，失败保留上一次成功行。没有身份切换。FR-TECH-02、FR-ADMIN-01、FR-GLOBAL-02、FR-GLOBAL-04 与 FR-RES-01～04 都未关闭。
+`/login` 是真实登录页，CSRF 与会话只留在内存，不写入 `localStorage`。匿名访问受保护路由会进入登录页。`/settings/users`、`/settings/roles`、`/settings/audit`、`/settings/integrations`、`/resources` 和 `/alerts` 读取真实接口；其余导航仍是无数据占位，但按权限显隐。顶栏「刷新数据」在已登录时重拉当前资源或告警列表。没有身份切换。FR-TECH-02、FR-ADMIN-01、FR-GLOBAL-02、FR-GLOBAL-04、FR-RES-01～04 与 FR-ALERT-01 都未关闭。
 
 回退：停止 Vite 或 Nginx 进程。删除本分支的 `frontend/` 与 `deploy/nginx/` 即回到只有后端骨架的树。依赖回退是恢复 `frontend/package.json` 与 `frontend/package-lock.json`。
 

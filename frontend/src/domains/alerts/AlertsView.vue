@@ -1,0 +1,291 @@
+<script setup lang="ts">
+import { computed, inject, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import { ApiError } from "../../api/errors";
+import type { components } from "../../api/generated/openapi";
+import { apiClientKey } from "../../api/keys";
+import EmptyState from "../../components/EmptyState.vue";
+import { useRefreshStore } from "../../stores/refresh";
+import { useSessionStore } from "../../stores/session";
+
+type AlertPage = components["schemas"]["AlertEventPage"];
+type AlertItem = components["schemas"]["AlertEventModel"];
+type QuarantinePage = components["schemas"]["QuarantineRawPage"];
+
+const SEVERITY_LABEL: Record<AlertItem["severity"], string> = {
+  P1: "P1 紧急",
+  P2: "P2 严重",
+  P3: "P3 警告",
+  P4: "P4 提示",
+};
+
+const STATUS_LABEL: Record<AlertItem["lifecycle_status"], string> = {
+  FIRING: "触发中",
+  PROCESSING: "处理中",
+  RECOVERED: "已恢复",
+  CLOSED: "已关闭",
+};
+
+const MAPPING_LABEL: Record<AlertItem["mapping_state"], string> = {
+  BOUND: "已绑定",
+  PENDING_BIND: "待绑定",
+  QUARANTINE: "隔离",
+};
+
+const api = inject(apiClientKey, null);
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+const refresh = useRefreshStore();
+const items = ref<AlertItem[]>([]);
+const quarantined = ref<QuarantinePage["items"]>([]);
+const total = ref(0);
+const page = ref(1);
+const loaded = ref(false);
+const failure = ref<ApiError | null>(null);
+const search = ref("");
+const severity = ref("");
+const lifecycle = ref("");
+const source = ref("");
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let controller: AbortController | null = null;
+
+const canSeeQuarantine = computed(() => {
+  if (session.snapshot.status !== "authenticated") return false;
+  return session.snapshot.globalPermissions?.includes("raw.unbound.read") === true;
+});
+
+onMounted(() => {
+  const querySearch = route.query.search;
+  const querySeverity = route.query.severity;
+  const queryLifecycle = route.query.lifecycle;
+  const querySource = route.query.source;
+  if (typeof querySearch === "string") search.value = querySearch;
+  if (typeof querySeverity === "string") severity.value = querySeverity;
+  if (typeof queryLifecycle === "string") lifecycle.value = queryLifecycle;
+  if (typeof querySource === "string") source.value = querySource;
+  void load();
+});
+
+watch(
+  () => refresh.tick,
+  (value, previous) => {
+    if (value === previous) return;
+    void load();
+  },
+);
+
+function scheduleSearch(): void {
+  if (searchTimer !== null) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    page.value = 1;
+    void load();
+  }, 300);
+}
+
+function onFilter(): void {
+  page.value = 1;
+  void load();
+}
+
+async function load(): Promise<void> {
+  if (!api) return;
+  controller?.abort();
+  controller = new AbortController();
+  const signal = controller.signal;
+  refresh.inflight = true;
+  refresh.error = null;
+  try {
+    const params = new URLSearchParams();
+    if (search.value.trim()) params.set("search", search.value.trim());
+    if (severity.value) params.set("severity", severity.value);
+    if (lifecycle.value) params.set("lifecycle", lifecycle.value);
+    if (source.value.trim()) params.set("source", source.value.trim());
+    params.set("page", String(page.value));
+    params.set("page_size", "20");
+    const body = await api.request<AlertPage>(`/api/v1/alerts?${params.toString()}`, { signal });
+    items.value = body.items.map((item) => item);
+    total.value = body.total;
+    if (canSeeQuarantine.value) {
+      const isolated = await api.request<QuarantinePage>("/api/v1/alerts/quarantine", { signal });
+      quarantined.value = isolated.items.map((item) => item);
+    } else {
+      quarantined.value = [];
+    }
+    loaded.value = true;
+    failure.value = null;
+    refresh.lastSuccessAt = body.as_of;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    failure.value = error instanceof ApiError ? error : null;
+    refresh.error = failure.value?.message ?? "告警列表加载失败";
+  } finally {
+    refresh.inflight = false;
+  }
+}
+
+function openDetail(id: string): void {
+  void router.push({ name: "alert-detail", params: { eventId: id } });
+}
+</script>
+
+<template>
+  <section data-page="alerts">
+    <h1>告警中心</h1>
+    <form @submit.prevent="onFilter">
+      <label>
+        关键字
+        <input
+          v-model="search"
+          data-field="search"
+          type="search"
+          @input="scheduleSearch"
+        >
+      </label>
+      <label>
+        级别
+        <select
+          v-model="severity"
+          data-field="severity"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="P1">
+            P1 紧急
+          </option>
+          <option value="P2">
+            P2 严重
+          </option>
+          <option value="P3">
+            P3 警告
+          </option>
+          <option value="P4">
+            P4 提示
+          </option>
+        </select>
+      </label>
+      <label>
+        状态
+        <select
+          v-model="lifecycle"
+          data-field="lifecycle"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="FIRING">
+            触发中
+          </option>
+          <option value="PROCESSING">
+            处理中
+          </option>
+          <option value="RECOVERED">
+            已恢复
+          </option>
+          <option value="CLOSED">
+            已关闭
+          </option>
+        </select>
+      </label>
+      <label>
+        来源
+        <input
+          v-model="source"
+          data-field="source"
+          @change="onFilter"
+        >
+      </label>
+    </form>
+    <p
+      v-if="failure"
+      role="alert"
+      data-field="page-error"
+    >
+      {{ failure.message }}
+    </p>
+    <EmptyState
+      v-if="loaded && items.length === 0"
+      title="没有告警"
+      description="当前范围没有可显示的告警事件"
+    />
+    <table v-if="items.length > 0">
+      <thead>
+        <tr>
+          <th>标题</th>
+          <th>级别</th>
+          <th>状态</th>
+          <th>来源</th>
+          <th>资源</th>
+          <th>重复</th>
+          <th>映射</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="item in items"
+          :key="item.id"
+          :data-event="item.id"
+        >
+          <td>
+            <button
+              type="button"
+              :data-action="`open-${item.id}`"
+              @click="openDetail(item.id)"
+            >
+              {{ item.title }}
+            </button>
+          </td>
+          <td>
+            <span
+              data-badge="severity"
+              :data-severity="item.severity"
+            >{{ SEVERITY_LABEL[item.severity] }}</span>
+          </td>
+          <td>
+            <span
+              data-badge="status"
+              :data-status="item.lifecycle_status"
+            >{{ STATUS_LABEL[item.lifecycle_status] }}</span>
+          </td>
+          <td>{{ item.source_key }}</td>
+          <td>{{ item.resource_name ?? "未绑定" }}</td>
+          <td>{{ item.repeat_count }}</td>
+          <td>
+            <span
+              data-badge="mapping"
+              :data-mapping="item.mapping_state"
+            >{{ MAPPING_LABEL[item.mapping_state] }}</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p data-field="page-total">
+      共 {{ total }} 条，第 {{ page }} 页
+    </p>
+    <section
+      v-if="canSeeQuarantine"
+      data-section="quarantine"
+    >
+      <h2>隔离收件</h2>
+      <p
+        v-if="quarantined.length === 0"
+        data-field="quarantine-empty"
+      >
+        没有隔离告警
+      </p>
+      <ul v-else>
+        <li
+          v-for="row in quarantined"
+          :key="row.id"
+          data-badge="quarantine"
+        >
+          {{ row.alertname ?? "未命名告警" }} · {{ row.isolation_reason }} · {{ row.severity }}
+        </li>
+      </ul>
+    </section>
+  </section>
+</template>
