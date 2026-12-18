@@ -35,4 +35,8 @@
 
 ## 复核记录
 
-（实现与独立审查后填写）
+- 实际落点：0013_topology_graphs（三新表 + topology_nodes 扩列 + U(topology_id,id)/U(scope_id,id) 复合 FK + 降级历史保护）；topology/graphs.py（CRUD + 单语句快照 + 节点状态计算，直接告警映射 P1/P2→严重、P3/P4→预警，绑定资源复用资源列表有效状态片段）；topologies.py 七组路由（If-Match 428/409、NODE_IN_USE/GRAPH_NOT_EMPTY/EDGE_EXISTS/NAME_EXISTS 409）；alerts 列表补 node_id 过滤（设计 06 query 约定）；前端 topology 域四文件 + deliveredViews。
+- 测试证据：PG16 六项（图 CRUD 与重名 409、节点/边生命周期与活动引用 409、绑定跨域 422 与整组替换、状态四取值矩阵、传播区分（节点直接告警不改写绑定资源证据）、环可建、降级历史保护、越权 403+审计）+ migrations/openapi/dashboard/report/manual 回归共 35 项通过；前端 99 项通过、typecheck/lint/build/dist 通过。
+- 整改记录（实现期自查）：快照节点 ID 与入参 UUID 字符串比较；无绑定无告警 best_rank=5 映射 UNKNOWN（初版误归 NORMAL）；写路径节点返回改用同事务连接；_BINDING_FROM 消除双 FROM；审计 result 用 SUCCESS；0003 后 graph 版本列补齐。
+- 浏览器复核：待 PR CI 后在最终 head 执行；Vitest 已覆盖渲染/抽屉/编辑器/越权显隐。
+- 本地环境限制同前：promtool/真实 AM/Prom 用例以 CI 为准。

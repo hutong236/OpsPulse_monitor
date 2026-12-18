@@ -560,6 +560,7 @@ def list_events(
     resource_id: UUID | None = None,
     residual: bool | None = None,
     muted: bool | None = None,
+    node_id: UUID | None = None,
     source_still_firing: bool | None = None,
     created_from: Any = None,
     created_to: Any = None,
@@ -605,6 +606,14 @@ def list_events(
                         WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
                     )
                 ) = CAST(:residual AS boolean)
+          )
+          AND (
+                CAST(:node_id AS uuid) IS NULL
+                OR EXISTS (
+                    SELECT 1 FROM alert_event_nodes en
+                    WHERE en.scope_id = e.scope_id AND en.event_id = e.id
+                      AND en.node_id = CAST(:node_id AS uuid)
+                )
           )
           AND (
                 CAST(:muted AS boolean) IS NULL
@@ -676,6 +685,7 @@ def list_events(
         "resource_id": resource_id,
         "residual": residual,
         "muted": muted,
+        "node_id": node_id,
         "source_still_firing": source_still_firing,
         "created_from": created_from,
         "created_to": created_to,
