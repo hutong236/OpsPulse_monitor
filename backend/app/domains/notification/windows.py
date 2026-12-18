@@ -13,6 +13,27 @@ from app.domains.identity.repository import idempotency_finish
 from app.domains.identity.service import canonical_hash, idempotency_enter
 from app.domains.notification.service import write
 
+# 读取时静默评估。e 为 alert_events 别名，须位于包含该片段的语句作用域内。
+# notification_muted 列当前没有写者，且窗口记录从不改变事件状态（#21 边界），
+# 因此静默判定按 enabled 窗口在 now() 读取时评估，不写事件表。
+# 与 escalation 的匹配口径一致（severity/resource 任一维度可选）；
+# 该候选解释待 D07/DD-05 批准时复核，调度与列写入另行评审。
+_MUTED_MATCH = """
+EXISTS (
+    SELECT 1 FROM notification_windows w
+    WHERE w.enabled AND w.scope_id = e.scope_id
+      AND (w.severity IS NULL OR w.severity = e.created_severity)
+      AND (w.resource_id IS NULL
+          OR (e.resource_id IS NOT NULL AND w.resource_id = e.resource_id))
+      AND w.starts_at <= now() AND w.ends_at > now()
+)
+"""
+
+
+def muted_match() -> str:
+    """Return the read-time mute evaluation SQL fragment."""
+    return _MUTED_MATCH
+
 
 def _visible(caller: Principal, scope: UUID) -> bool:
     return allows(caller, "resource.read", scope) or allows(caller, "resource.manage", scope)

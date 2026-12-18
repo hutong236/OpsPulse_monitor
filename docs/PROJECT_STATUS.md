@@ -19,9 +19,10 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #16–18 | TESTING | PR #44–46 已合并，规则发布、处置与源残留仍需验收 |
 | #19 | TESTING | PR #47 已合入，保持开放，待 #20、#24 联验与人工验收 |
 | #20 | TESTING | [首轮代码 CI](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50306330200) 对应 76669d6，PR #48 已合入，保持开放，待 DD-05 和供应商审批 |
-| #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动 |
-| #21 | TESTING | 仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
-| #22–23 | BACKLOG | 等待 #21 阶段合入 |
+| #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动；依赖已满足，可与 #22 并行 |
+| #21 | TESTING | [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49) 已合入 d0048b3，[main CI 50316881972](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50316881972) 通过。仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
+| #22 | TESTING | [计划](plans/issue-22.md)已评审落地，分支 issue/22-dashboard-summary。summary/muted/趋势/风险/最新告警已实现，PG16+浏览器复核通过；待 PR 复审与阶段合入 |
+| #23 | READY | 依赖 #21 已合入，可实施；D03 口径 Proposed |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
 | #26–31 | BACKLOG | 等待 #25 |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |

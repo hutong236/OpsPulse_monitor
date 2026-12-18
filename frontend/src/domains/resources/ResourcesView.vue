@@ -38,6 +38,7 @@ const name = ref("");
 const resourceType = ref("node");
 const ip = ref("");
 const scopeId = ref("");
+const listScope = ref("");
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
 
@@ -50,9 +51,11 @@ onMounted(() => {
   const querySearch = route.query.search;
   const queryStatus = route.query.status;
   const queryPage = route.query.page;
+  const queryScope = route.query.scope_id;
   if (typeof querySearch === "string") search.value = querySearch;
   if (typeof queryStatus === "string") status.value = queryStatus;
   if (typeof queryPage === "string" && Number(queryPage) > 0) page.value = Number(queryPage);
+  if (typeof queryScope === "string") listScope.value = queryScope;
   void load(false);
 });
 
@@ -95,6 +98,7 @@ async function load(refreshProjection: boolean): Promise<void> {
       });
     }
     const params = new URLSearchParams();
+    if (listScope.value.trim()) params.set("scope_id", listScope.value.trim());
     if (search.value.trim()) params.set("search", search.value.trim());
     if (status.value) params.set("status", status.value);
     if (environment.value.trim()) params.set("environment", environment.value.trim());
@@ -110,6 +114,7 @@ async function load(refreshProjection: boolean): Promise<void> {
     if (refreshProjection) refresh.lastSuccessAt = body.as_of;
     await router.replace({
       query: {
+        scope_id: listScope.value || undefined,
         search: search.value || undefined,
         status: status.value || undefined,
         page: String(page.value),

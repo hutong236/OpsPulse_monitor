@@ -9,6 +9,8 @@ from uuid import UUID
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from app.domains.notification.windows import muted_match
+
 _RAW_COLUMNS = """
     id, batch_id, bucket, received_at, receipt_scope_id, scope_id, source_key,
     identity_key, source_status, starts_at, starts_at_exact, labels, annotations,
@@ -557,6 +559,7 @@ def list_events(
     assignee_id: UUID | None = None,
     resource_id: UUID | None = None,
     residual: bool | None = None,
+    muted: bool | None = None,
     source_still_firing: bool | None = None,
     created_from: Any = None,
     created_to: Any = None,
@@ -565,14 +568,20 @@ def list_events(
     limit: int,
     offset: int,
 ) -> tuple[list[dict[str, Any]], int]:
-    where_clause = """
+    where_clause = (
+        """
         WHERE e.scope_id IN :scope_ids
           AND (CAST(:severity AS text) IS NULL OR e.current_severity = CAST(:severity AS text))
           AND (
                 CAST(:created_severity AS text) IS NULL
                 OR e.created_severity = CAST(:created_severity AS text)
           )
-          AND (CAST(:lifecycle AS text) IS NULL OR e.lifecycle_status = CAST(:lifecycle AS text))
+          AND (
+                CAST(:lifecycle AS text) IS NULL
+                OR e.lifecycle_status = ANY(
+                    string_to_array(CAST(:lifecycle AS text), ',')
+                )
+          )
           AND (CAST(:source_key AS text) IS NULL OR e.source_key = CAST(:source_key AS text))
           AND (CAST(:owner_id AS uuid) IS NULL OR e.owner_id = CAST(:owner_id AS uuid))
           AND (CAST(:assignee_id AS uuid) IS NULL OR e.assignee_id = CAST(:assignee_id AS uuid))
@@ -598,6 +607,15 @@ def list_events(
                 ) = CAST(:residual AS boolean)
           )
           AND (
+                CAST(:muted AS boolean) IS NULL
+                OR (
+                    e.lifecycle_status IN ('FIRING','PROCESSING')
+                    AND """
+        + muted_match()
+        + """
+                ) = CAST(:muted AS boolean)
+          )
+          AND (
                 CAST(:created_from AS timestamptz) IS NULL
                 OR e.created_at >= CAST(:created_from AS timestamptz)
           )
@@ -621,6 +639,7 @@ def list_events(
                     COALESCE(r.name, '') ILIKE CAST(:search AS text) ESCAPE :escape)
           )
     """
+    )
     statement = text(
         f"""
         SELECT e.id, e.scope_id, e.source_type, e.title, e.alertname, e.resource_id,
@@ -656,6 +675,7 @@ def list_events(
         "assignee_id": assignee_id,
         "resource_id": resource_id,
         "residual": residual,
+        "muted": muted,
         "source_still_firing": source_still_firing,
         "created_from": created_from,
         "created_to": created_to,
