@@ -217,6 +217,49 @@ describe("rules page", () => {
     expect(wrapper.get("[data-field='diff']").text()).toContain("expr: cpu_expr > 90 -> cpu_expr > 80");
   });
 
+  it("patches an existing draft without scope_id and keeps custom labels", async () => {
+    const patches: Record<string, unknown>[] = [];
+    const existing = rule({
+      labels: { team: "lab" },
+      annotations: { summary: "CPU 高" },
+    });
+    const wrapper = await mountRules(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (method === "PATCH") {
+          patches.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return json(existing);
+        }
+        if (url.includes("/versions")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(page([existing]));
+      }),
+    );
+    await wrapper.get(`[data-action='open-${RULE}']`).trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-field='threshold']").setValue("80");
+    await wrapper.get("[data-form='rule-editor']").trigger("submit");
+    await flushPromises();
+    expect(patches).toHaveLength(1);
+    const body = patches[0] ?? {};
+    expect(body).not.toHaveProperty("scope_id");
+    expect(body).not.toHaveProperty("rule_id");
+    expect(body.threshold).toBe("80");
+    expect(body.labels).toEqual({ team: "lab" });
+    expect(body.annotations).toEqual({ summary: "CPU 高" });
+    expect(body.labels).not.toEqual({});
+    expect(body.annotations).not.toEqual({});
+  });
+
   it("keeps advanced PromQL closed without the separate permission", async () => {
     const wrapper = await mountRules(vi.fn(async () => json(page([]))), false);
     const option = wrapper.get("[data-field='mode'] option[value='PROMQL']");

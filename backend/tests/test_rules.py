@@ -44,8 +44,11 @@ def test_threshold_escapes_labels_and_rejects_bad_units() -> None:
     )
     assert 'job="stolen"' not in expr
     assert '\\"' in expr
-    assert "node_memory_MemTotal_bytes" in render_threshold(
-        "memory", ">=", "10", (("node", INSTANCE),)
+    memory = render_threshold("memory", ">=", "10", (("node", INSTANCE),))
+    assert memory == (
+        "100 * (1 - ("
+        f'node_memory_MemAvailable_bytes{{job="node",instance="{INSTANCE}"}} / '
+        f'(node_memory_MemTotal_bytes{{job="node",instance="{INSTANCE}"}} > 0))) >= 10'
     )
     assert canonical_threshold("90.0") == "90"
     assert canonical_threshold("0.10") == "0.1"
@@ -108,6 +111,7 @@ def test_promtool_rejects_invalid_expr_and_accepts_comparison() -> None:
     prom, _exporter = _binaries()
     binary = str(prom.parent / "promtool")
     validate_advanced_expr("up == 1", binary)
+    validate_advanced_expr(render_threshold("memory", ">", "80", (("node", INSTANCE),)), binary)
     with pytest.raises(AppError) as rejected:
         validate_advanced_expr("this is not promql", binary)
     assert rejected.value.code == "PROMQL_REJECTED"

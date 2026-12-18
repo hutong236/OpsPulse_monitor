@@ -214,7 +214,7 @@ def _clause(metric: str, operator: str, threshold: str, job: str, instance: str)
         left = (
             "100 * (1 - ("
             f"node_memory_MemAvailable_bytes{{{selector}}} / "
-            f"node_memory_MemTotal_bytes{{{selector}}}))"
+            f"(node_memory_MemTotal_bytes{{{selector}}} > 0)))"
         )
     return f"{left} {operator} {threshold}"
 

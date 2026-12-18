@@ -40,6 +40,8 @@ const severity = ref<"P1" | "P2" | "P3" | "P4">("P2");
 const enabled = ref(true);
 const promIds = ref("");
 const resourceIds = ref("");
+const labels = ref<Record<string, string>>({});
+const annotations = ref<Record<string, string>>({});
 
 const canManage = computed(() => hasPermission("rule.manage"));
 const canPromql = computed(() => hasPermission("rule.promql"));
@@ -73,18 +75,17 @@ function splitIds(value: string): string[] {
     .filter((item) => item !== "");
 }
 
-function draftBody(): Record<string, unknown> {
+function fieldBody(): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    scope_id: scopeId.value,
     name: name.value,
     target_prom_ids: splitIds(promIds.value),
     resource_ids: splitIds(resourceIds.value),
     mode: mode.value,
     for_seconds: Number(forSeconds.value),
     severity: severity.value,
-    labels: {},
-    annotations: {},
     enabled: enabled.value,
+    labels: { ...labels.value },
+    annotations: { ...annotations.value },
   };
   if (mode.value === "THRESHOLD") {
     body.metric = metric.value;
@@ -93,6 +94,12 @@ function draftBody(): Record<string, unknown> {
   } else {
     body.expr = expr.value;
   }
+  return body;
+}
+
+function previewBody(): Record<string, unknown> {
+  const body = fieldBody();
+  body.scope_id = scopeId.value;
   if (selectedId.value) body.rule_id = selectedId.value;
   return body;
 }
@@ -112,6 +119,8 @@ async function selectRule(rule: Rule): Promise<void> {
   enabled.value = rule.enabled;
   promIds.value = rule.target_prom_ids.join(",");
   resourceIds.value = rule.resource_ids.join(",");
+  labels.value = { ...rule.labels };
+  annotations.value = { ...rule.annotations };
   preview.value = null;
   diffText.value = "";
   if (!api) return;
@@ -128,21 +137,19 @@ async function selectRule(rule: Rule): Promise<void> {
 
 async function save(): Promise<void> {
   if (!api) return;
-  const body = draftBody();
-  delete body.rule_id;
   try {
     if (selectedId.value) {
       await api.request(`/api/v1/rules/${selectedId.value}`, {
         method: "PATCH",
         csrfToken: session.csrfToken(),
         headers: { "If-Match": String(matchVersion.value) },
-        body,
+        body: fieldBody(),
       });
     } else {
       await api.request("/api/v1/rules", {
         method: "POST",
         csrfToken: session.csrfToken(),
-        body,
+        body: { ...fieldBody(), scope_id: scopeId.value },
       });
     }
     failure.value = null;
@@ -158,7 +165,7 @@ async function runPreview(): Promise<void> {
     preview.value = await api.request<RulePreview>("/api/v1/rules/preview", {
       method: "POST",
       csrfToken: session.csrfToken(),
-      body: draftBody(),
+      body: previewBody(),
     });
     failure.value = null;
   } catch (error) {
