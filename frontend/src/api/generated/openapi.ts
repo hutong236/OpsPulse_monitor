@@ -3325,6 +3325,8 @@ export type components = {
              * Format: date-time
              */
             readonly as_of: string;
+            /** Business Timezone */
+            readonly business_timezone: string;
             /** Items */
             readonly items: readonly components["schemas"]["ReportDrillItem"][];
             /** Page */
