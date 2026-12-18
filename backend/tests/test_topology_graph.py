@@ -434,7 +434,7 @@ def test_node_status_matrix_and_propagation(notify):
 
     # WARNING：直接 P3 告警（无绑定）
     warning_direct = make_node(notify, graph["id"], "直接预警")
-    warning_event = node_alert(notify, warning_direct["id"], "P3")
+    node_alert(notify, warning_direct["id"], "P3")
 
     # WARNING：绑定预警证据资源
     warning_holder = make_node(notify, graph["id"], "预警宿主")

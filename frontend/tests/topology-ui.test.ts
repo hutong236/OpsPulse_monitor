@@ -228,7 +228,7 @@ describe("topology ui", () => {
     const svg = wrapper.find("svg");
     const before = svg.attributes("viewBox");
     await wrapper.find('[data-action="zoom-in"]').trigger("click");
-    const after = wrapper.find("svg").attributes("viewBox");
+    const after = wrapper.find("svg").attributes("viewBox") ?? "";
     expect(after).not.toBe(before);
     const [, , w1] = (before ?? "").split(" ");
     const [, , w2] = after.split(" ");
