@@ -53,10 +53,13 @@ class AlertEventPage(ApiModel):
 
 
 class RuleSnapshotModel(ApiModel):
-    status: Literal["UNAVAILABLE"]
-    reason: Literal["HISTORICAL_EXPR_UNVERIFIED"]
+    status: Literal["UNAVAILABLE", "VERIFIED"]
+    reason: Literal["HISTORICAL_EXPR_UNVERIFIED", "PUBLISHED_VERSION"]
+    rule_id: UUID | None
     version_id: UUID | None
+    release_id: UUID | None
     expr: str | None
+    severity: Severity | None
     for_seconds: int | None
     labels: dict[str, str] | None
 
@@ -65,7 +68,7 @@ class AlertEventDetail(AlertEventModel):
     description: str | None
     labels: dict[str, str]
     annotations: dict[str, str]
-    expr_status: Literal["UNAVAILABLE"]
+    expr_status: Literal["UNAVAILABLE", "VERIFIED"]
     expr: str | None
     rule_snapshot: RuleSnapshotModel
 
@@ -73,7 +76,7 @@ class AlertEventDetail(AlertEventModel):
 class AlertAnnotationModel(ApiModel):
     event_id: UUID
     annotations: dict[str, str]
-    expr_status: Literal["UNAVAILABLE"]
+    expr_status: Literal["UNAVAILABLE", "VERIFIED"]
     expr: str | None
     rule_snapshot: RuleSnapshotModel
 

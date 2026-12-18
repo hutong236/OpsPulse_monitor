@@ -64,12 +64,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-async function mountRules(fetchImpl: typeof fetch, promql = true) {
+async function mountRules(fetchImpl: typeof fetch, promql = true, extra: string[] = []) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
   const grants = [{ permission: "rule.manage", scope: SCOPE }];
   if (promql) grants.push({ permission: "rule.promql", scope: SCOPE });
+  for (const permission of extra) grants.push({ permission, scope: SCOPE });
   session.snapshot = {
     status: "authenticated",
     subject: "规则管理员",
@@ -258,6 +259,237 @@ describe("rules page", () => {
     expect(body.annotations).toEqual({ summary: "CPU 高" });
     expect(body.labels).not.toEqual({});
     expect(body.annotations).not.toEqual({});
+  });
+
+  it("keeps the saved version for the next edit", async () => {
+    const matches: string[] = [];
+    let listedVersion = 2;
+    const wrapper = await mountRules(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "PATCH") {
+        matches.push(String(new Headers(init?.headers).get("If-Match")));
+        listedVersion = 3;
+        return json(rule({ version: 3 }));
+      }
+      if (url.includes("/versions")) {
+        return json({
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-18T00:02:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }
+      return json(page([rule({ version: listedVersion })]));
+    });
+    await wrapper.get(`[data-action='open-${RULE}']`).trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-form='rule-editor']").trigger("submit");
+    await flushPromises();
+    await wrapper.get("[data-form='rule-editor']").trigger("submit");
+    await flushPromises();
+    expect(matches).toEqual(["2", "3"]);
+  });
+
+  it("publishes, shows per-target status, rolls back and reconciles", async () => {
+    const calls: string[] = [];
+    const release = {
+      id: "00000000-0000-4000-8000-0000000000aa",
+      scope_id: SCOPE,
+      rule_id: RULE,
+      release_type: "publish",
+      target_version_id: VERSION_2,
+      previous_release_id: null,
+      artifact_sha256: "a".repeat(64),
+      status: "UNKNOWN",
+      requested_by: SCOPE,
+      created_at: "2026-12-18T00:03:00Z",
+      rule_version: 3,
+      targets: [
+        {
+          prom_id: PROM,
+          status: "UNKNOWN",
+          observed_hash: null,
+          fence_token: 1,
+          error_code: "UNCONFIRMED",
+          error_message: "无法确认",
+          started_at: "2026-12-18T00:03:00Z",
+          finished_at: "2026-12-18T00:03:01Z",
+          artifact_sha256: "b".repeat(64),
+          marker: "c".repeat(64),
+        },
+      ],
+    };
+    const wrapper = await mountRules(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        calls.push(`${method} ${url}`);
+        if (url.includes("/releases?") || url.endsWith("/releases")) {
+          return json({
+            items: [release],
+            total: 1,
+            page: 1,
+            page_size: 5,
+            as_of: "2026-12-18T00:03:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        if (method === "POST" && url.includes("/publish")) {
+          return json(release);
+        }
+        if (method === "POST" && url.includes("/rollback")) {
+          return json({ ...release, release_type: "rollback", status: "APPLIED" });
+        }
+        if (method === "POST" && url.includes("/reconcile")) {
+          return json({
+            ...release,
+            status: "APPLIED",
+            targets: [{ ...release.targets[0], status: "APPLIED", error_code: null }],
+          });
+        }
+        if (url.includes("/versions")) {
+          return json({
+            items: [
+              {
+                id: VERSION_2,
+                rule_id: RULE,
+                scope_id: SCOPE,
+                number: 2,
+                name: "cpu-high",
+                mode: "THRESHOLD",
+                metric: "cpu",
+                operator: ">",
+                threshold: "80",
+                expr: "cpu_expr > 80",
+                for_seconds: 60,
+                severity: "P1",
+                labels: {},
+                annotations: {},
+                rendered_labels: {},
+                rendered_annotations: {},
+                aggregation_label: null,
+                enabled: true,
+                resource_ids: [RESOURCE],
+                target_prom_ids: [PROM],
+                content_hash: "b",
+                author_id: SCOPE,
+                created_at: "2026-12-18T00:01:00Z",
+              },
+              {
+                id: VERSION_1,
+                rule_id: RULE,
+                scope_id: SCOPE,
+                number: 1,
+                name: "cpu-high",
+                mode: "THRESHOLD",
+                metric: "cpu",
+                operator: ">",
+                threshold: "90",
+                expr: "cpu_expr > 90",
+                for_seconds: 60,
+                severity: "P1",
+                labels: {},
+                annotations: {},
+                rendered_labels: {},
+                rendered_annotations: {},
+                aggregation_label: null,
+                enabled: true,
+                resource_ids: [RESOURCE],
+                target_prom_ids: [PROM],
+                content_hash: "a",
+                author_id: SCOPE,
+                created_at: "2026-12-18T00:00:00Z",
+              },
+            ],
+            total: 1,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(page());
+      },
+      true,
+      ["release.manage"],
+    );
+    await wrapper.get(`[data-action='open-${RULE}']`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field='release-status']").text()).toContain("UNKNOWN");
+    expect(wrapper.get("[data-field='release-target']").attributes("data-status")).toBe("UNKNOWN");
+    await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='rollback-rule']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='reconcile-release']").trigger("click");
+    await flushPromises();
+    expect(calls.some((call) => call.includes("/publish"))).toBe(true);
+    expect(calls.some((call) => call.includes("/rollback"))).toBe(true);
+    expect(calls.some((call) => call.includes("/reconcile"))).toBe(true);
+    expect(wrapper.get("[data-field='release-status']").text()).toContain("APPLIED");
+  });
+
+  it("refreshes If-Match after a failed publish bumps the rule version", async () => {
+    const matches: string[] = [];
+    let listedVersion = 2;
+    const wrapper = await mountRules(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (method === "POST" && url.includes("/publish")) {
+          matches.push(String(new Headers(init?.headers).get("If-Match")));
+          if (matches.length === 1) {
+            listedVersion = 3;
+            return json(
+              {
+                code: "VERIFY_FAILED",
+                message: "核验失败",
+                request_id: "c869a915-e8e6-40a2-91ea-329e753da934",
+                details: {},
+              },
+              409,
+            );
+          }
+          return json({
+            id: "00000000-0000-4000-8000-0000000000aa",
+            scope_id: SCOPE,
+            rule_id: RULE,
+            release_type: "publish",
+            target_version_id: VERSION_2,
+            previous_release_id: null,
+            artifact_sha256: "a".repeat(64),
+            status: "APPLIED",
+            requested_by: SCOPE,
+            created_at: "2026-12-18T00:03:00Z",
+            rule_version: 4,
+            targets: [],
+          });
+        }
+        if (url.includes("/versions") || url.includes("/releases")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(page([rule({ version: listedVersion })]));
+      },
+      true,
+      ["release.manage"],
+    );
+    await wrapper.get(`[data-action='open-${RULE}']`).trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    expect(matches).toEqual(["2", "3"]);
   });
 
   it("keeps advanced PromQL closed without the separate permission", async () => {

@@ -11,7 +11,8 @@ from sqlalchemy.engine import Connection
 
 _RULE_COLUMNS = """
     r.id, r.scope_id, r.stable_alertname, r.name, r.enabled_desired,
-    r.latest_version, r.draft_version_id, r.version, r.created_at, r.updated_at,
+    r.latest_version, r.draft_version_id, r.desired_version_id, r.applied_version_id,
+    r.version, r.created_at, r.updated_at,
     v.number AS version_number, v.mode, v.metric, v.operator, v.threshold, v.expr,
     v.for_seconds, v.severity, v.labels, v.annotations, v.aggregation_label, v.enabled,
     v.resource_ids, v.target_prom_ids, v.content_hash, v.author_id,

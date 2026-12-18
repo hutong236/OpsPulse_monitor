@@ -13,6 +13,8 @@ type RulePreview = components["schemas"]["RulePreviewModel"];
 type VersionPage = components["schemas"]["RuleVersionPage"];
 type RuleVersion = components["schemas"]["RuleVersionModel"];
 type RuleDiff = components["schemas"]["RuleDiffModel"];
+type Release = components["schemas"]["ReleaseModel"];
+type ReleasePage = components["schemas"]["ReleasePage"];
 
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
@@ -45,6 +47,9 @@ const annotations = ref<Record<string, string>>({});
 
 const canManage = computed(() => hasPermission("rule.manage"));
 const canPromql = computed(() => hasPermission("rule.promql"));
+const canRelease = computed(() => hasPermission("release.manage"));
+const release = ref<Release | null>(null);
+const rollbackVersion = ref("");
 
 function hasPermission(permission: string): boolean {
   if (session.snapshot.status !== "authenticated") return false;
@@ -129,6 +134,13 @@ async function selectRule(rule: Rule): Promise<void> {
     versions.value = [...page.items];
     leftVersion.value = page.items[1]?.id ?? page.items[0]?.id ?? "";
     rightVersion.value = page.items[0]?.id ?? "";
+    rollbackVersion.value = page.items[1]?.id ?? "";
+    if (canRelease.value) {
+      const releases = await api.request<ReleasePage>(
+        `/api/v1/rules/${rule.id}/releases?page=1&page_size=5`,
+      );
+      release.value = releases.items[0] ?? null;
+    }
     failure.value = null;
   } catch (error) {
     failure.value = error instanceof ApiError ? error : null;
@@ -138,22 +150,31 @@ async function selectRule(rule: Rule): Promise<void> {
 async function save(): Promise<void> {
   if (!api) return;
   try {
+    let savedId = selectedId.value;
     if (selectedId.value) {
-      await api.request(`/api/v1/rules/${selectedId.value}`, {
+      const saved = await api.request<Rule>(`/api/v1/rules/${selectedId.value}`, {
         method: "PATCH",
         csrfToken: session.csrfToken(),
         headers: { "If-Match": String(matchVersion.value) },
         body: fieldBody(),
       });
+      savedId = saved.id;
+      matchVersion.value = saved.version;
     } else {
-      await api.request("/api/v1/rules", {
+      const saved = await api.request<Rule>("/api/v1/rules", {
         method: "POST",
         csrfToken: session.csrfToken(),
         body: { ...fieldBody(), scope_id: scopeId.value },
       });
+      savedId = saved.id;
+      matchVersion.value = saved.version;
     }
     failure.value = null;
     await load();
+    const fresh = items.value.find((item) => item.id === savedId);
+    if (fresh) {
+      await selectRule(fresh);
+    }
   } catch (error) {
     failure.value = error instanceof ApiError ? error : null;
   }
@@ -171,6 +192,82 @@ async function runPreview(): Promise<void> {
   } catch (error) {
     preview.value = null;
     failure.value = error instanceof ApiError ? error : null;
+  }
+}
+
+function showFailure(error: unknown): void {
+  failure.value = error instanceof ApiError ? error : null;
+  const releaseId = failure.value?.details.release_id;
+  if (typeof releaseId === "string") {
+    void loadRelease(releaseId);
+  }
+}
+
+async function loadRelease(releaseId: string): Promise<void> {
+  if (!api) return;
+  release.value = await api.request<Release>(`/api/v1/releases/${releaseId}`);
+}
+
+async function refreshMatch(ruleId: string): Promise<void> {
+  await load();
+  const fresh = items.value.find((item) => item.id === ruleId);
+  if (fresh) matchVersion.value = fresh.version;
+}
+
+async function publishRule(): Promise<void> {
+  if (!api || !selectedId.value) return;
+  const current = items.value.find((item) => item.id === selectedId.value);
+  if (!current) return;
+  try {
+    release.value = await api.request<Release>(`/api/v1/rules/${current.id}/publish`, {
+      method: "POST",
+      csrfToken: session.csrfToken(),
+      headers: { "If-Match": String(matchVersion.value) },
+      body: {
+        version_id: current.draft_version_id,
+        preview_hash: current.preview_hash,
+      },
+    });
+    failure.value = null;
+    await load();
+    const fresh = items.value.find((item) => item.id === current.id);
+    if (fresh) await selectRule(fresh);
+  } catch (error) {
+    showFailure(error);
+    await refreshMatch(current.id);
+  }
+}
+
+async function rollbackRule(): Promise<void> {
+  if (!api || !selectedId.value || !rollbackVersion.value) return;
+  try {
+    release.value = await api.request<Release>(`/api/v1/rules/${selectedId.value}/rollback`, {
+      method: "POST",
+      csrfToken: session.csrfToken(),
+      headers: { "If-Match": String(matchVersion.value) },
+      body: { version_id: rollbackVersion.value },
+    });
+    failure.value = null;
+    await load();
+    const fresh = items.value.find((item) => item.id === selectedId.value);
+    if (fresh) await selectRule(fresh);
+  } catch (error) {
+    showFailure(error);
+    await refreshMatch(selectedId.value);
+  }
+}
+
+async function reconcileRelease(): Promise<void> {
+  if (!api || !release.value) return;
+  try {
+    release.value = await api.request<Release>(`/api/v1/releases/${release.value.id}/reconcile`, {
+      method: "POST",
+      csrfToken: session.csrfToken(),
+      body: {},
+    });
+    failure.value = null;
+  } catch (error) {
+    showFailure(error);
   }
 }
 
@@ -489,6 +586,70 @@ async function compare(): Promise<void> {
         对比
       </button>
       <pre data-field="diff">{{ diffText }}</pre>
+    </section>
+    <section
+      v-if="canRelease && selectedId"
+      data-panel="release"
+    >
+      <h2>发布</h2>
+      <p>发布和回滚都要经过外部栅栏、reload 和规则核验。UNKNOWN 会阻断下一次写入。</p>
+      <button
+        type="button"
+        data-action="publish-rule"
+        @click="publishRule"
+      >
+        发布已保存版本
+      </button>
+      <label>
+        回滚到版本
+        <select
+          v-model="rollbackVersion"
+          data-field="rollback-version"
+        >
+          <option
+            v-for="version in versions"
+            :key="`rollback-${version.id}`"
+            :value="version.id"
+          >
+            {{ version.number }}
+          </option>
+        </select>
+      </label>
+      <button
+        type="button"
+        data-action="rollback-rule"
+        :disabled="!rollbackVersion"
+        @click="rollbackRule"
+      >
+        回滚
+      </button>
+      <button
+        v-if="release && release.targets.some((target) => target.status === 'UNKNOWN')"
+        type="button"
+        data-action="reconcile-release"
+        @click="reconcileRelease"
+      >
+        对账 UNKNOWN
+      </button>
+      <p
+        v-if="release"
+        data-field="release-status"
+      >
+        {{ release.release_type }} {{ release.status }}
+      </p>
+      <ul
+        v-if="release"
+        data-field="release-targets"
+      >
+        <li
+          v-for="target in release.targets"
+          :key="target.prom_id"
+          data-field="release-target"
+          :data-status="target.status"
+        >
+          {{ target.prom_id }} {{ target.status }} {{ target.error_code ?? "" }}
+        </li>
+      </ul>
     </section>
   </section>
 </template>

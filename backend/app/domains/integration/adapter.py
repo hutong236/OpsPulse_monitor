@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -119,6 +120,85 @@ class FileAdapter:
     def write_active(self, cluster_id: UUID, payload: dict[str, object]) -> None:
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         self._atomic_write(self.resolve(f"clusters/{cluster_id}/active.json"), raw)
+
+    @contextmanager
+    def rules_writer(self, cluster_id: UUID) -> Iterator[None]:
+        """规则制品的外部写锁。持锁期间其他 worker 不能改同一集群的规则文件。"""
+        if fcntl is None:
+            raise AppError(503, "SERVICE_UNAVAILABLE", "当前系统没有文件锁")
+        lock_path = self.resolve(f"clusters/{cluster_id}/rules/writer.lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def read_rules_bytes(self, cluster_id: UUID) -> bytes:
+        path = self.resolve(f"clusters/{cluster_id}/rules/live/opspulse.rules.yml")
+        if not path.exists() or path.is_symlink():
+            return b""
+        return path.read_bytes()
+
+    def rules_hash(self, cluster_id: UUID) -> str:
+        return hashlib.sha256(self.read_rules_bytes(cluster_id)).hexdigest()
+
+    def read_rules_fence(self, cluster_id: UUID) -> int:
+        path = self.resolve(f"clusters/{cluster_id}/rules/fence")
+        if not path.exists():
+            return 0
+        if path.is_symlink():
+            raise AppError(422, "PATH_REJECTED")
+        text = path.read_text(encoding="utf-8").strip()
+        if not text.isdigit():
+            raise AppError(409, "UNKNOWN_BLOCKED", details={"reason": "rules_fence"})
+        return int(text)
+
+    def cas_rules(
+        self,
+        cluster_id: UUID,
+        content: bytes,
+        expected_fence: int,
+        expected_hash: str,
+    ) -> int:
+        """在外部文件边界比较 fence 与当前哈希。过期 fence 或哈希不符时不覆盖。"""
+        current_fence = self.read_rules_fence(cluster_id)
+        current_hash = self.rules_hash(cluster_id)
+        if current_fence != expected_fence:
+            raise AppError(
+                409,
+                "FENCE_REJECTED",
+                details={"fence": current_fence, "expected_fence": expected_fence},
+            )
+        if current_hash != expected_hash:
+            raise AppError(
+                409,
+                "CAS_REJECTED",
+                details={"hash": current_hash, "expected_hash": expected_hash},
+            )
+        live = self.resolve(f"clusters/{cluster_id}/rules/live/opspulse.rules.yml")
+        new_fence = expected_fence + 1
+        digest = hashlib.sha256(content).hexdigest()
+        sidecar = json.dumps(
+            {"fence": new_fence, "sha256": digest, "replaced": expected_hash},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        try:
+            self._atomic_write(live, content)
+            self._atomic_write(
+                self.resolve(f"clusters/{cluster_id}/rules/fence"),
+                f"{new_fence}\n".encode("ascii"),
+            )
+            self._atomic_write(
+                self.resolve(f"clusters/{cluster_id}/rules/active.json"),
+                sidecar,
+            )
+        except Exception as exc:
+            raise AppError(409, "UNKNOWN_BLOCKED", details={"reason": "rules_write"}) from exc
+        return new_fence
 
     def read_active(self, cluster_id: UUID) -> dict[str, object] | None:
         path = self.resolve(f"clusters/{cluster_id}/active.json")

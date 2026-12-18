@@ -148,9 +148,17 @@ function labelText(labels: Record<string, string>): string {
       </p>
       <p
         data-field="expr-status"
-        data-expr="UNAVAILABLE"
+        :data-expr="detail.rule_snapshot.status"
       >
-        历史表达式未验证，不可用
+        <template v-if="detail.rule_snapshot.status === 'VERIFIED' && detail.expr">
+          {{ detail.expr }}
+          <span data-field="rule-version">{{ detail.rule_snapshot.version_id }}</span>
+          <span data-field="rule-severity">{{ detail.rule_snapshot.severity }}</span>
+          <span data-field="rule-for">{{ detail.rule_snapshot.for_seconds }} 秒</span>
+        </template>
+        <template v-else>
+          历史表达式未验证，不可用
+        </template>
       </p>
       <h2>成员</h2>
       <ul>

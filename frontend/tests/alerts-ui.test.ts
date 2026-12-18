@@ -230,4 +230,63 @@ describe("alert center", () => {
     expect(wrapper.get("[data-field=timeline]").text()).toContain("NEW_EVENT");
     expect(wrapper.get("[data-badge=mapping]").text()).toContain("待绑定");
   });
+
+  it("shows the frozen rule expr from the historical snapshot", async () => {
+    const frozen = {
+      ...detail(),
+      expr_status: "VERIFIED",
+      expr: "cpu_expr > 90",
+      rule_snapshot: {
+        status: "VERIFIED",
+        reason: "PUBLISHED_VERSION",
+        rule_id: "00000000-0000-4000-8000-0000000000d1",
+        version_id: "00000000-0000-4000-8000-0000000000d2",
+        release_id: "00000000-0000-4000-8000-0000000000d3",
+        expr: "cpu_expr > 90",
+        severity: "P1",
+        for_seconds: 60,
+        labels: { severity: "P1" },
+      },
+    };
+    const { wrapper } = await mountAlerts(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/annotations")) {
+        return json({
+          event_id: EVENT,
+          annotations: { summary: "cpu high" },
+          expr_status: "VERIFIED",
+          expr: "cpu_expr > 90",
+          rule_snapshot: frozen.rule_snapshot,
+        });
+      }
+      if (url.includes("/members")) {
+        return json({
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-18T00:02:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }
+      if (url.includes("/timeline") || url.includes("/quarantine")) {
+        return json({
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-18T00:02:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }
+      if (url.includes(`/alerts/${EVENT}`)) return json(frozen);
+      return json(page());
+    });
+    await wrapper.get(`[data-action=open-${EVENT}]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field=expr-status]").attributes("data-expr")).toBe("VERIFIED");
+    expect(wrapper.get("[data-field=expr-status]").text()).toContain("cpu_expr > 90");
+    expect(wrapper.get("[data-field=rule-severity]").text()).toContain("P1");
+    expect(wrapper.get("[data-field=rule-for]").text()).toContain("60");
+  });
 });

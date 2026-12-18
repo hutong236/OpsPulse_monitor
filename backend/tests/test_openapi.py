@@ -72,8 +72,13 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/rules/preview",
         "/api/v1/rules/{rule_id}",
         "/api/v1/rules/{rule_id}/diff",
+        "/api/v1/rules/{rule_id}/publish",
+        "/api/v1/rules/{rule_id}/rollback",
+        "/api/v1/rules/{rule_id}/releases",
         "/api/v1/rules/{rule_id}/versions",
         "/api/v1/rules/{rule_id}/versions/{version_id}",
+        "/api/v1/releases/{release_id}",
+        "/api/v1/releases/{release_id}/reconcile",
     }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]

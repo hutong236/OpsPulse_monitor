@@ -29,6 +29,8 @@ class RuleModel(ApiModel):
     enabled: bool
     latest_version: int
     draft_version_id: UUID
+    desired_version_id: UUID | None
+    applied_version_id: UUID | None
     version: int
     mode: RuleMode
     metric: str | None
@@ -158,6 +160,71 @@ class ConfigRevisionModel(ApiModel):
 
 class RulePreviewRequest(RuleDraft):
     rule_id: UUID | None = None
+
+
+ReleaseType = Literal["publish", "rollback"]
+ReleaseStatus = Literal["PENDING", "APPLIED", "FAILED", "UNKNOWN", "PARTIAL"]
+TargetStatus = Literal[
+    "PENDING", "WRITING", "RELOADING", "VERIFYING", "APPLIED", "FAILED", "UNKNOWN"
+]
+
+
+class ReleaseFenceModel(ApiModel):
+    prom_id: UUID
+    expected_fence: int = Field(ge=0)
+    expected_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class RulePublishRequest(ApiModel):
+    version_id: UUID
+    preview_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    targets: list[ReleaseFenceModel] | None = None
+
+
+class RuleRollbackRequest(ApiModel):
+    version_id: UUID
+    targets: list[ReleaseFenceModel] | None = None
+
+
+class ReconcileRequest(ApiModel):
+    prom_ids: list[UUID] | None = Field(default=None, max_length=8)
+
+
+class ReleaseTargetModel(ApiModel):
+    prom_id: UUID
+    status: TargetStatus
+    observed_hash: str | None
+    fence_token: int
+    error_code: str | None
+    error_message: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    artifact_sha256: str
+    marker: str
+
+
+class ReleaseModel(ApiModel):
+    id: UUID
+    scope_id: UUID
+    rule_id: UUID
+    release_type: ReleaseType
+    target_version_id: UUID
+    previous_release_id: UUID | None
+    artifact_sha256: str
+    status: ReleaseStatus
+    requested_by: UUID
+    created_at: datetime
+    rule_version: int
+    targets: list[ReleaseTargetModel]
+
+
+class ReleasePage(ApiModel):
+    items: list[ReleaseModel]
+    total: int
+    page: int
+    page_size: int
+    as_of: datetime
+    business_timezone: str
 
 
 class RulePreviewModel(ApiModel):

@@ -10,6 +10,8 @@ from fastapi import APIRouter, Query, Request
 from app.api.deps import current_engine, current_settings, request_uuid, require_user
 from app.api.preconditions import parse_if_match
 from app.api.v1.rule_schemas import (
+    ReleaseModel,
+    ReleasePage,
     RuleDiffModel,
     RuleDraft,
     RuleModel,
@@ -17,11 +19,15 @@ from app.api.v1.rule_schemas import (
     RulePatch,
     RulePreviewModel,
     RulePreviewRequest,
+    RulePublishRequest,
+    RuleRollbackRequest,
     RuleVersionModel,
     RuleVersionPage,
 )
 from app.api.v1.schemas import ErrorBody
+from app.core.failures import AppError
 from app.domains.integration.probe import RealTlsProbe
+from app.domains.rule.release_service import list_rule_releases, publish_rule, rollback_rule
 from app.domains.rule.service import (
     create_rule,
     diff_versions,
@@ -41,6 +47,7 @@ _ERRORS = {
     409: {"model": ErrorBody},
     422: {"model": ErrorBody},
     428: {"model": ErrorBody},
+    502: {"model": ErrorBody},
     503: {"model": ErrorBody},
 }
 
@@ -209,6 +216,90 @@ def get_version_one(request: Request, rule_id: UUID, version_id: UUID) -> Any:
         rule_id,
         version_id,
         request_uuid(request),
+    )
+
+
+def _expectations(
+    body: RulePublishRequest | RuleRollbackRequest,
+) -> dict[UUID, tuple[int, str]] | None:
+    if body.targets is None:
+        return None
+    found: dict[UUID, tuple[int, str]] = {}
+    for item in body.targets:
+        if item.prom_id in found:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                details={"field": "targets", "reason": "duplicate"},
+            )
+        found[item.prom_id] = (item.expected_fence, item.expected_hash)
+    return found
+
+
+@router.post(
+    "/{rule_id}/publish",
+    response_model=ReleaseModel,
+    operation_id="rule_publish",
+    responses=_ERRORS,
+)
+def publish_one(request: Request, rule_id: UUID, body: RulePublishRequest) -> Any:
+    caller = require_user(request, write=True)
+    return publish_rule(
+        current_engine(request),
+        current_settings(request),
+        caller,
+        _probe(request),
+        rule_id=rule_id,
+        expected_version=parse_if_match(request.headers.get("if-match")),
+        version_id=body.version_id,
+        preview_hash=body.preview_hash,
+        expectations=_expectations(body),
+        request_id=request_uuid(request),
+    )
+
+
+@router.post(
+    "/{rule_id}/rollback",
+    response_model=ReleaseModel,
+    operation_id="rule_rollback",
+    responses=_ERRORS,
+)
+def rollback_one(request: Request, rule_id: UUID, body: RuleRollbackRequest) -> Any:
+    caller = require_user(request, write=True)
+    return rollback_rule(
+        current_engine(request),
+        current_settings(request),
+        caller,
+        _probe(request),
+        rule_id=rule_id,
+        expected_version=parse_if_match(request.headers.get("if-match")),
+        version_id=body.version_id,
+        expectations=_expectations(body),
+        request_id=request_uuid(request),
+    )
+
+
+@router.get(
+    "/{rule_id}/releases",
+    response_model=ReleasePage,
+    operation_id="rule_release_list",
+    responses=_ERRORS,
+)
+def list_release_page(
+    request: Request,
+    rule_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> Any:
+    caller = require_user(request, write=False)
+    return list_rule_releases(
+        current_engine(request),
+        current_settings(request),
+        caller,
+        rule_id=rule_id,
+        page=page,
+        page_size=page_size,
+        request_id=request_uuid(request),
     )
 
 

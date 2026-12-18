@@ -50,6 +50,9 @@ RULE_TABLES = {
     "rules",
     "rule_versions",
     "rule_targets",
+    "rule_releases",
+    "rule_release_targets",
+    "alert_rule_snapshots",
 }
 ALERT_TABLES = {
     "alert_identities",
@@ -92,7 +95,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0007_rule_drafts"
+    assert version == "0008_rule_releases"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -134,7 +137,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0007_rule_drafts"
+    assert version == "0008_rule_releases"
     assert users == 0
 
 
