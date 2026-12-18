@@ -24,7 +24,25 @@ const snapshot = ref<Topology | null>(null);
 const selected = ref<string | null>(null);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
+const newGraphName = ref("");
+const createError = ref("");
 let controller: AbortController | null = null;
+
+async function createGraph(): Promise<void> {
+  if (!api || !scopeId.value || !newGraphName.value.trim()) return;
+  try {
+    createError.value = "";
+    await api.request("/api/v1/topologies", {
+      method: "POST",
+      body: { scope_id: scopeId.value, name: newGraphName.value.trim() },
+      csrfToken: session.csrfToken(),
+    });
+    newGraphName.value = "";
+    await loadGraphs();
+  } catch (error) {
+    createError.value = error instanceof ApiError ? error.message : "创建失败";
+  }
+}
 
 const scopes = computed<string[]>(() => {
   if (session.snapshot.status !== "authenticated") return [];
@@ -208,8 +226,35 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
     <EmptyState
       v-else-if="loaded && !snapshot"
       title="暂无拓扑图"
-      description="当前范围还没有拓扑图；具有管理权限的账号可在页面创建。"
+      description="当前范围还没有拓扑图。"
     />
+    <form
+      v-if="loaded && canManage && (!snapshot || graphs.length === 0)"
+      data-form="create-graph"
+      @submit.prevent="createGraph"
+    >
+      <label>
+        图名称
+        <input
+          v-model="newGraphName"
+          data-field="graph-name"
+          maxlength="128"
+        >
+      </label>
+      <button
+        type="submit"
+        data-action="create-graph"
+      >
+        创建拓扑图
+      </button>
+      <p
+        v-if="createError"
+        role="alert"
+        data-field="create-error"
+      >
+        {{ createError }}
+      </p>
+    </form>
     <template v-if="snapshot">
       <DependencyGraph
         :snapshot="snapshot"

@@ -14,6 +14,7 @@ import json
 from typing import Any
 from uuid import UUID, uuid4
 
+import sqlalchemy
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection, Engine
 
@@ -149,11 +150,14 @@ def create_graph(
         if exists:
             raise AppError(409, "NAME_EXISTS")
         graph_id = uuid4()
-        conn.execute(
-            text("""INSERT INTO topologies(id,scope_id,name) VALUES
-            (:id,:scope,:name)"""),
-            {"id": graph_id, "scope": scope_id, "name": cleaned},
-        )
+        try:
+            conn.execute(
+                text("""INSERT INTO topologies(id,scope_id,name) VALUES
+                (:id,:scope,:name)"""),
+                {"id": graph_id, "scope": scope_id, "name": cleaned},
+            )
+        except sqlalchemy.exc.IntegrityError as exc:
+            raise AppError(409, "NAME_EXISTS") from exc
         record(conn, caller, scope_id, "topology.create", {"name": cleaned}, request_id)
         return _graph_item(conn, graph_id)
 
@@ -233,6 +237,27 @@ def delete_graph(
         ).scalar_one()
         if active_nodes:
             raise AppError(409, "GRAPH_NOT_EMPTY")
+        # 软删节点仅在其无任何引用（绑定行或事件历史）时随图清除；
+        # 带引用的软删节点保留历史行，删除被拒绝（409）。
+        referenced_soft = conn.execute(
+            text("""
+            SELECT count(*) FROM topology_nodes n
+            WHERE n.topology_id = CAST(:graph AS uuid) AND n.deleted_at IS NOT NULL
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM topo_resources tr
+                      WHERE tr.scope_id = n.scope_id AND tr.node_id = n.id
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM alert_event_nodes en
+                      WHERE en.scope_id = n.scope_id AND en.node_id = n.id
+                  )
+              )
+            """),
+            {"graph": graph_id},
+        ).scalar_one()
+        if referenced_soft:
+            raise AppError(409, "NODE_IN_USE")
         conn.execute(
             text("""DELETE FROM topology_nodes
             WHERE topology_id = CAST(:graph AS uuid) AND deleted_at IS NOT NULL"""),
@@ -456,11 +481,14 @@ def create_edge(
         if duplicate:
             raise AppError(409, "EDGE_EXISTS")
         edge_id = uuid4()
-        conn.execute(
-            text("""INSERT INTO topo_edges(id,topology_id,from_node_id,to_node_id)
-            VALUES (:id,CAST(:graph AS uuid),CAST(:from AS uuid),CAST(:to AS uuid))"""),
-            {"id": edge_id, "graph": graph_id, "from": from_node_id, "to": to_node_id},
-        )
+        try:
+            conn.execute(
+                text("""INSERT INTO topo_edges(id,topology_id,from_node_id,to_node_id)
+                VALUES (:id,CAST(:graph AS uuid),CAST(:from AS uuid),CAST(:to AS uuid))"""),
+                {"id": edge_id, "graph": graph_id, "from": from_node_id, "to": to_node_id},
+            )
+        except sqlalchemy.exc.IntegrityError as exc:
+            raise AppError(409, "EDGE_EXISTS") from exc
         record(conn, caller, scope, "topology.edge.create", {}, request_id)
     return _edge_item(engine, edge_id)
 
@@ -615,8 +643,12 @@ def _lock_graph_with_counts(
 ) -> tuple[UUID, int]:
     scope = _lock_graph(conn, caller, graph_id)
     table = "topo_edges" if edges else "topology_nodes"
+    deleted_filter = "AND deleted_at IS NULL" if not edges else ""
     count = conn.execute(
-        text(f"SELECT count(*) FROM {table} WHERE topology_id = CAST(:graph AS uuid)"),
+        text(
+            f"SELECT count(*) FROM {table} "
+            f"WHERE topology_id = CAST(:graph AS uuid) {deleted_filter}"
+        ),
         {"graph": graph_id},
     ).scalar_one()
     return scope, int(count)

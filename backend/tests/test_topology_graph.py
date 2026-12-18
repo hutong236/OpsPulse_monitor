@@ -252,6 +252,103 @@ def test_node_edge_lifecycle_and_references(notify):
     assert empty_graph.status_code == 204
 
 
+def http_snapshot(notify, node_id, graph_id):
+    snap = snapshot(notify, graph_id)
+    for node in snap["nodes"]:
+        if str(node["id"]) == str(node_id):
+            return node["name"], node["version"]
+    return None, None
+
+
+def test_delete_graph_with_referenced_soft_nodes(notify):
+    grant_manage(notify)
+
+    # 场景一：软删节点带绑定行 → 删图 409 NODE_IN_USE，不得 500
+    graph_b = make_graph(notify, "带绑定软删")
+    bound_node = make_node(notify, graph_b["id"], "宿主")
+    resource = make_resource(notify, "绑定资源")
+    bound_node = bind(notify, graph_b["id"], bound_node["id"], [resource])
+    removed = call(
+        notify,
+        "DELETE",
+        f"{BASE}/{graph_b['id']}/nodes/{bound_node['id']}",
+        version=bound_node["version"],
+    )
+    assert removed.status_code == 204
+    blocked = call(notify, "DELETE", f"{BASE}/{graph_b['id']}", version=graph_b["version"])
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["code"] == "NODE_IN_USE"
+    with notify["engine"].connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM topology_nodes WHERE topology_id=:g"),
+                {"g": graph_b["id"]},
+            )
+            == 1
+        )  # 历史行保留
+
+    # 场景二：软删节点带 CLOSED 事件历史 → 删图 409 NODE_IN_USE
+    graph_c = make_graph(notify, "带历史软删")
+    history_node = make_node(notify, graph_c["id"], "历史节点")
+    event = node_alert(notify, history_node["id"], "P4")
+    close_alert(notify, event)
+    removed = call(
+        notify,
+        "DELETE",
+        f"{BASE}/{graph_c['id']}/nodes/{history_node['id']}",
+        version=history_node["version"],
+    )
+    assert removed.status_code == 204
+    blocked = call(notify, "DELETE", f"{BASE}/{graph_c['id']}", version=graph_c["version"])
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "NODE_IN_USE"
+    with notify["engine"].connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM topology_nodes WHERE topology_id=:g"),
+                {"g": graph_c["id"]},
+            )
+            == 1
+        )
+
+    # 正路径：无引用软删节点随图清除
+    graph_d = make_graph(notify, "无引用软删")
+    plain_node = make_node(notify, graph_d["id"], "普通节点")
+    removed = call(
+        notify,
+        "DELETE",
+        f"{BASE}/{graph_d['id']}/nodes/{plain_node['id']}",
+        version=plain_node["version"],
+    )
+    assert removed.status_code == 204
+    empty = call(notify, "DELETE", f"{BASE}/{graph_d['id']}", version=graph_d["version"])
+    assert empty.status_code == 204
+
+
+def test_alerts_node_id_filter(notify):
+    grant_manage(notify)
+    graph = make_graph(notify, "节点过滤")
+    node = make_node(notify, graph["id"], "过滤节点")
+    node_alert(notify, node["id"], "P3")
+
+    page = notify["client"].get(
+        "/api/v1/alerts",
+        params={"scope_id": notify["scope_a"], "node_id": node["id"]},
+    )
+    assert page.status_code == 200, page.text
+    body = page.json()
+    assert body["total"] == 1
+    assert body["items"][0]["title"].startswith("Node P3")
+
+    # 跨域 node_id 只返回空集，不泄漏
+    cross = notify["client"].get(
+        "/api/v1/alerts",
+        params={"scope_id": notify["scope_a"], "node_id": str(uuid4())},
+    )
+    assert cross.status_code == 200
+    assert cross.json()["total"] == 0
+
+
 def test_bindings_composite_scope(notify):
     grant_manage(notify)
     graph = make_graph(notify, "绑定域")
@@ -335,12 +432,24 @@ def test_node_status_matrix_and_propagation(notify):
         )
     bind(notify, graph["id"], normal_holder["id"], [normal_resource])
 
+    # WARNING：直接 P3 告警（无绑定）
+    warning_direct = make_node(notify, graph["id"], "直接预警")
+    warning_event = node_alert(notify, warning_direct["id"], "P3")
+
+    # WARNING：绑定预警证据资源
+    warning_holder = make_node(notify, graph["id"], "预警宿主")
+    warning_resource = make_resource(notify, "预警资源")
+    set_evidence(notify, warning_resource, "P3")
+    bind(notify, graph["id"], warning_holder["id"], [warning_resource])
+
     snap = snapshot(notify, graph["id"])
     health_by_name = {n["name"]: n["health"] for n in snap["nodes"]}
     assert health_by_name["直连告警"] == "CRITICAL"
     assert health_by_name["孤岛节点"] == "UNKNOWN"
     assert health_by_name["严重宿主"] == "CRITICAL"
     assert health_by_name["正常宿主"] == "NORMAL"
+    assert health_by_name["直接预警"] == "WARNING"
+    assert health_by_name["预警宿主"] == "WARNING"
 
     # 传播区分：节点直接告警不改写绑定资源健康（证据保持原状）
     with notify["engine"].connect() as db:

@@ -104,17 +104,13 @@ def downgrade() -> None:
         sa.text(
             """
             DO $$
-            DECLARE
-                total bigint;
             BEGIN
-                SELECT (SELECT count(*) FROM topo_resources)
+                LOCK TABLE topo_resources, topo_edges, topologies,
+                    topology_nodes IN ACCESS EXCLUSIVE MODE;
+                IF (SELECT count(*) FROM topo_resources)
                      + (SELECT count(*) FROM topo_edges)
                      + (SELECT count(*) FROM topologies)
-                     + (SELECT count(*) FROM topology_nodes WHERE topology_id IS NOT NULL)
-                  INTO total;
-                IF total > 0 THEN
-                    LOCK TABLE topo_resources, topo_edges, topologies,
-                       topology_nodes IN ACCESS EXCLUSIVE MODE;
+                     + (SELECT count(*) FROM topology_nodes WHERE topology_id IS NOT NULL) > 0 THEN
                     RAISE EXCEPTION 'topology history present; refusing destructive downgrade';
                 END IF;
             END $$;

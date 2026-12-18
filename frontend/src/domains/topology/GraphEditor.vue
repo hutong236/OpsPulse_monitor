@@ -30,6 +30,10 @@ const message = ref("");
 
 const nodeList = computed<readonly TopologyNode[]>(() => props.snapshot.nodes);
 
+function nodeDisplayName(id: string): string {
+  return props.snapshot.nodes.find((node) => node.id === id)?.name ?? id;
+}
+
 async function call(
   path: string,
   method: Method,
@@ -77,6 +81,20 @@ async function addEdge(): Promise<void> {
 
 async function removeNode(node: TopologyNode): Promise<void> {
   await call(`/api/v1/topologies/${props.graphId}/nodes/${node.id}`, "DELETE", null, node.version);
+}
+
+async function removeEdge(edge: { id: string; version: number }): Promise<void> {
+  await call(`/api/v1/topologies/${props.graphId}/edges/${edge.id}`, "DELETE", null, edge.version);
+}
+
+async function removeGraph(): Promise<void> {
+  const ok = await call(
+    `/api/v1/topologies/${props.graphId}`,
+    "DELETE",
+    null,
+    props.snapshot.version,
+  );
+  if (ok) emit("changed");
 }
 
 async function loadResources(): Promise<void> {
@@ -197,6 +215,29 @@ async function saveBinding(): Promise<void> {
         新增依赖（起点 → 终点）
       </button>
     </form>
+    <ul data-list="manage-edges">
+      <li
+        v-for="edge in props.snapshot.edges"
+        :key="edge.id"
+        :data-manage-edge="edge.id"
+      >
+        依赖边 {{ nodeDisplayName(edge.from_node_id) }} → {{ nodeDisplayName(edge.to_node_id) }}
+        <button
+          type="button"
+          :data-action="`remove-edge-${edge.id}`"
+          @click="removeEdge(edge)"
+        >
+          删除边
+        </button>
+      </li>
+    </ul>
+    <button
+      type="button"
+      data-action="delete-graph"
+      @click="removeGraph"
+    >
+      删除本拓扑图
+    </button>
     <ul data-list="manage-nodes">
       <li
         v-for="node in nodeList"

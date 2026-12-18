@@ -150,14 +150,88 @@ describe("topology ui", () => {
     expect(String(createCall?.[1]?.body)).toContain("缓存");
   });
 
-  it("hides graph and shows placeholder when no graphs exist", async () => {
+  it("hides graph, shows placeholder and creates a graph with manage permission", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url.endsWith("/api/v1/topologies")) {
+        return json({ ...topology(true), nodes: [], edges: [] }, 201);
+      }
+      if (url.includes("/api/v1/topologies?")) {
+        return json({ items: method === "POST" ? [topology(true)] : [], total: method === "POST" ? 1 : 0, page: 1, page_size: 100 });
+      }
+      if (url.endsWith(`/api/v1/topologies/${GRAPH}`)) return json({ ...topology(true), nodes: [], edges: [] });
+      return json({}, 404);
+    });
+    const { wrapper } = await mountTopology(fetchMock as unknown as typeof fetch, [
+      "topology.read",
+      "topology.manage",
+    ]);
+    expect(wrapper.find('[data-field="graph"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("暂无拓扑图");
+    await wrapper.find('[data-field="graph-name"]').setValue("新链路");
+    await wrapper.find('[data-form="create-graph"]').trigger("submit");
+    await flushPromises();
+    const createCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith("/api/v1/topologies") && (init?.method ?? "GET") === "POST",
+    );
+    expect(createCall).toBeTruthy();
+    expect(String(createCall?.[1]?.body)).toContain("新链路");
+  });
+
+  it("issues edge delete and graph delete calls from the editor", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "DELETE" && url.includes("/edges/")) return new Response(null, { status: 204 });
+      if (method === "DELETE" && url.endsWith(`/api/v1/topologies/${GRAPH}`)) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith(`/api/v1/topologies/${GRAPH}`)) {
+        return json({ ...topology(true), nodes: [], edges: [{ id: EDGE, from_node_id: NODE_A, to_node_id: NODE_B, version: 1 }] });
+      }
+      if (url.includes("/api/v1/topologies?")) return json({ items: [topology(true)], total: 1, page: 1, page_size: 100 });
+      return json({}, 404);
+    });
+    const { wrapper } = await mountTopology(fetchMock as unknown as typeof fetch, [
+      "topology.read",
+      "topology.manage",
+      "alert.read",
+    ]);
+    await wrapper.find(`[data-action="remove-edge-${EDGE}"]`).trigger("click");
+    await flushPromises();
+    const edgeDelete = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes(`/edges/${EDGE}`) && (init?.method ?? "GET") === "DELETE",
+    );
+    expect(edgeDelete).toBeTruthy();
+    expect(new Headers(edgeDelete?.[1]?.headers as HeadersInit).get("If-Match")).toBe("1");
+    await wrapper.find('[data-action="delete-graph"]').trigger("click");
+    await flushPromises();
+    const graphDelete = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith(`/api/v1/topologies/${GRAPH}`) &&
+        (init?.method ?? "GET") === "DELETE",
+    );
+    expect(graphDelete).toBeTruthy();
+  });
+
+  it("applies zoom transformation to the viewBox", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/api/v1/topologies?")) return json({ items: [], total: 0, page: 1, page_size: 100 });
+      if (url.endsWith(`/api/v1/topologies/${GRAPH}`)) return json(topology());
+      if (url.includes("/api/v1/topologies?")) return json({ items: [topology()], total: 1, page: 1, page_size: 100 });
       return json({}, 404);
     });
     const { wrapper } = await mountTopology(fetchMock as unknown as typeof fetch);
-    expect(wrapper.find('[data-field="graph"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("暂无拓扑图");
+    const svg = wrapper.find("svg");
+    const before = svg.attributes("viewBox");
+    await wrapper.find('[data-action="zoom-in"]').trigger("click");
+    const after = wrapper.find("svg").attributes("viewBox");
+    expect(after).not.toBe(before);
+    const [, , w1] = (before ?? "").split(" ");
+    const [, , w2] = after.split(" ");
+    expect(Number(w2)).toBeLessThan(Number(w1));
   });
 });
