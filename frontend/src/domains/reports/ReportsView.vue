@@ -34,9 +34,10 @@ const scopes = computed<string[]>(() => {
 // 候选实现：前端按 +08:00 构造本地午夜，时区可配置化随 S7 增强。
 function dayBounds(dateText: string): { start: string; end: string } {
   const start = `${dateText}T00:00:00+08:00`;
-  const endDate = new Date(new Date(start).getTime() + 24 * 3600 * 1000);
-  const endText = endDate.toISOString().slice(0, 19) + "+08:00";
-  return { start, end: endText };
+  const [year, month, day] = dateText.split("-").map(Number);
+  const next = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + 1));
+  const end = `${next.toISOString().slice(0, 10)}T00:00:00+08:00`;
+  return { start, end };
 }
 
 const reportWindow = computed(() => (day.value ? dayBounds(day.value) : null));

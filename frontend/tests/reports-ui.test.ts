@@ -110,8 +110,27 @@ describe("reports ui", () => {
       .map(([input]) => String(input))
       .find((url) => url.includes("/api/v1/reports/alerts?"));
     expect(summaryCall).toContain(`scope_id=${SCOPE}`);
-    expect(summaryCall).toContain("start=");
-    expect(summaryCall).toContain("end=");
+    const startParam =
+      new URL(summaryCall ?? "", "http://localhost").searchParams.get("start") ?? "";
+    const endParam =
+      new URL(summaryCall ?? "", "http://localhost").searchParams.get("end") ?? "";
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    expect(startParam).toBe(`${today}T00:00:00+08:00`);
+    expect(Date.parse(endParam) - Date.parse(startParam)).toBe(24 * 3600 * 1000);
+    const dayInput = wrapper.find('[data-field="report-day"]');
+    await dayInput.setValue("2026-12-31");
+    await flushPromises();
+    const monthEndCall = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.includes("/api/v1/reports/alerts?"))
+      .at(-1);
+    expect(monthEndCall).toContain("start=2026-12-31T00%3A00%3A00%2B08%3A00");
+    expect(monthEndCall).toContain("end=2027-01-01T00%3A00%3A00%2B08%3A00");
     expect(wrapper.find('[data-card="completion_rate"]').text()).toContain("66.67%");
     expect(wrapper.find('[data-field="settled"]').text()).toContain("比例暂定");
     expect(wrapper.find('[data-bucket="pending"]').text()).toContain("1");
@@ -120,6 +139,45 @@ describe("reports ui", () => {
     expect(drillLink.attributes("href")).toContain(`scope_id=${SCOPE}`);
     await flushPromises();
     expect(wrapper.find('[data-field="drill-total"]').text()).toContain("共 1 条");
+    expect(wrapper.find('[data-action="drill-next"]').exists()).toBe(false);
+  });
+
+  it("loads the next drilldown page on demand", async () => {
+    const drillCalls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/reports/alerts?") && !url.includes("drilldown")) {
+        return json(reportBody());
+      }
+      if (url.includes("drilldown")) {
+        drillCalls.push(url);
+        const isSecond = url.includes("page=2");
+        return json({
+          items: [
+            drillItem({
+              id: isSecond
+                ? "00000000-0000-4000-8000-0000000000e2"
+                : "00000000-0000-4000-8000-0000000000e1",
+              title: isSecond ? "Page Two" : "Page One",
+            }),
+          ],
+          total: 21,
+          page: isSecond ? 2 : 1,
+          page_size: 20,
+          as_of: "2026-12-18T02:11:00Z",
+        });
+      }
+      return json({}, 404);
+    });
+    const { wrapper } = await mountReports(fetchMock as unknown as typeof fetch);
+    await flushPromises();
+    expect(wrapper.find('[data-field="drill-total"]').text()).toContain("共 21 条");
+    expect(wrapper.find('[data-action="drill-next"]').exists()).toBe(true);
+    await wrapper.find('[data-action="drill-next"]').trigger("click");
+    await flushPromises();
+    expect(drillCalls.some((url) => url.includes("page=2"))).toBe(true);
+    expect(wrapper.find('[data-field="drill-total"]').text()).toContain("共 21 条，第 2 页");
+    expect(wrapper.text()).toContain("Page Two");
   });
 
   it("shows 暂无数据 for null rates and hides raw deliveries without raw.read", async () => {

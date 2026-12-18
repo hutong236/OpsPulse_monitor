@@ -212,6 +212,19 @@ def test_j10_numbers_and_unsettled(notify):
     assert open_today in created_ids
     assert len(created_ids & {item["id"] for item in closed_page["items"]}) == 2
 
+    # B3：TEST 回执不入业务报表口径，两条路径一致
+    insert_raw(notify, notify["scope_a"], received, bucket="TEST")
+    unfiltered = report(notify, start, end)
+    assert unfiltered["raw_firing_count"] == 5
+    assert sum(unfiltered["buckets"].values()) + unfiltered["new_event_raw_count"] == 5
+    filtered = report(notify, start, end, severity="P2")
+    assert filtered["raw_firing_count"] == 5
+    assert filtered["new_event_raw_count"] == 2
+    assert filtered["compression_rate"] == pytest.approx(0.6)
+    p4_only = report(notify, start, end, severity="P4")
+    assert p4_only["raw_firing_count"] == 0
+    assert p4_only["compression_rate"] is None
+
     # 未结算：昨日窗口放入 PENDING 与 DEAD_LETTER firing
     past_start, past_end = local_day_bounds(-1)
     insert_raw(notify, notify["scope_a"], past_start + timedelta(hours=1), bucket="PENDING")
@@ -309,7 +322,7 @@ def test_zero_denominator_null_and_denied(notify):
             >= 1
         )
 
-    # 窗口非法 422
+    # 窗口非法 422：倒置与 naive datetime
     bad = notify["client"].get(
         "/api/v1/reports/alerts",
         params={
@@ -319,6 +332,15 @@ def test_zero_denominator_null_and_denied(notify):
         },
     )
     assert bad.status_code == 422
+    naive = notify["client"].get(
+        "/api/v1/reports/alerts",
+        params={
+            "scope_id": notify["scope_a"],
+            "start": "2026-12-18T00:00:00",
+            "end": end.isoformat(),
+        },
+    )
+    assert naive.status_code == 422
 
 
 def test_drilldown_requires_alert_read_and_raw_needs_global(notify):
@@ -344,6 +366,16 @@ def test_drilldown_requires_alert_read_and_raw_needs_global(notify):
         },
     )
     assert denied.status_code == 403
+    with notify["engine"].connect() as db:
+        assert (
+            db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_logs "
+                    "WHERE action='report.drilldown' AND result='DENIED'"
+                )
+            )
+            >= 1
+        )
     assert report(notify, start, end)["created_count"] == 1  # 报表本身只需 report.read
     with notify["engine"].begin() as db:
         db.execute(
@@ -364,6 +396,16 @@ def test_drilldown_requires_alert_read_and_raw_needs_global(notify):
         },
     )
     assert quarantined.status_code == 403
+    with notify["engine"].connect() as db:
+        assert (
+            db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_logs "
+                    "WHERE action='report.raw_deliveries' AND result='DENIED'"
+                )
+            )
+            >= 1
+        )
     grant_report(notify, notify["scope_a"], raw_read=True)
     from app.domains.identity.catalog import QUARANTINE_SCOPE_ID
 

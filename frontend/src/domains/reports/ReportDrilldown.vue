@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -23,6 +24,7 @@ const STATUS_LABEL: Record<DrillItem["lifecycle_status"], string> = {
 };
 
 const api = inject(apiClientKey, null);
+const route = useRoute();
 const props = defineProps<{
   scopeId: string;
   window: { start: string; end: string };
@@ -37,12 +39,19 @@ const failure = ref<string | null>(null);
 let controller: AbortController | null = null;
 
 onMounted(() => {
-  const metricQuery = new URLSearchParams(
-    globalThis.location?.search ?? "",
-  ).get("metric");
-  if (metricQuery && metricQuery in METRIC_LABEL) metric.value = metricQuery;
+  const metricQuery = route.query.metric;
+  if (typeof metricQuery === "string" && metricQuery in METRIC_LABEL) metric.value = metricQuery;
   void load();
 });
+
+watch(
+  () => route.query.metric,
+  (value) => {
+    if (typeof value === "string" && value in METRIC_LABEL && value !== metric.value) {
+      metric.value = value;
+    }
+  },
+);
 
 watch([() => props.scopeId, () => props.window.start, () => props.window.end], () => {
   page.value = 1;
@@ -53,6 +62,11 @@ watch([metric, severity], () => {
   page.value = 1;
   void load();
 });
+
+function nextPage(): void {
+  page.value += 1;
+  void load();
+}
 
 async function load(): Promise<void> {
   if (!api || !props.scopeId || !props.window.start) return;
@@ -172,7 +186,7 @@ async function load(): Promise<void> {
       v-if="page * 20 < total"
       type="button"
       data-action="drill-next"
-      @click="page += 1"
+      @click="nextPage"
     >
       下一页
     </button>

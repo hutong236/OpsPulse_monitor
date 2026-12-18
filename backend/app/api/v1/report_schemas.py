@@ -56,6 +56,7 @@ class ReportDrillPage(ApiModel):
     total: int
     page: int
     page_size: int
+    business_timezone: str
     as_of: datetime
 
 

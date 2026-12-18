@@ -65,6 +65,7 @@ def get_report_drilldown(
     caller = require_user(request, write=False)
     return alerts_drilldown(
         current_engine(request),
+        current_settings(request),
         caller,
         scope_id=scope_id,
         start=start,

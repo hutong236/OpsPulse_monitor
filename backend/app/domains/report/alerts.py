@@ -48,6 +48,7 @@ _CARDS_SQL = text(
         SELECT bucket FROM raw_alerts
         WHERE receipt_scope_id = CAST(:scope AS uuid)
           AND source_status = 'FIRING'
+          AND bucket <> 'TEST'
           AND received_at >= CAST(:start AS timestamptz)
           AND received_at < CAST(:end AS timestamptz)
     )
@@ -187,6 +188,7 @@ def alerts_report(
 
 def alerts_drilldown(
     engine: Engine,
+    settings: Any,
     caller: Principal,
     *,
     scope_id: UUID,
@@ -236,6 +238,7 @@ def alerts_drilldown(
         "total": int(rows),
         "page": page,
         "page_size": page_size,
+        "business_timezone": settings.business_tz,
         "as_of": as_of,
     }
 
@@ -317,13 +320,14 @@ def _filtered_raw_counts(
     conn: Connection, scope_id: UUID, start: datetime, end: datetime, severity: str
 ) -> tuple[int, int, dict[str, int]]:
     buckets = {
-        key: int(
+        key.lower(): int(
             conn.execute(
                 text(
                     """
                     SELECT count(*) FROM raw_alerts
                     WHERE receipt_scope_id = CAST(:scope AS uuid)
                       AND source_status = 'FIRING'
+                      AND bucket <> 'TEST'
                       AND severity = :severity
                       AND received_at >= :start AND received_at < :end
                       AND bucket = :bucket
@@ -348,7 +352,7 @@ def _filtered_raw_counts(
             "DEAD_LETTER",
         )
     }
-    new_event = buckets.pop("NEW_EVENT")
+    new_event = buckets.pop("new_event")
     firing = sum(buckets.values()) + new_event
     return firing, new_event, buckets
 
@@ -386,6 +390,8 @@ def _deny(
 
 
 def _validate_window(start: datetime, end: datetime) -> None:
+    if start.tzinfo is None or end.tzinfo is None:
+        raise AppError(422, "VALIDATION_ERROR", details={"field": "start", "reason": "timezone"})
     if end <= start:
         raise AppError(422, "VALIDATION_ERROR", details={"field": "end", "reason": "range"})
     if end - start > timedelta(days=_MAX_WINDOW_DAYS):
