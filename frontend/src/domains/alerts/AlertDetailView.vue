@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { inject, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import { useRefreshStore } from "../../stores/refresh";
+import { useSessionStore } from "../../stores/session";
 
 type Detail = components["schemas"]["AlertEventDetail"];
 type MemberPage = components["schemas"]["AlertMemberPage"];
 type TimelinePage = components["schemas"]["AlertTimelinePage"];
+type NotePage = components["schemas"]["AlertNotePage"];
+type NoteCreated = components["schemas"]["AlertNoteCreated"];
 type Annotation = components["schemas"]["AlertAnnotationModel"];
+type CloseReason = NonNullable<Detail["close_reason"]>;
 
 const STATUS_LABEL: Record<Detail["lifecycle_status"], string> = {
   FIRING: "触发中",
@@ -25,31 +29,98 @@ const MAPPING_LABEL: Record<Detail["mapping_state"], string> = {
   QUARANTINE: "隔离",
 };
 
+const CLOSE_REASON_LABEL: Record<CloseReason, string> = {
+  RESOLVED_CONFIRMED: "已确认恢复",
+  FALSE_POSITIVE: "误报",
+  DUPLICATE: "重复告警",
+  KNOWN_ISSUE: "已知问题",
+  OTHER: "其他",
+};
+
 const api = inject(apiClientKey, null);
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
 const refresh = useRefreshStore();
 const detail = ref<Detail | null>(null);
 const annotations = ref<Annotation | null>(null);
 const members = ref<MemberPage["items"]>([]);
 const timeline = ref<TimelinePage["items"]>([]);
+const notes = ref<NotePage["items"]>([]);
 const failure = ref<ApiError | null>(null);
+const actionError = ref<string | null>(null);
+const actionConflict = ref(false);
+const busy = ref(false);
+
+const assigneeId = ref("");
+const assignReason = ref("");
+const handoverOwnerId = ref("");
+const handoverReason = ref("");
+const noteBody = ref("");
+const closeReason = ref<CloseReason>("KNOWN_ISSUE");
+const closeDescription = ref("");
+
+function hasScopePerm(permission: string): boolean {
+  if (!detail.value || session.snapshot.status !== "authenticated") return false;
+  const scope = detail.value.scope_id;
+  return session.snapshot.grants.some(
+    (grant) => grant.permission === permission && grant.scope === scope,
+  );
+}
+
+const canClaim = computed(
+  () =>
+    detail.value !== null &&
+    detail.value.lifecycle_status === "FIRING" &&
+    detail.value.owner_id === null &&
+    hasScopePerm("alert.claim"),
+);
+const canAssign = computed(
+  () =>
+    detail.value !== null &&
+    (detail.value.lifecycle_status === "FIRING" ||
+      detail.value.lifecycle_status === "PROCESSING") &&
+    hasScopePerm("alert.assign"),
+);
+const canHandover = computed(
+  () =>
+    detail.value !== null &&
+    detail.value.lifecycle_status === "PROCESSING" &&
+    detail.value.owner_id !== null &&
+    hasScopePerm("alert.handover"),
+);
+const canNote = computed(() => detail.value !== null && hasScopePerm("alert.note"));
+const canClose = computed(
+  () =>
+    detail.value !== null &&
+    detail.value.lifecycle_status !== "CLOSED" &&
+    hasScopePerm("alert.close"),
+);
 
 async function load(): Promise<void> {
   if (!api) return;
   const eventId = String(route.params.eventId ?? "");
   refresh.inflight = true;
   try {
-    const [eventBody, noteBody, memberBody, timelineBody] = await Promise.all([
+    const [eventBody, annotationBody, memberBody, timelineBody, noteBodyPage] = await Promise.all([
       api.request<Detail>(`/api/v1/alerts/${eventId}`),
       api.request<Annotation>(`/api/v1/alerts/${eventId}/annotations`),
       api.request<MemberPage>(`/api/v1/alerts/${eventId}/members`),
       api.request<TimelinePage>(`/api/v1/alerts/${eventId}/timeline`),
+      api.request<NotePage>(`/api/v1/alerts/${eventId}/notes`).catch(() => ({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+        as_of: "",
+        business_timezone: "Asia/Shanghai",
+      })),
     ]);
     detail.value = eventBody;
-    annotations.value = noteBody;
+    annotations.value = annotationBody;
     members.value = memberBody.items.map((item) => item);
     timeline.value = timelineBody.items.map((item) => item);
+    notes.value = noteBodyPage.items.map((item) => item);
     failure.value = null;
     refresh.lastSuccessAt = eventBody.created_at;
   } catch (error) {
@@ -58,6 +129,121 @@ async function load(): Promise<void> {
   } finally {
     refresh.inflight = false;
   }
+}
+
+function versionHeaders(): Record<string, string> {
+  return { "If-Match": `"${detail.value?.version ?? 1}"` };
+}
+
+async function runMutation(fn: () => Promise<void>): Promise<void> {
+  if (!api || !detail.value || busy.value) return;
+  busy.value = true;
+  actionError.value = null;
+  actionConflict.value = false;
+  try {
+    await fn();
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError) {
+      actionError.value = error.message;
+      if (error.status === 409) {
+        actionConflict.value = true;
+        await load();
+      }
+    } else {
+      actionError.value = "处置操作失败";
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onClaim(): Promise<void> {
+  if (!api || !detail.value) return;
+  const eventId = detail.value.id;
+  await runMutation(async () => {
+    const body: components["schemas"]["AlertClaimRequest"] = {};
+    const updated = await api.request<Detail>(`/api/v1/alerts/${eventId}/claim`, {
+      method: "POST",
+      headers: versionHeaders(),
+      body,
+    });
+    detail.value = updated;
+  });
+}
+
+async function onAssign(): Promise<void> {
+  if (!api || !detail.value || !assigneeId.value.trim()) return;
+  const eventId = detail.value.id;
+  const body: components["schemas"]["AlertAssignRequest"] = {
+    assignee_id: assigneeId.value.trim(),
+    reason: assignReason.value.trim() || null,
+  };
+  await runMutation(async () => {
+    const updated = await api.request<Detail>(`/api/v1/alerts/${eventId}/assign`, {
+      method: "POST",
+      headers: versionHeaders(),
+      body,
+    });
+    detail.value = updated;
+    assigneeId.value = "";
+    assignReason.value = "";
+  });
+}
+
+async function onHandover(): Promise<void> {
+  if (!api || !detail.value || !handoverOwnerId.value.trim() || !handoverReason.value.trim()) {
+    return;
+  }
+  const eventId = detail.value.id;
+  const body: components["schemas"]["AlertHandoverRequest"] = {
+    owner_id: handoverOwnerId.value.trim(),
+    reason: handoverReason.value.trim(),
+  };
+  await runMutation(async () => {
+    const updated = await api.request<Detail>(`/api/v1/alerts/${eventId}/handover`, {
+      method: "POST",
+      headers: versionHeaders(),
+      body,
+    });
+    detail.value = updated;
+    handoverOwnerId.value = "";
+    handoverReason.value = "";
+  });
+}
+
+async function onAddNote(): Promise<void> {
+  if (!api || !detail.value || !noteBody.value.trim()) return;
+  const eventId = detail.value.id;
+  const body: components["schemas"]["AlertNoteCreateRequest"] = {
+    body: noteBody.value.trim(),
+  };
+  await runMutation(async () => {
+    await api.request<NoteCreated>(`/api/v1/alerts/${eventId}/notes`, {
+      method: "POST",
+      headers: versionHeaders(),
+      body,
+    });
+    noteBody.value = "";
+  });
+}
+
+async function onClose(): Promise<void> {
+  if (!api || !detail.value) return;
+  const eventId = detail.value.id;
+  const body: components["schemas"]["AlertCloseRequest"] = {
+    reason: closeReason.value,
+    description: closeDescription.value.trim() || null,
+  };
+  await runMutation(async () => {
+    const updated = await api.request<Detail>(`/api/v1/alerts/${eventId}/close`, {
+      method: "POST",
+      headers: versionHeaders(),
+      body,
+    });
+    detail.value = updated;
+    closeDescription.value = "";
+  });
 }
 
 onMounted(() => {
@@ -117,11 +303,50 @@ function labelText(labels: Record<string, string>): string {
           data-badge="mapping"
           :data-mapping="detail.mapping_state"
         >{{ MAPPING_LABEL[detail.mapping_state] }}</span>
+        <span
+          v-if="detail.source_residual"
+          data-badge="source-residual"
+        >关闭后源仍触发</span>
+        <span
+          v-else-if="detail.source_still_firing"
+          data-badge="source-still-firing"
+        >源仍在触发</span>
+      </p>
+      <p
+        v-if="detail.source_still_firing"
+        role="status"
+        data-banner="source-residual"
+      >
+        当前源端告警仍处于活动触发状态；直接关闭事件不会清除或伪造源端恢复。
+      </p>
+      <p
+        v-if="actionError"
+        role="alert"
+        data-field="action-error"
+        :data-conflict="actionConflict ? 'true' : 'false'"
+      >
+        {{ actionError }}
       </p>
       <dl>
         <dt>创建级别</dt>
         <dd data-field="created-severity">
           {{ detail.created_severity }}
+        </dd>
+        <dt>当前版本</dt>
+        <dd data-field="version">
+          {{ detail.version }}
+        </dd>
+        <dt>认领人</dt>
+        <dd data-field="owner-id">
+          {{ detail.owner_id ?? "未认领" }}
+        </dd>
+        <dt>指派人</dt>
+        <dd data-field="assignee-id">
+          {{ detail.assignee_id ?? "未指派" }}
+        </dd>
+        <dt>关闭原因</dt>
+        <dd data-field="close-reason">
+          {{ detail.close_reason ? CLOSE_REASON_LABEL[detail.close_reason] : "—" }}
         </dd>
         <dt>重复次数</dt>
         <dd data-field="repeat-count">
@@ -142,7 +367,171 @@ function labelText(labels: Record<string, string>): string {
         <dt>最近触发</dt>
         <dd>{{ detail.last_firing_at ?? "无" }}</dd>
       </dl>
-      <h2>触发原因</h2>
+
+      <section data-panel="disposal">
+        <h2>处置操作</h2>
+        <button
+          v-if="canClaim"
+          type="button"
+          data-action="claim"
+          :disabled="busy"
+          @click="onClaim"
+        >
+          认领告警
+        </button>
+
+        <form
+          v-if="canAssign"
+          data-form="assign"
+          @submit.prevent="onAssign"
+        >
+          <label>
+            指派人 ID
+            <input
+              v-model="assigneeId"
+              data-field="assign-target"
+              required
+            >
+          </label>
+          <label>
+            指派说明
+            <input
+              v-model="assignReason"
+              data-field="assign-reason"
+            >
+          </label>
+          <button
+            type="submit"
+            data-action="assign"
+            :disabled="busy"
+          >
+            指派
+          </button>
+        </form>
+
+        <form
+          v-if="canHandover"
+          data-form="handover"
+          @submit.prevent="onHandover"
+        >
+          <label>
+            交接目标 ID
+            <input
+              v-model="handoverOwnerId"
+              data-field="handover-target"
+              required
+            >
+          </label>
+          <label>
+            交接原因
+            <input
+              v-model="handoverReason"
+              data-field="handover-reason"
+              required
+            >
+          </label>
+          <button
+            type="submit"
+            data-action="handover"
+            :disabled="busy"
+          >
+            交接
+          </button>
+        </form>
+
+        <form
+          v-if="canNote"
+          data-form="note"
+          @submit.prevent="onAddNote"
+        >
+          <label>
+            处置备注
+            <textarea
+              v-model="noteBody"
+              data-field="note-body"
+              required
+            />
+          </label>
+          <button
+            type="submit"
+            data-action="add-note"
+            :disabled="busy"
+          >
+            添加备注
+          </button>
+        </form>
+
+        <form
+          v-if="canClose"
+          data-form="close"
+          @submit.prevent="onClose"
+        >
+          <label>
+            关闭原因
+            <select
+              v-model="closeReason"
+              data-field="close-reason-select"
+            >
+              <option value="RESOLVED_CONFIRMED">
+                已确认恢复
+              </option>
+              <option value="FALSE_POSITIVE">
+                误报
+              </option>
+              <option value="DUPLICATE">
+                重复告警
+              </option>
+              <option value="KNOWN_ISSUE">
+                已知问题
+              </option>
+              <option value="OTHER">
+                其他
+              </option>
+            </select>
+          </label>
+          <label>
+            关闭说明
+            <input
+              v-model="closeDescription"
+              data-field="close-description"
+              :required="detail.source_still_firing"
+            >
+          </label>
+          <button
+            type="submit"
+            data-action="close"
+            :disabled="busy"
+          >
+            关闭告警
+          </button>
+        </form>
+      </section>
+
+      <section data-section="suggestions">
+        <h2>排查建议</h2>
+        <p data-field="suggestion-disclaimer">
+          {{ detail.suggestion_disclaimer }}
+        </p>
+        <ul>
+          <li
+            v-for="item in detail.suggestions"
+            :key="item.code"
+            data-field="suggestion-item"
+          >
+            <strong>{{ item.title }}</strong>
+            <ol>
+              <li
+                v-for="(step, idx) in item.steps"
+                :key="idx"
+              >
+                {{ step }}
+              </li>
+            </ol>
+          </li>
+        </ul>
+      </section>
+
+      <h2>触发注解与规则快照</h2>
       <p data-field="annotations">
         {{ annotations ? labelText(annotations.annotations) || "无注解" : "无注解" }}
       </p>
@@ -160,6 +549,23 @@ function labelText(labels: Record<string, string>): string {
           历史表达式未验证，不可用
         </template>
       </p>
+
+      <section data-section="notes">
+        <h2>处置备注</h2>
+        <ul v-if="notes.length > 0">
+          <li
+            v-for="note in notes"
+            :key="note.id"
+            data-field="note-item"
+          >
+            {{ note.author_display }}：{{ note.body }}（{{ note.created_at }}）
+          </li>
+        </ul>
+        <p v-else>
+          暂无备注
+        </p>
+      </section>
+
       <h2>成员</h2>
       <ul>
         <li

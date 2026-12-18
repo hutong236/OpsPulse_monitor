@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +11,8 @@ from sqlalchemy.engine import Engine
 from app.core.config import Settings
 from app.core.failures import AppError
 from app.domains.alert import repository as repo
+from app.domains.alert.intents import list_event_intents
+from app.domains.alert.suggestions import build_suggestions
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
 from app.domains.rule.snapshot import load_snapshot
@@ -38,8 +41,18 @@ def list_events(
     scope_id: UUID | None,
     search: str | None,
     severity: str | None,
+    created_severity: str | None = None,
     lifecycle: str | None,
     source_key: str | None,
+    owner_id: UUID | None = None,
+    assignee_id: UUID | None = None,
+    resource_id: UUID | None = None,
+    residual: bool | None = None,
+    source_still_firing: bool | None = None,
+    created_from: datetime | None = None,
+    created_to: datetime | None = None,
+    closed_from: datetime | None = None,
+    closed_to: datetime | None = None,
     page: int,
     page_size: int,
     request_id: UUID,
@@ -47,8 +60,21 @@ def list_events(
     scopes = _scopes(engine, caller, scope_id, request_id, "alert.list")
     pattern = _like(search)
     cleaned_severity = _choice(severity, _SEVERITY, "severity")
+    cleaned_created_severity = _choice(created_severity, _SEVERITY, "created_severity")
     cleaned_lifecycle = _choice(lifecycle, _LIFECYCLE, "lifecycle")
     cleaned_source = _source(source_key)
+    if created_from and created_to and created_from > created_to:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            details={"field": "created_from", "reason": "range"},
+        )
+    if closed_from and closed_to and closed_from > closed_to:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            details={"field": "closed_from", "reason": "range"},
+        )
     offset = (page - 1) * page_size
     with engine.connect() as conn:
         rows, total = repo.list_events(
@@ -56,8 +82,18 @@ def list_events(
             scope_ids=scopes,
             search=pattern,
             severity=cleaned_severity,
+            created_severity=cleaned_created_severity,
             lifecycle=cleaned_lifecycle,
             source_key=cleaned_source,
+            owner_id=owner_id,
+            assignee_id=assignee_id,
+            resource_id=resource_id,
+            residual=residual,
+            source_still_firing=source_still_firing,
+            created_from=created_from,
+            created_to=created_to,
+            closed_from=closed_from,
+            closed_to=closed_to,
             limit=page_size,
             offset=offset,
         )
@@ -102,6 +138,78 @@ def list_annotations(
         "expr": detail["expr"],
         "rule_snapshot": detail["rule_snapshot"],
     }
+
+
+def get_suggestions(
+    engine: Engine,
+    caller: Principal,
+    event_id: UUID,
+    request_id: UUID,
+) -> dict[str, Any]:
+    detail = get_event(engine, caller, event_id, request_id)
+    return {
+        "event_id": detail["id"],
+        "disclaimer": detail["suggestion_disclaimer"],
+        "items": detail["suggestions"],
+    }
+
+
+def list_notes(
+    engine: Engine,
+    settings: Settings,
+    caller: Principal,
+    event_id: UUID,
+    *,
+    page: int,
+    page_size: int,
+    request_id: UUID,
+) -> dict[str, Any]:
+    del request_id
+    with engine.connect() as conn:
+        event = repo.get_event(conn, event_id)
+        if event is None or not allows(caller, "alert.read", event["scope_id"]):
+            raise AppError(404, "NOT_FOUND")
+        rows, total = repo.list_notes(
+            conn, event_id=event_id, limit=page_size, offset=(page - 1) * page_size
+        )
+        as_of = repo.db_now(conn)
+    return _page(
+        [_note_item(row) for row in rows],
+        total,
+        page,
+        page_size,
+        as_of,
+        settings.business_tz,
+    )
+
+
+def list_notification_intents(
+    engine: Engine,
+    settings: Settings,
+    caller: Principal,
+    event_id: UUID,
+    *,
+    page: int,
+    page_size: int,
+    request_id: UUID,
+) -> dict[str, Any]:
+    del request_id
+    with engine.connect() as conn:
+        event = repo.get_event(conn, event_id)
+        if event is None or not allows(caller, "alert.read", event["scope_id"]):
+            raise AppError(404, "NOT_FOUND")
+        rows, total = list_event_intents(
+            conn, event_id=event_id, limit=page_size, offset=(page - 1) * page_size
+        )
+        as_of = repo.db_now(conn)
+    return _page(
+        [_intent_item(row) for row in rows],
+        total,
+        page,
+        page_size,
+        as_of,
+        settings.business_tz,
+    )
 
 
 def list_members(
@@ -195,19 +303,23 @@ def _detail(
     snapshot: dict[str, Any] | None,
 ) -> dict[str, Any]:
     labels = _public_labels(member.get("labels") if member else None)
-    annotations = (
+    raw_annotations = (
         member.get("annotations") if member and isinstance(member.get("annotations"), dict) else {}
     )
+    annotations = {str(key): str(value) for key, value in raw_annotations.items()}
     body = _event_item(row)
     frozen = _snapshot_payload(snapshot)
+    suggestions, disclaimer = build_suggestions(body, labels, annotations)
     body.update(
         {
             "description": row["description"],
             "labels": labels,
-            "annotations": {str(key): str(value) for key, value in annotations.items()},
+            "annotations": annotations,
             "expr_status": "VERIFIED" if snapshot else "UNAVAILABLE",
             "expr": None if snapshot is None else snapshot["expr"],
             "rule_snapshot": frozen,
+            "suggestions": suggestions,
+            "suggestion_disclaimer": disclaimer,
         }
     )
     return body
@@ -245,6 +357,7 @@ def _event_item(row: dict[str, Any]) -> dict[str, Any]:
         "created_severity": row["created_severity"],
         "lifecycle_status": row["lifecycle_status"],
         "notification_muted": row["notification_muted"],
+        "source_still_firing": bool(row["source_still_firing"]),
         "source_residual": bool(row["source_residual"]),
         "owner_id": row["owner_id"],
         "assignee_id": row["assignee_id"],
@@ -254,6 +367,9 @@ def _event_item(row: dict[str, Any]) -> dict[str, Any]:
         "closed_at": row["closed_at"],
         "last_firing_at": row["last_firing_at"],
         "repeat_count": int(row["repeat_count"]),
+        "close_reason": row["close_reason"],
+        "close_description": row["close_description"],
+        "aggregation_key": row["aggregation_key"],
         "version": int(row["version"]),
         "mapping_state": row["mapping_state"],
         "severity_anomaly": bool(row["severity_anomaly"]),
@@ -291,6 +407,35 @@ def _timeline(row: dict[str, Any]) -> dict[str, Any]:
         "actor_id": row["actor_id"],
         "occurred_at": row["occurred_at"],
         "metadata": metadata,
+    }
+
+
+def _note_item(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "event_id": row["event_id"],
+        "timeline_seq": int(row["timeline_seq"]),
+        "author_id": row["author_id"],
+        "author_display": row["author_display"],
+        "body": row["body"],
+        "created_at": row["created_at"],
+    }
+
+
+def _intent_item(row: dict[str, Any]) -> dict[str, Any]:
+    payload = row["payload"] if isinstance(row["payload"], dict) else {}
+    return {
+        "id": row["id"],
+        "scope_id": row["scope_id"],
+        "event_id": row["event_id"],
+        "intent_type": row["intent_type"],
+        "severity": row["severity"],
+        "lifecycle_status": row["lifecycle_status"],
+        "source_still_firing": bool(row["source_still_firing"]),
+        "status": row["status"],
+        "dedupe_key": row["dedupe_key"],
+        "payload": payload,
+        "created_at": row["created_at"],
     }
 
 

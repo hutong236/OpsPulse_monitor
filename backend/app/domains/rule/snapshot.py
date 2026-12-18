@@ -32,7 +32,7 @@ def resolve_published(
             text(
                 """
                 SELECT v.id AS version_id, v.rule_id, v.expr, v.severity, v.for_seconds,
-                       t.release_id
+                       v.aggregation_label, t.release_id
                 FROM rules r
                 JOIN rule_versions v
                   ON v.rule_id = r.id AND v.number = :number

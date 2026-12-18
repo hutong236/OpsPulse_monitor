@@ -6,12 +6,44 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from app.api.models import ApiModel
 
 Severity = Literal["P1", "P2", "P3", "P4"]
 Lifecycle = Literal["FIRING", "PROCESSING", "RECOVERED", "CLOSED"]
 MappingState = Literal["BOUND", "PENDING_BIND", "QUARANTINE"]
 SourceState = Literal["ACTIVE", "RESOLVED", "SUPERSEDED"]
+CloseReason = Literal[
+    "RESOLVED_CONFIRMED",
+    "FALSE_POSITIVE",
+    "DUPLICATE",
+    "KNOWN_ISSUE",
+    "OTHER",
+]
+IntentType = Literal[
+    "EVENT_CREATED",
+    "EVENT_ESCALATED",
+    "EVENT_CLAIMED",
+    "EVENT_ASSIGNED",
+    "EVENT_HANDOVER",
+    "EVENT_RECOVERED",
+    "EVENT_CLOSED",
+]
+IntentStatus = Literal["PENDING", "CANCELLED", "DISPATCHED"]
+
+
+class AlertSuggestionModel(ApiModel):
+    code: str
+    category: str
+    title: str
+    steps: list[str]
+
+
+class AlertSuggestionResponse(ApiModel):
+    event_id: UUID
+    disclaimer: str
+    items: list[AlertSuggestionModel]
 
 
 class AlertEventModel(ApiModel):
@@ -26,6 +58,7 @@ class AlertEventModel(ApiModel):
     created_severity: Severity
     lifecycle_status: Lifecycle
     notification_muted: bool
+    source_still_firing: bool
     source_residual: bool
     owner_id: UUID | None
     assignee_id: UUID | None
@@ -35,6 +68,9 @@ class AlertEventModel(ApiModel):
     closed_at: datetime | None
     last_firing_at: datetime | None
     repeat_count: int
+    close_reason: CloseReason | None
+    close_description: str | None
+    aggregation_key: str | None
     version: int
     mapping_state: MappingState
     severity_anomaly: bool
@@ -71,6 +107,8 @@ class AlertEventDetail(AlertEventModel):
     expr_status: Literal["UNAVAILABLE", "VERIFIED"]
     expr: str | None
     rule_snapshot: RuleSnapshotModel
+    suggestions: list[AlertSuggestionModel]
+    suggestion_disclaimer: str
 
 
 class AlertAnnotationModel(ApiModel):
@@ -123,6 +161,75 @@ class AlertTimelinePage(ApiModel):
     page_size: int
     as_of: datetime
     business_timezone: str
+
+
+class AlertNoteModel(ApiModel):
+    id: UUID
+    event_id: UUID
+    timeline_seq: int
+    author_id: UUID
+    author_display: str
+    body: str
+    created_at: datetime
+
+
+class AlertNoteCreated(AlertNoteModel):
+    event_version: int
+
+
+class AlertNotePage(ApiModel):
+    items: list[AlertNoteModel]
+    total: int
+    page: int
+    page_size: int
+    as_of: datetime
+    business_timezone: str
+
+
+class AlertNotificationIntentModel(ApiModel):
+    id: UUID
+    scope_id: UUID
+    event_id: UUID
+    intent_type: IntentType
+    severity: Severity
+    lifecycle_status: Lifecycle
+    source_still_firing: bool
+    status: IntentStatus
+    dedupe_key: str
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class AlertNotificationIntentPage(ApiModel):
+    items: list[AlertNotificationIntentModel]
+    total: int
+    page: int
+    page_size: int
+    as_of: datetime
+    business_timezone: str
+
+
+class AlertClaimRequest(ApiModel):
+    pass
+
+
+class AlertAssignRequest(ApiModel):
+    assignee_id: UUID
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class AlertHandoverRequest(ApiModel):
+    owner_id: UUID
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AlertNoteCreateRequest(ApiModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+class AlertCloseRequest(ApiModel):
+    reason: CloseReason
+    description: str | None = Field(default=None, max_length=1000)
 
 
 class QuarantineRawModel(ApiModel):

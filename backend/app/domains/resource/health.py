@@ -87,7 +87,14 @@ def age_health(
         status = _evidence_level(evidence) or "UNKNOWN"
         freshness = "STALE"
     else:
-        status = stored_status or "UNKNOWN"
+        ev = _evidence_level(evidence)
+        base = stored_status or "UNKNOWN"
+        if ev == "CRITICAL":
+            status = "CRITICAL"
+        elif ev == "WARNING" and base in {"NORMAL", "UNKNOWN"}:
+            status = "WARNING"
+        else:
+            status = base
         freshness = stored_freshness or "FRESH"
     aged_metrics = _aged_metrics(
         stored_metrics,
@@ -500,3 +507,86 @@ def _metrics_payload(targets: list[TargetObservation]) -> dict[str, Any]:
             "unit": "up" if name == "up" else "percent",
         }
     return payload
+
+
+def recompute_with_evidence(
+    *,
+    enabled: bool,
+    has_critical_target: bool,
+    scrape_interval_seconds: int | None,
+    metrics_observed_at: datetime | None,
+    metrics: dict[str, Any] | None,
+    evidence: Any,
+    reason: dict[str, Any] | None,
+    refresh_error_code: str | None,
+    now: datetime,
+) -> tuple[str, dict[str, Any]]:
+    """告警活动证据变化时，依据现有指标快照与真实活动证据重算资源健康状态（D04）。"""
+    stored_metrics = metrics if isinstance(metrics, dict) else {}
+    interval = (
+        scrape_interval_seconds if scrape_interval_seconds and scrape_interval_seconds > 0 else None
+    )
+    observed = _as_aware(metrics_observed_at)
+    evidence_level = _evidence_level(evidence)
+    if not enabled or not has_critical_target:
+        status = evidence_level or "UNKNOWN"
+        codes = ["disabled"] if not enabled else ["no_target"]
+        if evidence_level == "CRITICAL":
+            codes.insert(0, "evidence_critical")
+        elif evidence_level == "WARNING":
+            codes.insert(0, "evidence_warning")
+        base_reason = dict(reason) if isinstance(reason, dict) else {}
+        base_reason["codes"] = codes
+        return status, base_reason
+
+    stale = _snapshot_stale(
+        enabled=enabled,
+        has_critical_target=has_critical_target,
+        interval=interval,
+        metrics_observed_at=observed,
+        metrics=stored_metrics,
+        now=now,
+    )
+    threshold_level: str | None = None
+    up_ok = False
+    if not stale:
+        up_item = stored_metrics.get("up")
+        up_val = parse_number(up_item.get("value")) if isinstance(up_item, dict) else None
+        up_ok = up_val is not None and math.isclose(up_val, 1.0, abs_tol=1e-6)
+        for name in ("cpu", "memory"):
+            item = stored_metrics.get(name)
+            val = parse_number(item.get("value")) if isinstance(item, dict) else None
+            if val is None:
+                continue
+            if val >= CRITICAL_THRESHOLD:
+                threshold_level = "CRITICAL"
+            elif val >= WARNING_THRESHOLD and threshold_level != "CRITICAL":
+                threshold_level = "WARNING"
+
+    if evidence_level == "CRITICAL" or threshold_level == "CRITICAL":
+        status = "CRITICAL"
+    elif evidence_level == "WARNING" or threshold_level == "WARNING":
+        status = "WARNING"
+    elif stale or refresh_error_code or not up_ok:
+        status = "UNKNOWN"
+    else:
+        status = "NORMAL"
+
+    base_reason = dict(reason) if isinstance(reason, dict) else {}
+    existing = [
+        c
+        for c in base_reason.get("codes", [])
+        if isinstance(c, str) and c not in {"evidence_critical", "evidence_warning"}
+    ]
+    codes: list[str] = []
+    if evidence_level == "CRITICAL":
+        codes.append("evidence_critical")
+    elif evidence_level == "WARNING":
+        codes.append("evidence_warning")
+    for c in existing:
+        if c not in codes:
+            codes.append(c)
+    if stale and "stale" not in codes:
+        codes.append("stale")
+    base_reason["codes"] = codes
+    return status, base_reason

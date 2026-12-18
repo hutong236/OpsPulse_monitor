@@ -33,6 +33,14 @@ const MAPPING_LABEL: Record<AlertItem["mapping_state"], string> = {
   QUARANTINE: "隔离",
 };
 
+const CLOSE_REASON_LABEL: Record<NonNullable<AlertItem["close_reason"]>, string> = {
+  RESOLVED_CONFIRMED: "已确认恢复",
+  FALSE_POSITIVE: "误报",
+  DUPLICATE: "重复告警",
+  KNOWN_ISSUE: "已知问题",
+  OTHER: "其他",
+};
+
 const api = inject(apiClientKey, null);
 const route = useRoute();
 const router = useRouter();
@@ -46,8 +54,14 @@ const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const search = ref("");
 const severity = ref("");
+const createdSeverity = ref("");
 const lifecycle = ref("");
 const source = ref("");
+const residual = ref("");
+const sourceStillFiring = ref("");
+const ownerId = ref("");
+const createdFrom = ref("");
+const createdTo = ref("");
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
 
@@ -57,14 +71,17 @@ const canSeeQuarantine = computed(() => {
 });
 
 onMounted(() => {
-  const querySearch = route.query.search;
-  const querySeverity = route.query.severity;
-  const queryLifecycle = route.query.lifecycle;
-  const querySource = route.query.source;
-  if (typeof querySearch === "string") search.value = querySearch;
-  if (typeof querySeverity === "string") severity.value = querySeverity;
-  if (typeof queryLifecycle === "string") lifecycle.value = queryLifecycle;
-  if (typeof querySource === "string") source.value = querySource;
+  const q = route.query;
+  if (typeof q.search === "string") search.value = q.search;
+  if (typeof q.severity === "string") severity.value = q.severity;
+  if (typeof q.created_severity === "string") createdSeverity.value = q.created_severity;
+  if (typeof q.lifecycle === "string") lifecycle.value = q.lifecycle;
+  if (typeof q.source === "string") source.value = q.source;
+  if (typeof q.residual === "string") residual.value = q.residual;
+  if (typeof q.source_still_firing === "string") sourceStillFiring.value = q.source_still_firing;
+  if (typeof q.owner_id === "string") ownerId.value = q.owner_id;
+  if (typeof q.created_from === "string") createdFrom.value = q.created_from;
+  if (typeof q.created_to === "string") createdTo.value = q.created_to;
   void load();
 });
 
@@ -100,8 +117,14 @@ async function load(): Promise<void> {
     const params = new URLSearchParams();
     if (search.value.trim()) params.set("search", search.value.trim());
     if (severity.value) params.set("severity", severity.value);
+    if (createdSeverity.value) params.set("created_severity", createdSeverity.value);
     if (lifecycle.value) params.set("lifecycle", lifecycle.value);
     if (source.value.trim()) params.set("source", source.value.trim());
+    if (residual.value) params.set("residual", residual.value);
+    if (sourceStillFiring.value) params.set("source_still_firing", sourceStillFiring.value);
+    if (ownerId.value.trim()) params.set("owner_id", ownerId.value.trim());
+    if (createdFrom.value.trim()) params.set("created_from", createdFrom.value.trim());
+    if (createdTo.value.trim()) params.set("created_to", createdTo.value.trim());
     params.set("page", String(page.value));
     params.set("page_size", "20");
     const body = await api.request<AlertPage>(`/api/v1/alerts?${params.toString()}`, { signal });
@@ -144,10 +167,34 @@ function openDetail(id: string): void {
         >
       </label>
       <label>
-        级别
+        当前级别
         <select
           v-model="severity"
           data-field="severity"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="P1">
+            P1 紧急
+          </option>
+          <option value="P2">
+            P2 严重
+          </option>
+          <option value="P3">
+            P3 警告
+          </option>
+          <option value="P4">
+            P4 提示
+          </option>
+        </select>
+      </label>
+      <label>
+        创建级别
+        <select
+          v-model="createdSeverity"
+          data-field="created-severity"
           @change="onFilter"
         >
           <option value="">
@@ -192,10 +239,72 @@ function openDetail(id: string): void {
         </select>
       </label>
       <label>
+        源残留
+        <select
+          v-model="residual"
+          data-field="residual"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="true">
+            关闭后源仍活跃
+          </option>
+          <option value="false">
+            无残留
+          </option>
+        </select>
+      </label>
+      <label>
+        源端状态
+        <select
+          v-model="sourceStillFiring"
+          data-field="source-still-firing"
+          @change="onFilter"
+        >
+          <option value="">
+            全部
+          </option>
+          <option value="true">
+            源仍在触发
+          </option>
+          <option value="false">
+            源已恢复
+          </option>
+        </select>
+      </label>
+      <label>
         来源
         <input
           v-model="source"
           data-field="source"
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        认领人 ID
+        <input
+          v-model="ownerId"
+          data-field="owner-id"
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        起始时间
+        <input
+          v-model="createdFrom"
+          data-field="created-from"
+          placeholder="ISO-8601"
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        截止时间
+        <input
+          v-model="createdTo"
+          data-field="created-to"
+          placeholder="ISO-8601"
           @change="onFilter"
         >
       </label>
@@ -218,9 +327,11 @@ function openDetail(id: string): void {
           <th>标题</th>
           <th>级别</th>
           <th>状态</th>
+          <th>源状态</th>
           <th>来源</th>
           <th>资源</th>
           <th>重复</th>
+          <th>关闭原因</th>
           <th>映射</th>
         </tr>
       </thead>
@@ -251,9 +362,23 @@ function openDetail(id: string): void {
               :data-status="item.lifecycle_status"
             >{{ STATUS_LABEL[item.lifecycle_status] }}</span>
           </td>
+          <td>
+            <span
+              v-if="item.source_residual"
+              data-badge="source-residual"
+            >关闭后源仍触发</span>
+            <span
+              v-else-if="item.source_still_firing"
+              data-badge="source-still-firing"
+            >源仍在触发</span>
+            <span v-else>源已恢复</span>
+          </td>
           <td>{{ item.source_key }}</td>
           <td>{{ item.resource_name ?? "未绑定" }}</td>
           <td>{{ item.repeat_count }}</td>
+          <td>
+            {{ item.close_reason ? CLOSE_REASON_LABEL[item.close_reason] : "—" }}
+          </td>
           <td>
             <span
               data-badge="mapping"

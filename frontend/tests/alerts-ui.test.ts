@@ -12,6 +12,8 @@ import { useSessionStore } from "../src/stores/session";
 const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
 const SCOPE = "00000000-0000-4000-8000-0000000000a1";
 const EVENT = "00000000-0000-4000-8000-0000000000c1";
+const USER_A = "00000000-0000-4000-8000-000000000011";
+const USER_B = "00000000-0000-4000-8000-000000000022";
 
 function eventItem(overrides: Record<string, unknown> = {}) {
   return {
@@ -26,6 +28,7 @@ function eventItem(overrides: Record<string, unknown> = {}) {
     created_severity: "P1",
     lifecycle_status: "FIRING",
     notification_muted: false,
+    source_still_firing: true,
     source_residual: false,
     owner_id: null,
     assignee_id: null,
@@ -35,6 +38,9 @@ function eventItem(overrides: Record<string, unknown> = {}) {
     closed_at: null,
     last_firing_at: "2026-12-18T00:00:01Z",
     repeat_count: 2,
+    close_reason: null,
+    close_description: null,
+    aggregation_key: null,
     version: 1,
     mapping_state: "PENDING_BIND",
     severity_anomaly: false,
@@ -45,9 +51,9 @@ function eventItem(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function detail() {
+function detail(overrides: Record<string, unknown> = {}) {
   return {
-    ...eventItem(),
+    ...eventItem(overrides),
     description: null,
     labels: { alertname: "CpuHigh", severity: "P1" },
     annotations: { summary: "cpu high" },
@@ -56,11 +62,25 @@ function detail() {
     rule_snapshot: {
       status: "UNAVAILABLE",
       reason: "HISTORICAL_EXPR_UNVERIFIED",
+      rule_id: null,
       version_id: null,
+      release_id: null,
       expr: null,
+      severity: null,
       for_seconds: null,
       labels: null,
     },
+    suggestions: [
+      {
+        code: "CHECK_CPU_UTILIZATION",
+        category: "compute",
+        title: "核查 CPU 与负载占用",
+        steps: ["查看该资源最近 15 分钟 CPU 使用率趋势及单核峰值。"],
+      },
+    ],
+    suggestion_disclaimer:
+      "以下为基于告警标签与状态规则模板生成的确定性排查建议，供值班人员按步骤核查参考。",
+    ...overrides,
   };
 }
 
@@ -82,14 +102,25 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-async function mountAlerts(fetchImpl: typeof fetch, path = "/alerts") {
+async function mountAlerts(
+  fetchImpl: typeof fetch,
+  path = "/alerts",
+  permissions: string[] = [
+    "alert.read",
+    "alert.claim",
+    "alert.assign",
+    "alert.handover",
+    "alert.note",
+    "alert.close",
+  ],
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
   session.snapshot = {
     status: "authenticated",
     subject: "值班甲",
-    grants: [{ permission: "alert.read", scope: SCOPE }],
+    grants: permissions.map((permission) => ({ permission, scope: SCOPE })),
     globalPermissions: ["raw.unbound.read"],
     csrfToken: "csrf-token",
   };
@@ -110,7 +141,7 @@ async function mountAlerts(fetchImpl: typeof fetch, path = "/alerts") {
 }
 
 describe("alert center", () => {
-  it("lists severity, status, pending-bind and quarantine from the API", async () => {
+  it("lists severity, status, pending-bind, source residual and filters from the API", async () => {
     const calls: string[] = [];
     const { wrapper } = await mountAlerts(
       vi.fn(async (input: RequestInfo | URL) => {
@@ -138,7 +169,7 @@ describe("alert center", () => {
     expect(wrapper.get("[data-badge=severity]").text()).toContain("P1 紧急");
     expect(wrapper.get("[data-badge=status]").text()).toContain("触发中");
     expect(wrapper.get("[data-badge=mapping]").attributes("data-mapping")).toBe("PENDING_BIND");
-    expect(wrapper.get("[data-badge=mapping]").text()).toContain("待绑定");
+    expect(wrapper.get("[data-badge=source-still-firing]").text()).toContain("源仍在触发");
     expect(wrapper.get("[data-section=quarantine]").text()).toContain("severity_conflict");
     expect(wrapper.text()).toContain("未绑定");
     expect(calls.some((url) => url.includes("/api/v1/alerts?"))).toBe(true);
@@ -146,15 +177,24 @@ describe("alert center", () => {
     await wrapper.get("[data-field=severity]").setValue("P1");
     await flushPromises();
     expect(calls.some((url) => url.includes("severity=P1"))).toBe(true);
-    await wrapper.get("[data-field=lifecycle]").setValue("FIRING");
+    await wrapper.get("[data-field=created-severity]").setValue("P1");
     await flushPromises();
-    expect(calls.some((url) => url.includes("lifecycle=FIRING"))).toBe(true);
+    expect(calls.some((url) => url.includes("created_severity=P1"))).toBe(true);
+    await wrapper.get("[data-field=lifecycle]").setValue("CLOSED");
+    await flushPromises();
+    expect(calls.some((url) => url.includes("lifecycle=CLOSED"))).toBe(true);
+    await wrapper.get("[data-field=residual]").setValue("true");
+    await flushPromises();
+    expect(calls.some((url) => url.includes("residual=true"))).toBe(true);
+    await wrapper.get("[data-field=source-still-firing]").setValue("true");
+    await flushPromises();
+    expect(calls.some((url) => url.includes("source_still_firing=true"))).toBe(true);
     await wrapper.get("[data-field=source]").setValue("lab.prom");
     await flushPromises();
     expect(calls.some((url) => url.includes("source=lab.prom"))).toBe(true);
   });
 
-  it("opens detail with annotations, members, timeline and unavailable expr", async () => {
+  it("opens detail with annotations, members, timeline, suggestions and no forbidden wording", async () => {
     const { wrapper } = await mountAlerts(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/annotations")) {
@@ -212,6 +252,16 @@ describe("alert center", () => {
           business_timezone: "Asia/Shanghai",
         });
       }
+      if (url.includes("/notes")) {
+        return json({
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-18T00:02:00Z",
+          business_timezone: "Asia/Shanghai",
+        });
+      }
       if (url.includes("/quarantine")) {
         return json({ items: [], as_of: "2026-12-18T00:02:00Z" });
       }
@@ -220,20 +270,224 @@ describe("alert center", () => {
     });
     await wrapper.get(`[data-action=open-${EVENT}]`).trigger("click");
     await flushPromises();
-    expect(wrapper.get("[data-page=alert-detail]").text()).toContain("CpuHigh");
+    const pageText = wrapper.get("[data-page=alert-detail]").text();
+    expect(pageText).toContain("CpuHigh");
     expect(wrapper.get("[data-field=repeat-count]").text()).toContain("2");
     expect(wrapper.get("[data-field=fingerprint]").text()).toContain("fp-cpu");
     expect(wrapper.get("[data-field=annotations]").text()).toContain("cpu high");
     expect(wrapper.get("[data-field=expr-status]").attributes("data-expr")).toBe("UNAVAILABLE");
-    expect(wrapper.get("[data-field=expr-status]").text()).toContain("不可用");
     expect(wrapper.get("[data-field=member]").text()).toContain("ACTIVE");
     expect(wrapper.get("[data-field=timeline]").text()).toContain("NEW_EVENT");
-    expect(wrapper.get("[data-badge=mapping]").text()).toContain("待绑定");
+    expect(wrapper.get("[data-section=suggestions]").text()).toContain("核查 CPU 与负载占用");
+    expect(wrapper.get("[data-banner=source-residual]").text()).toContain("不会清除");
+    expect(pageText.toLowerCase()).not.toContain("root cause");
+    expect(pageText).not.toContain("根因");
+  });
+
+  it("executes full disposal flow (claim, assign, handover, note, close) with If-Match refresh", async () => {
+    let current: Record<string, unknown> = detail({ version: 1, lifecycle_status: "FIRING", owner_id: null });
+    const notesList: Array<Record<string, unknown>> = [];
+    const requests: Array<{ url: string; method: string; ifMatch: string | null; body: unknown }> =
+      [];
+
+    const { wrapper } = await mountAlerts(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const headers = new Headers(init?.headers);
+        const ifMatch = headers.get("If-Match");
+        const parsedBody = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        if (method !== "GET") {
+          requests.push({ url, method, ifMatch, body: parsedBody });
+        }
+
+        if (url.endsWith("/claim") && method === "POST") {
+          current = {
+            ...current,
+            lifecycle_status: "PROCESSING",
+            owner_id: USER_A,
+            claimed_at: "2026-12-18T00:05:00Z",
+            version: Number(current.version) + 1,
+          };
+          return json(current);
+        }
+        if (url.endsWith("/assign") && method === "POST") {
+          current = {
+            ...current,
+            assignee_id: parsedBody.assignee_id,
+            version: Number(current.version) + 1,
+          };
+          return json(current);
+        }
+        if (url.endsWith("/handover") && method === "POST") {
+          current = {
+            ...current,
+            owner_id: parsedBody.owner_id,
+            version: Number(current.version) + 1,
+          };
+          return json(current);
+        }
+        if (url.endsWith("/notes") && method === "POST") {
+          current = { ...current, version: Number(current.version) + 1 };
+          const created = {
+            id: "00000000-0000-4000-8000-0000000000n1",
+            event_id: EVENT,
+            timeline_seq: 2,
+            author_id: USER_A,
+            author_display: "值班甲",
+            body: parsedBody.body,
+            created_at: "2026-12-18T00:06:00Z",
+            event_version: current.version,
+          };
+          notesList.push(created);
+          return json(created, 201);
+        }
+        if (url.endsWith("/close") && method === "POST") {
+          current = {
+            ...current,
+            lifecycle_status: "CLOSED",
+            close_reason: parsedBody.reason,
+            close_description: parsedBody.description,
+            source_still_firing: true,
+            source_residual: true,
+            version: Number(current.version) + 1,
+          };
+          return json(current);
+        }
+        if (url.includes("/annotations")) {
+          return json({
+            event_id: EVENT,
+            annotations: { summary: "cpu high" },
+            expr_status: "UNAVAILABLE",
+            expr: null,
+            rule_snapshot: current.rule_snapshot,
+          });
+        }
+        if (url.includes("/notes")) {
+          return json({
+            items: notesList,
+            total: notesList.length,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:06:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        if (url.includes("/members") || url.includes("/timeline")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:06:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(current);
+      }),
+      `/alerts/${EVENT}`,
+    );
+
+    // 1. Claim (version 1 -> 2)
+    await wrapper.get("[data-action=claim]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("2");
+
+    // 2. Assign (version 2 -> 3)
+    await wrapper.get("[data-field=assign-target]").setValue(USER_B);
+    await wrapper.get("[data-field=assign-reason]").setValue("协助排查");
+    await wrapper.get("[data-form=assign]").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("3");
+
+    // 3. Handover (version 3 -> 4)
+    await wrapper.get("[data-field=handover-target]").setValue(USER_B);
+    await wrapper.get("[data-field=handover-reason]").setValue("夜班交接");
+    await wrapper.get("[data-form=handover]").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("4");
+
+    // 4. Add Note (version 4 -> 5)
+    await wrapper.get("[data-field=note-body]").setValue("已确认等待源恢复");
+    await wrapper.get("[data-form=note]").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("5");
+    expect(wrapper.get("[data-field=note-item]").text()).toContain("已确认等待源恢复");
+
+    // 5. Close with reason & description (version 5 -> 6), source residual remains visible
+    await wrapper.get("[data-field=close-reason-select]").setValue("KNOWN_ISSUE");
+    await wrapper.get("[data-field=close-description]").setValue("转工单持续跟进");
+    await wrapper.get("[data-form=close]").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("6");
+    expect(wrapper.get("[data-badge=source-residual]").text()).toContain("关闭后源仍触发");
+    expect(wrapper.get("[data-field=close-reason]").text()).toContain("已知问题");
+
+    // Verify every mutation sent the refreshed If-Match and exact extra="forbid" body
+    expect(requests.map((r) => r.ifMatch)).toEqual(['"1"', '"2"', '"3"', '"4"', '"5"']);
+    expect(requests[0]?.body).toEqual({});
+    expect(requests[1]?.body).toEqual({ assignee_id: USER_B, reason: "协助排查" });
+    expect(requests[2]?.body).toEqual({ owner_id: USER_B, reason: "夜班交接" });
+    expect(requests[3]?.body).toEqual({ body: "已确认等待源恢复" });
+    expect(requests[4]?.body).toEqual({ reason: "KNOWN_ISSUE", description: "转工单持续跟进" });
+  });
+
+  it("shows conflict state and refreshes version on 409 claim conflict", async () => {
+    let latestVersion = 1;
+    const { wrapper } = await mountAlerts(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/claim") && method === "POST") {
+          latestVersion = 2;
+          return json(
+            {
+              code: "ALREADY_CLAIMED",
+              message: "该告警已被其他人认领",
+              request_id: REQUEST_ID,
+              details: { current_version: 2 },
+            },
+            409,
+          );
+        }
+        if (url.includes("/annotations")) {
+          return json({
+            event_id: EVENT,
+            annotations: {},
+            expr_status: "UNAVAILABLE",
+            expr: null,
+            rule_snapshot: detail().rule_snapshot,
+          });
+        }
+        if (url.includes("/members") || url.includes("/timeline") || url.includes("/notes")) {
+          return json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            as_of: "2026-12-18T00:02:00Z",
+            business_timezone: "Asia/Shanghai",
+          });
+        }
+        return json(
+          detail({
+            version: latestVersion,
+            lifecycle_status: latestVersion === 2 ? "PROCESSING" : "FIRING",
+            owner_id: latestVersion === 2 ? USER_B : null,
+          }),
+        );
+      }),
+      `/alerts/${EVENT}`,
+    );
+
+    await wrapper.get("[data-action=claim]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-field=action-error]").attributes("data-conflict")).toBe("true");
+    expect(wrapper.get("[data-field=version]").text().trim()).toBe("2");
   });
 
   it("shows the frozen rule expr from the historical snapshot", async () => {
-    const frozen = {
-      ...detail(),
+    const frozen = detail({
       expr_status: "VERIFIED",
       expr: "cpu_expr > 90",
       rule_snapshot: {
@@ -247,7 +501,7 @@ describe("alert center", () => {
         for_seconds: 60,
         labels: { severity: "P1" },
       },
-    };
+    });
     const { wrapper } = await mountAlerts(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/annotations")) {
@@ -259,17 +513,12 @@ describe("alert center", () => {
           rule_snapshot: frozen.rule_snapshot,
         });
       }
-      if (url.includes("/members")) {
-        return json({
-          items: [],
-          total: 0,
-          page: 1,
-          page_size: 20,
-          as_of: "2026-12-18T00:02:00Z",
-          business_timezone: "Asia/Shanghai",
-        });
-      }
-      if (url.includes("/timeline") || url.includes("/quarantine")) {
+      if (
+        url.includes("/members") ||
+        url.includes("/timeline") ||
+        url.includes("/notes") ||
+        url.includes("/quarantine")
+      ) {
         return json({
           items: [],
           total: 0,
