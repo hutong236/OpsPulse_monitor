@@ -158,6 +158,16 @@ async function runMutation(fn: () => Promise<void>): Promise<void> {
   }
 }
 
+async function onRecover() {
+  if (!api || !detail.value) return;
+  const id = detail.value.id;
+  await runMutation(async () => {
+    detail.value = await api.request<Detail>(`/api/v1/alerts/${id}/recover`, {
+      method: "POST", headers: versionHeaders(),
+    });
+  });
+}
+
 async function onClaim(): Promise<void> {
   if (!api || !detail.value) return;
   const eventId = detail.value.id;
@@ -348,28 +358,43 @@ function labelText(labels: Record<string, string>): string {
         <dd data-field="close-reason">
           {{ detail.close_reason ? CLOSE_REASON_LABEL[detail.close_reason] : "—" }}
         </dd>
-        <dt>重复次数</dt>
-        <dd data-field="repeat-count">
-          {{ detail.repeat_count }}
-        </dd>
-        <dt>alertname</dt>
-        <dd>{{ detail.alertname ?? "未命名告警" }}</dd>
-        <dt>fingerprint</dt>
-        <dd data-field="fingerprint">
-          {{ detail.fingerprint ?? detail.identity_key }}
-        </dd>
-        <dt>标签</dt>
-        <dd data-field="labels">
-          {{ labelText(detail.labels) || "无" }}
-        </dd>
-        <dt>资源</dt>
+        <dt>来源</dt><dd>{{ detail.source_type === "MANUAL" ? "人工登记" : "自动告警" }}</dd>
+        <template v-if="detail.source_type === 'AUTO'">
+          <dt>重复次数</dt>
+          <dd data-field="repeat-count">
+            {{ detail.repeat_count }}
+          </dd>
+          <dt>alertname</dt>
+          <dd>{{ detail.alertname ?? "未命名告警" }}</dd>
+          <dt>fingerprint</dt>
+          <dd data-field="fingerprint">
+            {{ detail.fingerprint ?? detail.identity_key }}
+          </dd>
+          <dt>标签</dt>
+          <dd data-field="labels">
+            {{ labelText(detail.labels) || "无" }}
+          </dd>
+        </template><dt>资源</dt>
         <dd>{{ detail.resource_name ?? "未绑定" }}</dd>
+        <template v-if="detail.source_type === 'MANUAL'">
+          <dt>人工登记描述</dt><dd>{{ detail.description || '无' }}</dd>
+          <dt>关联节点</dt><dd>{{ detail.node_names?.join('、') || '无可见节点' }}</dd>
+        </template>
         <dt>最近触发</dt>
         <dd>{{ detail.last_firing_at ?? "无" }}</dd>
       </dl>
 
       <section data-panel="disposal">
         <h2>处置操作</h2>
+        <button
+          v-if="detail.source_type === 'MANUAL' && ['FIRING','PROCESSING'].includes(detail.lifecycle_status) && hasScopePerm('alert.recover')"
+          type="button"
+          data-action="recover"
+          :disabled="busy"
+          @click="onRecover"
+        >
+          确认恢复
+        </button>
         <button
           v-if="canClaim"
           type="button"
@@ -494,7 +519,7 @@ function labelText(labels: Record<string, string>): string {
             <input
               v-model="closeDescription"
               data-field="close-description"
-              :required="detail.source_still_firing"
+              :required="detail.source_still_firing || (detail.source_type === 'MANUAL' && detail.lifecycle_status !== 'RECOVERED')"
             >
           </label>
           <button

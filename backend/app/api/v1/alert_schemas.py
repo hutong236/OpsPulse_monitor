@@ -100,7 +100,24 @@ class RuleSnapshotModel(ApiModel):
     labels: dict[str, str] | None
 
 
+class ManualInput(ApiModel):
+    title: str = Field(min_length=1, max_length=256)
+    severity: Severity
+    resource_id: UUID | None = None
+    node_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class ManualTarget(ApiModel):
+    kind: Literal["resource", "node"]
+    id: UUID
+    scope_id: UUID
+    name: str
+
+
 class AlertEventDetail(AlertEventModel):
+    node_ids: list[UUID]
+    node_names: list[str]
     description: str | None
     labels: dict[str, str]
     annotations: dict[str, str]

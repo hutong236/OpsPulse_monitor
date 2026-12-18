@@ -55,6 +55,8 @@ RULE_TABLES = {
     "alert_rule_snapshots",
 }
 ALERT_TABLES = {
+    "topology_nodes",
+    "alert_event_nodes",
     "alert_identities",
     "alert_events",
     "alert_event_members",
@@ -98,7 +100,7 @@ def test_upgrade_downgrade_upgrade_roundtrip(migrate_database_url: str) -> None:
         marker = connection.execute(text("SELECT count(*) FROM platform_schema_meta")).scalar()
         server = connection.execute(text("SELECT version()")).scalar()
     engine.dispose()
-    assert version == "0009_alert_disposal"
+    assert version == "0010_manual_alerts"
     assert marker == 1
     assert "PostgreSQL" in str(server)
     assert str(server).split()[1].startswith("16.")
@@ -140,7 +142,7 @@ def test_repeat_upgrade_head_is_idempotent(migrate_database_url: str) -> None:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
         users = connection.execute(text("SELECT count(*) FROM users")).scalar()
     engine.dispose()
-    assert version == "0009_alert_disposal"
+    assert version == "0010_manual_alerts"
     assert users == 0
 
 
@@ -300,3 +302,20 @@ def test_0009_downgrade_preserves_events_and_watermarks(migrate_database_url: st
     assert event_row["source_still_firing"] is True
     assert wm["latest_starts_at_exact"] == "2026-12-18T00:00:00Z"
     assert wm["generation_status"] == "ACTIVE"
+
+
+def test_manual_downgrade_preserves_history(migrate_database_url):
+    import pytest
+
+    run_alembic(migrate_database_url, "upgrade", "head")
+    engine = create_engine(migrate_database_url, poolclass=NullPool)
+    with engine.begin() as db:
+        db.execute(
+            text("""INSERT INTO topology_nodes(id,scope_id,name)
+           SELECT gen_random_uuid(),id,'gateway' FROM scopes LIMIT 1""")
+        )
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        run_alembic(migrate_database_url, "downgrade", "0009_alert_disposal")
+    assert "topology history present" in exc.value.stderr
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT count(*) FROM topology_nodes")) == 1

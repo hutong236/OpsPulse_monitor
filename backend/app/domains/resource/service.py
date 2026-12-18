@@ -104,7 +104,7 @@ def list_resource_page(
         targets = list_targets(conn, [row["id"] for row in rows])
         as_of = db_now(conn)
     grouped = _group_targets(targets)
-    items = [_payload(row, grouped.get(row["id"], []), as_of) for row in rows]
+    items = [_payload(caller, row, grouped.get(row["id"], []), as_of) for row in rows]
     return _page(items, total, page, page_size, as_of, settings.business_tz)
 
 
@@ -144,7 +144,7 @@ def create_resource(
         row = get_resource(conn, resource_id)
         if row is None:
             raise AppError(500, "INTERNAL_ERROR")
-        body = _payload(row, list_targets(conn, [resource_id]), db_now(conn))
+        body = _payload(caller, row, list_targets(conn, [resource_id]), db_now(conn))
         insert_audit(
             conn,
             scope_id=scope_id,
@@ -174,7 +174,7 @@ def get_resource_detail(
             raise AppError(404, "NOT_FOUND")
         targets = list_targets(conn, [resource_id])
         now = db_now(conn)
-    return _payload(row, targets, now)
+    return _payload(caller, row, targets, now)
 
 
 def patch_resource(
@@ -246,7 +246,7 @@ def patch_resource(
         fresh = get_resource(conn, resource_id)
         if fresh is None:
             raise AppError(500, "INTERNAL_ERROR")
-        body = _payload(fresh, list_targets(conn, [resource_id]), db_now(conn))
+        body = _payload(caller, fresh, list_targets(conn, [resource_id]), db_now(conn))
         insert_audit(
             conn,
             scope_id=row["scope_id"],
@@ -680,7 +680,9 @@ def _locked_visible(
     return row
 
 
-def _payload(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+def _payload(
+    caller: Principal, row: dict[str, Any], targets: list[dict[str, Any]], now: datetime
+) -> dict[str, Any]:
     return {
         "id": row["id"],
         "scope_id": row["scope_id"],
@@ -705,11 +707,13 @@ def _payload(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) 
             }
             for item in targets
         ],
-        "health": _health(row, targets, now),
+        "health": _health(caller, row, targets, now),
     }
 
 
-def _health(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+def _health(
+    caller: Principal, row: dict[str, Any], targets: list[dict[str, Any]], now: datetime
+) -> dict[str, Any]:
     metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
     raw_last_good = row.get("last_good_metrics")
     last_good = raw_last_good if isinstance(raw_last_good, dict) else {}
@@ -748,7 +752,7 @@ def _health(row: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -
             "memory": _last_good_value(last_good.get("memory")),
         },
         "refresh_error_code": row.get("refresh_error_code"),
-        "active_source_evidence": evidence,
+        "active_source_evidence": evidence if allows(caller, "alert.read", row["scope_id"]) else [],
         "projection_version": int(row.get("projection_version") or 1),
     }
 

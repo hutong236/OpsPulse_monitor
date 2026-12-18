@@ -81,7 +81,7 @@ def age_health(
         now=now,
     )
     if not enabled or not has_critical_target:
-        status = "UNKNOWN"
+        status = _evidence_level(evidence) or "UNKNOWN"
         freshness = "STALE" if last_good_present or observed is not None else "MISSING"
     elif stale:
         status = _evidence_level(evidence) or "UNKNOWN"

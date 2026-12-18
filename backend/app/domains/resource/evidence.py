@@ -70,7 +70,13 @@ def sync_resource_health_evidence(conn: Connection, resource_id: UUID | None) ->
                 LEFT JOIN alert_events e ON e.id = m.event_id
                 WHERE m.resource_id = :resource_id
                   AND m.source_state = 'ACTIVE'
-                ORDER BY m.id ASC
+                UNION ALL
+                SELECT NULL, id, source_key, identity_key, current_severity, 'ACTIVE',
+                       source_type, lifecycle_status
+                FROM alert_events
+                WHERE resource_id=:resource_id AND source_type='MANUAL'
+                  AND lifecycle_status IN ('FIRING','PROCESSING')
+                ORDER BY 1,2
                 """
             ),
             {"resource_id": resource_id},
@@ -80,7 +86,7 @@ def sync_resource_health_evidence(conn: Connection, resource_id: UUID | None) ->
     )
     evidence: list[dict[str, Any]] = [
         {
-            "member_id": str(item["member_id"]),
+            "member_id": str(item["member_id"]) if item["member_id"] else None,
             "event_id": str(item["event_id"]) if item["event_id"] is not None else None,
             "source_key": str(item["source_key"]),
             "identity_key": str(item["identity_key"]),
@@ -116,7 +122,9 @@ def sync_resource_health_evidence(conn: Connection, resource_id: UUID | None) ->
         text(
             """
             UPDATE resource_health
-            SET active_source_evidence = CAST(:evidence AS jsonb),
+            SET projection_version = projection_version + 1,
+                applied_version = projection_version + 1,
+                active_source_evidence = CAST(:evidence AS jsonb),
                 status = :status,
                 reason = CAST(:reason AS jsonb),
                 observed_at = now()
