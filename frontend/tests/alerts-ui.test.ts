@@ -563,3 +563,14 @@ it("requires a target and sends a key for manual registration", async () => {
   expect(keys[0]).toBeTruthy();
   expect(keys[0]).toBe(keys[1]);
 });
+
+it("shows manual source as inapplicable and opens registration from the toolbar", async () => {
+  const {wrapper} = await mountAlerts(vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).includes("/manual/targets")) return json([]);
+    return json(page([eventItem({ source_type: "MANUAL", source_still_firing: false })]));
+  }), "/alerts", ["alert.read","alert.manual","resource.read"]);
+  expect(wrapper.text()).toContain("不适用");
+  await wrapper.get('a[href="/alerts?manual=1"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.find("form[data-manual]").exists()).toBe(true);
+});

@@ -373,6 +373,7 @@ function openDetail(id: string): void {
               v-else-if="item.source_still_firing"
               data-badge="source-still-firing"
             >源仍在触发</span>
+            <span v-else-if="item.source_type === 'MANUAL'">不适用</span>
             <span v-else>源已恢复</span>
           </td>
           <td>{{ item.source_type === 'MANUAL' ? '人工登记' : item.source_key }}</td>

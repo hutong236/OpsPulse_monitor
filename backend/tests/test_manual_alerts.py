@@ -41,9 +41,13 @@ def test_manual_lifecycle(manual):
     body = {
         "title": "gateway",
         "severity": "P1",
+        "description": "测" * 4096,
         "resource_id": manual["res_a"]["id"],
         "node_ids": [manual["node_a"]],
     }
+
+    invalid = client.post(PATH, headers=headers, json={**body, "description": "测" * 4097})
+    assert invalid.status_code == 422
 
     def create(_):
         return client.post(PATH, headers=headers, json=body)
@@ -53,8 +57,12 @@ def test_manual_lifecycle(manual):
     assert first.status_code == second.status_code == 201, first.text
     event = first.json()
     assert event == second.json()
+    assert event["description"] == body["description"]
     assert event["source_type"] == "MANUAL" and not event["source_still_firing"]
     assert event["node_ids"] == body["node_ids"]
+    for active in ("true", "false"):
+        page = client.get("/api/v1/alerts", params={"source_still_firing": active})
+        assert page.json()["total"] == 0
     assert client.post(PATH, headers=headers, json={**body, "title": "other"}).status_code == 409
     path = "/api/v1/alerts/" + event["id"]
     with manual["engine"].connect() as db:

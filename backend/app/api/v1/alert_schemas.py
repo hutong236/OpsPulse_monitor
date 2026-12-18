@@ -105,7 +105,7 @@ class ManualInput(ApiModel):
     severity: Severity
     resource_id: UUID | None = None
     node_ids: list[UUID] = Field(default_factory=list, max_length=100)
-    description: str | None = Field(default=None, max_length=2000)
+    description: str | None = Field(default=None, max_length=4096)
 
 
 class ManualTarget(ApiModel):

@@ -580,12 +580,12 @@ def list_events(
               (e.scope_id=ANY(:resource_scopes) AND e.resource_id = CAST(:resource_id AS uuid)))
           AND (
                 CAST(:source_still_firing AS boolean) IS NULL
-                OR (
+                OR (e.source_type='AUTO' AND (
                     EXISTS (
                         SELECT 1 FROM alert_event_members m
                         WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
                     )
-                ) = CAST(:source_still_firing AS boolean)
+                ) = CAST(:source_still_firing AS boolean))
           )
           AND (
                 CAST(:residual AS boolean) IS NULL

@@ -752,7 +752,9 @@ def _health(
             "memory": _last_good_value(last_good.get("memory")),
         },
         "refresh_error_code": row.get("refresh_error_code"),
-        "active_source_evidence": evidence if allows(caller, "alert.read", row["scope_id"]) else [],
+        "active_source_evidence": evidence
+        if allows(caller, "alert.read", row["scope_id"])
+        else ([{"source_state": "ACTIVE"}] if has_blocking_reference(evidence) else []),
         "projection_version": int(row.get("projection_version") or 1),
     }
 

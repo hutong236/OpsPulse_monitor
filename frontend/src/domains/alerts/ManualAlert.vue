@@ -27,6 +27,7 @@ const search = ref("");
 const options = ref<Target[]>([]);
 const page = ref(1);
 const selected = ref<Target[]>([]);
+const nodeCount = computed(() => selected.value.filter(t => t.kind === "node").length);
 const valid = computed(() => title.value.trim() && selected.value.length > 0);
 let lastRequest = "";
 let key = "";
@@ -127,9 +128,9 @@ async function register() {
         </select></label>
         <label>描述 <textarea
           v-model="description"
-          maxlength="2000"
+          maxlength="4096"
         /></label>
-        <p>至少选择一个资源或节点，所有目标须属于同一业务域。</p>
+        <p>至少选择一个资源或节点，所有目标须属于同一业务域，最多选择 100 个节点。</p>
         <input
           v-model="search"
           aria-label="目标名称"
@@ -168,7 +169,7 @@ async function register() {
               type="checkbox"
               :data-field="'manual-'+target.kind"
               :checked="contains(target)"
-              :disabled="!!selected.length && selected[0]?.scope_id !== target.scope_id"
+              :disabled="(!!selected.length && selected[0]?.scope_id !== target.scope_id) || (target.kind === 'node' && nodeCount >= 100 && !contains(target))"
               @change="toggle(target)"
             >
             {{ target.kind === 'node' ? '节点' : '资源' }} · {{ target.name }} （{{ target.scope_id }}）
