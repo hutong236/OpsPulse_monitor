@@ -58,7 +58,16 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 
 回退资源部分：`alembic downgrade 0003_prometheus_integration` 会删除 `resources`、`resource_targets`、`resource_health`，并去掉 `prom_targets` 上为复合外键增加的 `(scope_id, id)` 唯一约束。集群、目标和身份数据保留。已经写入的资源行会丢失，先备份。
 
-生产工程 CI 见下文。Alertmanager 和生产部署仍未创建。Issue #10 不因身份基础存在而关闭。
+生产工程 CI 见下文。Alertmanager 本地模板已在 `deploy/alertmanager/`，生产部署尚未交付。Issue #10 不因身份基础存在而关闭。
+
+## S4 告警处置和人工登记
+
+[#18 计划](docs/plans/issue-18.md) 对应迁移 `0009_alert_disposal`。自动告警的直接关闭保留活动源证据。人工登记使用 [#19 计划](docs/plans/issue-19.md) 的 `0010_manual_alerts`。先升级数据库，再部署 API 和前端。节点来自同域的 `topology_nodes`，#24 交付编辑入口前可用合成节点联调。
+
+- 同域 `alert.manual` 和 `alert.read` 用户从顶栏新增告警。关联资源需 `resource.read`，节点需 `topology.read`。通过 `GET /api/v1/alerts/manual/targets` 查询候选项。
+- `POST /api/v1/alerts/manual` 必须带 `Idempotency-Key`。同一请求重试复用键，标题、级别或目标改变后另用新键。人工事件不写 raw。恢复用 `POST /api/v1/alerts/{id}/recover` 和当前版本 `If-Match`。仅持久化通知意图。
+- 在隔离的 PG16 测试环境中从 backend 执行 `.venv/bin/pytest tests/test_manual_alerts.py tests/test_migrations.py`。测试会重建测试库 schema，严禁连接共享业务库。浏览器用授权测试账号从顶栏登记仅节点事件，检查进入详情、恢复、刷新、关闭及再次刷新后的状态。
+- 回退时先禁用登记写入并保留关联历史。有节点或人工事件时迁移会拒绝降级。不要清理历史来强制降级。仅空数据环境可退至 `0009_alert_disposal`。
 
 ## 前端骨架（S0-02，不是生产完成）
 
@@ -104,7 +113,6 @@ make ci-supply-chain
 ## 尚未创建的生产工程目录
 
 ~~~text
-deploy/alertmanager/
 docs/{acceptance,runbooks}/
 ~~~
 
