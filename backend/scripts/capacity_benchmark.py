@@ -591,13 +591,12 @@ def main(argv: list[str] | None = None) -> int:
 
     resume = args.resume is not None
     if resume:
+        # 复用已种子库：token/am/scope 取自状态文件，不再触碰引导（bootstrap 拒绝重复引导）。
         state = json.loads(Path(args.resume).read_text(encoding="utf-8"))
-        report["setup"] = state["setup"]
+        report["setup"] = {**state["setup"], "resumed": True}
         token = state["setup"]["webhook_token"]
         am_id = state["setup"]["am_id"]
         scope_id = state["setup"]["scope_id"]
-        seeded = prepare(database_url, settings, state["candidate"]["resources"], fresh=False)
-        report["setup"]["resume_resource_total"] = state["candidate"]["resources"]
     else:
         started = time.monotonic()
         seeded = prepare(database_url, settings, args.resources)
