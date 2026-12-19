@@ -188,6 +188,14 @@ def test_resource_group_crud_and_members(notify) -> None:
         assert user.status_code == 201
     finally:
         admin_client.__exit__(None, None, None)
+    # duty 会话有效时先建 reader 可见组（后面切 reader 验证 403 动作门）
+    readable = client.post(
+        "/api/v1/resource-groups",
+        json={"scope_id": scope_id, "name": "可见组"},
+        headers=_headers(csrf),
+    )
+    assert readable.status_code == 201
+    readable_id = readable.json()["id"]
     client.post("/api/v1/auth/logout", headers=_headers(csrf))
     csrf2 = client.get("/api/v1/auth/csrf", headers=ORIGIN).json()["csrf_token"]
     login2 = client.post(
@@ -203,6 +211,25 @@ def test_resource_group_crud_and_members(notify) -> None:
         headers=_headers(csrf2),
     )
     assert forbidden.status_code == 403
+    # 可见但无 manage：PATCH/DELETE 403 + DENIED 审计（设计 07:28）
+    patch_denied = client.patch(
+        f"/api/v1/resource-groups/{readable_id}",
+        json={"name": "越权改名"},
+        headers=_headers(csrf2),
+    )
+    assert patch_denied.status_code == 403
+    delete_denied = client.delete(f"/api/v1/resource-groups/{readable_id}", headers=_headers(csrf2))
+    assert delete_denied.status_code == 403
+    with env["engine"].connect() as db:
+        write_denied = int(
+            db.execute(
+                text(
+                    "SELECT count(*) FROM audit_logs WHERE result = 'DENIED' "
+                    "AND action IN ('resource_group.patch','resource_group.delete')"
+                )
+            ).scalar_one()
+        )
+    assert write_denied >= 2
     with env["engine"].connect() as db:
         denied_rows = int(
             db.execute(
@@ -213,6 +240,32 @@ def test_resource_group_crud_and_members(notify) -> None:
             ).scalar_one()
         )
     assert denied_rows >= 1
+
+    # 复合 FK 同域兜底：绕过服务直插跨域成员必须被 DB 拒绝
+    foreign_id = str(uuid4())
+    with env["engine"].begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO resource_groups(id, scope_id, name) "
+                "VALUES (CAST(:g AS uuid), CAST(:s AS uuid), '兜底组')"
+            ),
+            {"g": foreign_id, "s": scope_id},
+        )
+    other_scope = str(uuid4())
+    from sqlalchemy.exc import IntegrityError
+
+    try:
+        with env["engine"].begin() as db:
+            db.execute(
+                text(
+                    "INSERT INTO resource_group_members(group_id, resource_id, scope_id) "
+                    "VALUES (CAST(:g AS uuid), CAST(:r AS uuid), CAST(:s AS uuid))"
+                ),
+                {"g": foreign_id, "r": res_a, "s": other_scope},
+            )
+        raise AssertionError("cross-scope member insert should violate composite FK")
+    except IntegrityError:
+        pass
 
 
 def test_dashboard_avg_response(manual, notify) -> None:
@@ -265,6 +318,15 @@ def test_dashboard_avg_response(manual, notify) -> None:
     )
     assert one_day.status_code == 200
     assert abs(one_day.json()["avg_response_seconds"] - 3600.0) < 60
+
+    # 自然日窗口：days=2 含昨日认领的 e2 → 均值 (60+120)/2 = 90 分钟
+    two_days = client.get(
+        "/api/v1/dashboard/summary",
+        params={"scope_id": scope_id, "days": 2},
+        headers=_headers(csrf),
+    )
+    assert two_days.status_code == 200
+    assert abs(two_days.json()["avg_response_seconds"] - 5400.0) < 60
 
     bad = client.get(
         "/api/v1/dashboard/summary",
@@ -355,6 +417,17 @@ def test_report_high_ratio_and_breakdown(notify) -> None:
     # res_a/res_b 各属两组：各组独立计数 P1+P2 = 2（重叠组不可相加，逐组 DISTINCT）
     assert rows.get("金融组") == 2
     assert rows.get("华东组") == 2
+
+    # 卡片与 breakdown 同口径：group/resource 过滤作用于计数
+    filtered = client.get(
+        "/api/v1/reports/alerts",
+        params={**win, "group_id": groups[0]["id"]},
+        headers=_headers(csrf),
+    )
+    assert filtered.status_code == 200
+    # 组含 res_a/res_b：P1+P2 计入，无资源 P3 排除
+    assert filtered.json()["created_count"] == 2
+    assert filtered.json()["high_created_count"] == 2
 
     bad = client.get(
         "/api/v1/reports/alerts",

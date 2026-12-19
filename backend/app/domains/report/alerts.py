@@ -43,7 +43,14 @@ _CARDS_SQL = text(
     WITH e AS (
         SELECT id, created_at, closed_at, created_severity, lifecycle_status,
                source_type, resource_id, title, current_severity, severity_rank
-        FROM alert_events WHERE scope_id = CAST(:scope AS uuid)
+        FROM alert_events
+        WHERE scope_id = CAST(:scope AS uuid)
+          -- 卡片与 breakdown 同口径：group/resource 过滤作用于计数（FR-RPT-05）。
+          AND (CAST(:rid AS uuid) IS NULL OR resource_id = CAST(:rid AS uuid))
+          AND (CAST(:gid AS uuid) IS NULL OR EXISTS (
+              SELECT 1 FROM resource_group_members mx
+              WHERE mx.resource_id = alert_events.resource_id
+                AND mx.group_id = CAST(:gid AS uuid)))
     ), r AS (
         SELECT bucket FROM raw_alerts
         WHERE receipt_scope_id = CAST(:scope AS uuid)
@@ -153,7 +160,16 @@ def alerts_report(
         if resource_id is not None:
             _check_resource_scope(conn, scope_id, resource_id)
         row = (
-            conn.execute(_CARDS_SQL, {"scope": scope_id, "start": start, "end": end})
+            conn.execute(
+                _CARDS_SQL,
+                {
+                    "scope": scope_id,
+                    "start": start,
+                    "end": end,
+                    "rid": resource_id,
+                    "gid": group_id,
+                },
+            )
             .mappings()
             .one()
         )

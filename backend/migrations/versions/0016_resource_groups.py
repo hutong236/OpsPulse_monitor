@@ -44,15 +44,18 @@ def upgrade() -> None:
         "resource_group_members",
         sa.Column("group_id", sa.Uuid(), nullable=False),
         sa.Column("resource_id", sa.Uuid(), nullable=False),
+        sa.Column("scope_id", sa.Uuid(), nullable=False),
+        # 复合 FK 同域兜底（设计 01:23；先例 0007 rule_targets）：绕过服务的写入
+        # 也无法产生跨域成员。
         sa.ForeignKeyConstraint(
-            ["group_id"],
-            ["resource_groups.id"],
-            name="fk_resource_group_members_group",
+            ["group_id", "scope_id"],
+            ["resource_groups.id", "resource_groups.scope_id"],
+            name="fk_resource_group_members_group_scoped",
         ),
         sa.ForeignKeyConstraint(
-            ["resource_id"],
-            ["resources.id"],
-            name="fk_resource_group_members_resource",
+            ["resource_id", "scope_id"],
+            ["resources.id", "resources.scope_id"],
+            name="fk_resource_group_members_resource_scoped",
         ),
         sa.PrimaryKeyConstraint("group_id", "resource_id", name="pk_resource_group_members"),
     )

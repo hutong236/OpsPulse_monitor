@@ -27,7 +27,8 @@ _LIST_SQL = text(
     FROM resource_groups g
     LEFT JOIN resource_group_members m ON m.group_id = g.id
     WHERE g.scope_id = CAST(:scope AS uuid) AND g.deleted_at IS NULL
-      AND (CAST(:search AS text) IS NULL OR g.name ILIKE '%' || CAST(:search AS text) || '%')
+      AND (CAST(:search AS text) IS NULL OR g.name ILIKE
+           '%' || CAST(:search AS text) || '%' ESCAPE '\\')
     GROUP BY g.id
     ORDER BY g.created_at DESC, g.id ASC
     LIMIT CAST(:limit AS int) OFFSET CAST(:offset AS int)
@@ -38,9 +39,14 @@ _COUNT_SQL = text(
     """
     SELECT count(*) FROM resource_groups g
     WHERE g.scope_id = CAST(:scope AS uuid) AND g.deleted_at IS NULL
-      AND (CAST(:search AS text) IS NULL OR g.name ILIKE '%' || CAST(:search AS text) || '%')
+      AND (CAST(:search AS text) IS NULL OR g.name ILIKE
+           '%' || CAST(:search AS text) || '%' ESCAPE '\\')
     """
 )
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _require(
@@ -80,7 +86,8 @@ def _payload(row: Any) -> dict[str, Any]:
     }
 
 
-def _locked_group(conn: Connection, caller: Principal, group_id: UUID, *, manage: bool):
+def _locked_visible(conn: Connection, caller: Principal, group_id: UUID):
+    """可见性门：不存在/软删/无读权限一律 404 掩码。"""
     row = (
         conn.execute(
             text("SELECT * FROM resource_groups WHERE id = CAST(:id AS uuid) FOR UPDATE"),
@@ -91,10 +98,39 @@ def _locked_group(conn: Connection, caller: Principal, group_id: UUID, *, manage
     )
     if row is None or row["deleted_at"] is not None:
         raise AppError(404, "NOT_FOUND")
-    permission = "resource.manage" if manage else "resource.read"
-    if not allows(caller, permission, row["scope_id"]):
+    if not (
+        allows(caller, "resource.read", row["scope_id"])
+        or allows(caller, "resource.manage", row["scope_id"])
+    ):
         raise AppError(404, "NOT_FOUND")
     return row
+
+
+def _require_manage(
+    engine: Engine,
+    caller: Principal,
+    scope_id: UUID,
+    request_id: UUID,
+    action: str,
+    object_id: UUID,
+) -> None:
+    """动作门：有读无写 403 + DENIED 审计（设计 07:28，与 resource 域先例一致）。"""
+    if not allows(caller, "resource.manage", scope_id):
+        with engine.begin() as conn:
+            insert_audit(
+                conn,
+                scope_id=scope_id,
+                actor_id=caller.user_id,
+                actor_type="USER",
+                action=action,
+                object_type="resource_group",
+                object_id=object_id,
+                request_id=request_id,
+                result="DENIED",
+                before=None,
+                after={},
+            )
+        raise AppError(403, "FORBIDDEN")
 
 
 def _validate_members(conn: Connection, scope_id: UUID, resource_ids: list[UUID]) -> list[UUID]:
@@ -129,7 +165,7 @@ def _validate_members(conn: Connection, scope_id: UUID, resource_ids: list[UUID]
 
 
 def _replace_members(
-    conn: Connection, group_id: UUID, current: set[UUID], target: list[UUID]
+    conn: Connection, group_id: UUID, scope_id: UUID, current: set[UUID], target: list[UUID]
 ) -> None:
     target_set = {r for r in target}
     to_remove = current - target_set
@@ -144,13 +180,14 @@ def _replace_members(
             {"gid": str(group_id), "ids": [str(r) for r in to_remove]},
         )
     for resource_id in sorted(to_add):
+        # scope_id 双写以落实复合 FK 同域兜底（设计 01:23）。
         conn.execute(
             text(
-                """INSERT INTO resource_group_members(group_id, resource_id)
-        VALUES (CAST(:gid AS uuid), CAST(:rid AS uuid))
+                """INSERT INTO resource_group_members(group_id, resource_id, scope_id)
+        VALUES (CAST(:gid AS uuid), CAST(:rid AS uuid), CAST(:sid AS uuid))
         ON CONFLICT DO NOTHING"""
             ),
-            {"gid": str(group_id), "rid": str(resource_id)},
+            {"gid": str(group_id), "rid": str(resource_id), "sid": str(scope_id)},
         )
 
 
@@ -184,7 +221,7 @@ def list_groups(
                 _LIST_SQL,
                 {
                     "scope": str(scope_id),
-                    "search": (search or None) or None,
+                    "search": _escape_like(search.strip()) if search and search.strip() else None,
                     "limit": page_size,
                     "offset": (page - 1) * page_size,
                 },
@@ -227,7 +264,7 @@ def create_group(
                 ),
                 {"id": group_id, "scope": str(scope_id), "name": cleaned},
             )
-            _replace_members(conn, group_id, set(), members)
+            _replace_members(conn, group_id, scope_id, set(), members)
             row = (
                 conn.execute(
                     text(
@@ -258,7 +295,11 @@ def create_group(
                 after={"name": cleaned, "members": len(members)},
             )
     except IntegrityError as exc:
-        raise AppError(409, "NAME_CONFLICT") from exc
+        raise AppError(
+            409,
+            "NAME_CONFLICT",
+            details={"reason": "name_taken_in_scope", "field": "name"},
+        ) from exc
     return _payload(row)
 
 
@@ -302,7 +343,15 @@ def patch_group(
 ) -> dict[str, Any]:
     try:
         with engine.begin() as conn:
-            row = _locked_group(conn, caller, group_id, manage=True)
+            row = _locked_visible(conn, caller, group_id)
+            _require_manage(
+                engine,
+                caller,
+                row["scope_id"],
+                request_id,
+                "resource_group.patch",
+                group_id,
+            )
             if name is not None:
                 cleaned = name.strip()
                 if not cleaned or len(cleaned) > 128:
@@ -315,7 +364,9 @@ def patch_group(
                 )
             if resource_ids is not None:
                 members = _validate_members(conn, row["scope_id"], resource_ids)
-                _replace_members(conn, group_id, _current_members(conn, group_id), members)
+                _replace_members(
+                    conn, group_id, row["scope_id"], _current_members(conn, group_id), members
+                )
             updated = (
                 conn.execute(
                     text(
@@ -349,13 +400,20 @@ def patch_group(
                 },
             )
     except IntegrityError as exc:
-        raise AppError(409, "NAME_CONFLICT") from exc
+        raise AppError(
+            409,
+            "NAME_CONFLICT",
+            details={"reason": "name_taken_in_scope", "field": "name"},
+        ) from exc
     return _payload(updated)
 
 
 def delete_group(engine: Engine, caller: Principal, group_id: UUID, request_id: UUID) -> None:
     with engine.begin() as conn:
-        row = _locked_group(conn, caller, group_id, manage=True)
+        row = _locked_visible(conn, caller, group_id)
+        _require_manage(
+            engine, caller, row["scope_id"], request_id, "resource_group.delete", group_id
+        )
         members = _current_members(conn, group_id)
         if members:
             raise AppError(

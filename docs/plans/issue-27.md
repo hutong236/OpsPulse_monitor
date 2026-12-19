@@ -42,3 +42,15 @@
 ## 复核记录
 
 （实现与独立审查后填写）
+
+### 独立评审整改（2026-12-19，评审结论 changes_requested → 已整改）
+
+评审对象 392f91c（首轮 CI run 50464680071 三 job 绿）。四项 FR 符合性判定通过、需决策项处置如实；三项 P1 与部分 P2 整改：
+
+- **P1-1**（members 缺复合 FK 同域兜底）：0016 成员表增加 scope_id 列 + `(group_id,scope_id)→resource_groups` 与 `(resource_id,scope_id)→resources` 两个复合 FK（先例 0007 rule_targets）；服务写入双写 scope_id；测试补"绕过服务直插跨域成员被 DB 拒绝"（IntegrityError 断言）。
+- **P1-2**（PATCH/DELETE 越权 404 且漏 DENIED 审计）：拆分可见性门 `_locked_visible`（404 掩码）与动作门 `_require_manage`（403 + DENIED 审计，含 object_id），与 resource 域先例一致；测试补只读用户对可见组 PATCH/DELETE 双 403 + DENIED ≥2。
+- **P1-3**（DEVELOPMENT 条目缺失）：补 S7-02 章节（迁移依赖/测试命令/回退约束/口径说明）。
+- **P2-5**：分组搜索 LIKE 转义对齐 resource 域 `_like` 惯例。**P2-4**：NAME_CONFLICT details 补 reason/field 提示。**P2-6**：group_id/resource_id 过滤谓词同时作用于卡片计数（卡片与 breakdown 同口径），测试补 group 过滤下 created_count==2 断言。**P2-7**：补 days=2 自然日边界断言（昨日认领样本计入）。
+- **P2-8**（前端裸 UUID 输入）与 **P2-4 部分**（部分唯一索引需契约变更）：记录为后续迭代，不在本 Issue 扩散。
+
+整改后验证：真实 PG 3/3（含新增 FK 兜底/越权 403 审计/卡片口径/自然日边界断言）；回归 migrations/openapi/identity/dashboard/report 37 通过；ci_migrate_cycle ok；make lint 通过。

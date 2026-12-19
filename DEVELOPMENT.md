@@ -86,6 +86,15 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 仅本地和测试环境可调用 `POST /api/v1/alerts/{event_id}/notification-preview`。操作会保存验证记录，需要 CSRF、事件读取权限与同域策略权限。指定 P1/P2 合成事件，检查认领前后到期阶段、静默降级和关闭终止。验证记录不代表任何消息已发送。
 - 不接入真实渠道、不自动重放停机期间的通知。默认收件人、跨窗口追赶与恢复关闭竞态仍待批准。停用预览时保留记录，禁止通过删除历史强制降级。
 
+## S7-02 资源分组与响应、多维报表增强（#27）
+
+[计划](docs/plans/issue-27.md) 对应 FR-DASH-04/FR-RES-05/FR-RPT-04/FR-RPT-05。迁移 `0016_resource_groups` 依赖 `0015_maintenance_windows`，expand-only：`resource_groups` + `resource_group_members`（成员表 scope_id 双写落实复合 FK 同域兜底，设计 01:23）。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_resource_groups_report.py backend/tests/test_migrations.py backend/tests/test_openapi.py`。
+
+- 分组五路由复用 `resource.read/manage` 成对权限：写路径先可见性（404 掩码）后动作（403 + DENIED 审计）。成员必须同域未删除；组内仍有成员时删除返回 409，需先清空。软删组占用组名（契约 U(scope_id,name) 为全表约束），重名重建 409。
+- 工作台 `avg_response_seconds`：近 N 自然日首次认领落窗（业务时区日界、[start,end) 半开）、未认领排除、无样本 null；`days` 默认 7、范围 1–31。
+- 报表 `group_by` 多维聚合（day/severity/resource/group 组合 ≤3 维）：group 维逐组 `count(DISTINCT 事件)`，重叠分组各行不可跨组相加；`group_id/resource_id` 过滤同时作用于卡片计数、breakdown 与下钻（同口径同谓词）。
+- 回退：仅空数据环境可降级到 `0015_maintenance_windows`（有分组历史时迁移拒绝 DROP）；前端移除 `settings-resources` 视图注册即回归占位。
+
 ## S7-01 AM 维护窗口、逐目标 Silence 与对账（#26）
 
 [计划](docs/plans/issue-26.md) 对应 FR-GLOBAL-08。迁移 `0015_maintenance_windows` 依赖 `0014_audit_query_indexes`，expand-only：`maintenance_windows` + `maintenance_silences`。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_maintenance_windows.py backend/tests/test_migrations.py backend/tests/test_rules.py`（含真实 Alertmanager v0.28.1 Silence API；CI 提供沙箱，本机可用 docker `opspulse-am-sandbox`）。
