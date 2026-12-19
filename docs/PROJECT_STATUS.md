@@ -1,9 +1,9 @@
-# OpsPulse Monitor · 2026-12-19 研发简报
+# OpsPulse Monitor · 2026-12-20 研发简报
 
 ## 主线与活动任务
 
-- 本简报 as_of 2026-12-19，main 779196d。S5–S7 已阶段合入：[PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）、[PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24）、[PR #54](https://github.com/hutong236/OpsPulse_monitor/pull/54)（#29）、[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55)（#31）、[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56)（#26）、[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58)（#27）、[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60)（#30）与 [PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62)（#28）；PR #53、#57、#59、#61、#63 为文档同步。各合并提交的主线 CI 均通过（最新 run 50491980640）。main ruleset 要求单次 --admin 授权合入。
-- 当前无进行中的开发分支。S7 六项均已阶段合入（见任务队列）；后续候选 #32、#33 的代码依赖已合入 main，待指示后再建分支与计划。
+- 本简报 as_of 2026-12-20，main d8356ba（S8-01 已合入）。S5–S7 及 S8-01 已阶段合入：[PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）、[PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24）、[PR #54](https://github.com/hutong236/OpsPulse_monitor/pull/54)（#29）、[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55)（#31）、[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56)（#26）、[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58)（#27）、[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60)（#30）、[PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62)（#28）与 [PR #65](https://github.com/hutong236/OpsPulse_monitor/pull/65)（#32，merge commit d8356ba，主线 CI run 50503688103 通过）；PR #53、#57、#59、#61、#63、#64 为文档同步。各合并提交的主线 CI 均通过。main ruleset 要求单次 --admin 授权合入。
+- 活动分支：issue/33-feishu-channel-r2（[PR #66](https://github.com/hutong236/OpsPulse_monitor/pull/66)，head 407cc5f，CI 三 job 通过 run 50509914198，浏览器闭环验证通过，待单次合并授权）。S7 六项与 S8-01 均已阶段合入（见任务队列）。旧远程分支 issue/33-feishu-channel 因 rebase 被新分支取代，待清理。
 - 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程。此前记录的每小时本机巡检已不存在（2026-12-19 确认：本机自动化、crontab、LaunchAgents/LaunchDaemons 与运行进程中均无对应任务）。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
 
@@ -30,7 +30,9 @@ GitHub #7–34 均 open（截至 2026-12-19）。DONE 为零。#26、#27、#28�
 | #30 | TESTING | S7-05 候选先行：[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60) 已合入 984b385，主线 CI 通过（run 50477659472）。业务路由三条核心可用（scope 优先/默认兜底/冲突拒绝，真实 PG 6 用例 + 浏览器端到端）；两轮评审整改记录见 [计划](plans/issue-30.md)。最终验收挂 #25/#7 与 DD-05 |
 | #28 | TESTING | S7-03 候选先行：[PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62) 已合入 4dc956b，主线 CI 通过（run 50489450689）。COMPOUND 组合条件（and on(instance) 同资源 join）与规则 ID 维度审计筛选可用（真实 PG 用例 + 浏览器端到端）；三轮评审整改记录见 [计划](plans/issue-28.md)。最终验收挂 #25/#7 与 G10；promtool 仅下发/CI 环境强制 |
 | #31 | TESTING | S7-06 候选先行：[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55) 已合入 d367f35，主线 CI 通过（run 50453955973）。审计 actor/object 筛选、健康聚合、死信重放与运行日志流可用（后端 admin_ops 3 项 + 全量回归 45 项 + OpenAPI 5 项 + 前端 105 项 + 浏览器复核）；独立复审 changes_requested → 整改后 approved，记录见 [计划](plans/issue-31.md)。最终验收挂 #25/#7 |
-| #32–34 | BACKLOG | #32（依赖 #27、#31）与 #33（依赖 #30）的代码依赖已合入 main，尚无分支与计划，待指示排队；#33 真实外发验收受 DD-05 与供应商审批约束。#34 依赖 #26–#33 与 #7，待前序交付及生产评审 |
+| #32 | TESTING | S8-01 候选先行：[PR #65](https://github.com/hutong236/OpsPulse_monitor/pull/65) 已合入 d8356ba，主线 CI 通过（run 50503688103）。系统配置（版本 CAS + 审计 + 脱敏）、低健康引导、恢复时长与关闭原因分布可用（后端 20 例 + 前端 121 + 浏览器复核）；独立评审 approved、P2 整改，记录见 [计划](plans/issue-32.md)。最终验收挂 #25/#7；保留策略生效待 D10/DD-10 单独审批 |
+| #33 | TESTING | S8-02 候选先行：[PR #66](https://github.com/hutong236/OpsPulse_monitor/pull/66) 待合并授权（head 407cc5f，CI run 50509914198 三 job 通过）。飞书渠道适配器、引用脱敏、独立 TEST 测试发送与 verified 回写可用（后端 7 例 + 通知家族回归 + 前端 124 + 浏览器闭环）；独立评审 changes_requested → P0/P1/P2 整改完成，记录见 [计划](plans/issue-33.md)。最终验收挂 #25/#7 与供应商审批；错误码表待复核 |
+| #34 | BACKLOG | 依赖 #26–#33 与 #7。#26–#31、#32 已交付，#33 待合并授权；生产发布评审须等全部前序交付与生产审批（#7 的真实用户与业务决策、RPO/RTO、供应商与合规），当前不具备开工条件 |
 
 ## #19 验证记录
 
