@@ -65,3 +65,7 @@
 - 复审 risk 观察（DENIED 断言计数精度、审计嵌套连接池）记录知悉，≥ 方向断言安全。
 
 整改后验证：真实 PG 3/3；make lint 通过。
+
+### 终审（2026-12-19，结论 approved）
+
+终审针对 4f61e82（复审阻塞项 + P2 口径整改）核验全部通过：escaped_search 单点提取使口径分裂结构性不可再现（ESCAPE 子句与转义顺序匹配、空搜索统一 None 分支）；_filtered_event_counts 谓词与 _CARDS_SQL e CTE 逐字同构、调用点 keyword-only 传参向后兼容、combo 断言在 function 作用域 fixture 隔离下确定成立；DEVELOPMENT.md raw 口径限定与 r CTE/_filtered_raw_counts 实现一致（无 rid/gid）。无新引入问题。非阻塞观察：wildcard 断言判别力有限（结构性修复已独立核验）、真实 PG 3/3 声明按记录采信。终审记录由协调者补记，合并待用户单次授权。
