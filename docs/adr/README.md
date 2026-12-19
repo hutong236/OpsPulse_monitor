@@ -1,6 +1,6 @@
 # 架构与业务决策记录（ADR）
 
-> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04**（2026-12-18）、**批次 A**（D01、D08、DD-01、DD-02、DD-08、DD-09，2026-12-20，记录见 §9）**批次 B**（D02、D03、D05、D06、D07、DD-03，2026-12-20，记录见 §10）与批次 C 首项 **D09**（部署形态 K8s/Operator，2026-12-20，记录见 §11）已由仓库所有者 `hutong236` 批准为 Accepted 外，其余 6 项（D04、D10、DD-05、DD-06、DD-07、DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
+> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04**（2026-12-18）、**批次 A**（D01、D08、DD-01、DD-02、DD-08、DD-09，2026-12-20，记录见 §9）**批次 B**（D02、D03、D05、D06、D07、DD-03，2026-12-20，记录见 §10）与批次 C 首项 **D09**（部署形态 K8s/Operator，记录见 §11）及**批次 C 二次输入**（D04、DD-05、DD-06、DD-07 转 Accepted，DD-10 自监控渠道 EMAIL，2026-12-20，记录见 §12）已由仓库所有者 `hutong236` 批准外，其余 2 项（D10、DD-10）为部分批准保持 Proposed（供应商/合规、真实渠道与网络仍待）；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
 
 ## 1. 处理规则
 
@@ -13,7 +13,7 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | D01 | PostgreSQL/DB Session/独立Worker/Compose；相对JWT或独立队列，撤销、事务易实现但需控制DB负载；版本/许可证实测 | S0 #8/#10，技术/安全 | Accepted |
 | D02 | 默认不聚合，显式同域同源同资源同级别5分钟，AM inhibit；对比动态聚合，易验证但不覆盖复杂降噪；维护P1、静默前置 | S2/S4 #15/#18，产品/值班 | Accepted |
 | D03 | 同批完成率与关闭吞吐分离、raw接收日压缩率、零分母null；拒绝关闭/新增混算 | S6 #22/#23，产品/管理层 | Accepted |
-| D04 | 运行健康按活动源/人工及新鲜指标，归档与静默独立，关闭仍firing单列；避免误判恢复 | S1/S4 #13/#18，值班/应用负责人 | Proposed |
+| D04 | 运行健康按活动源/人工及新鲜指标，归档与静默独立，关闭仍firing单列；避免误判恢复 | S1/S4 #13/#18，值班/应用负责人 | Accepted |
 | D05 | 逻辑来源、未知隔离、P2兜底；比随机映射安全，增加待绑定工作 | S2 #14/#15，管理员/值班 | Accepted |
 | D06 | 新旧代次水位、活动期替换保留负责人，终态新代次另建，残留风险；对比自动重开，历史稳定但需水位保留 | S2/S4 #15/#18，产品/值班 | Accepted |
 | D07 | 静默不隐藏活动，连续区间结束提醒一次，恢复取消升级、待归档站内；避免告警风暴 | S5 #20/#21，产品/值班/管理员 | Accepted |
@@ -29,12 +29,12 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | DD-02 | Cookie Session/CSRF、成对(permission,scope)、epoch撤销，候选限流/时限；RLS第二防线待评估 | #10；S0安全评审 | Accepted |
 | DD-03 | 全批提交后202，2MiB/500条为候选；退避/精度/半开聚合窗口；真实AM v4兼容与边界 | #14、#15、#18；S2/S4 | Accepted |
 | DD-04 | 活动成员最高级别 / 创建级别在事件创建时固定；同 K 映射到不同级别一律冲突隔离，禁止不确定改写 | #15、#18、#21；2026-12-18 hutong236 批准 | Accepted |
-| DD-05 | 持久阶段意图、默认收件人、待归档收件人、恢复通知与关闭竞态、停机跨静默追赶；供应商幂等边界 | #20、#21、#30；S5前确认 | Proposed |
-| DD-06 | 审计与业务写角色职责分离，全局委派与session撤销；组合角色限制需安全及产品确认 | #10；S0 | Proposed |
-| DD-07 | 全量托管制品，真实外部fence/CAS，UNKNOWN阻断；对比仅DB租约，可避免迟到写但需适配器能力 | #12、#17；S1/S3，生产 #34 | Proposed |
+| DD-05 | 持久阶段意图、默认收件人、待归档收件人、恢复通知与关闭竞态、停机跨静默追赶；供应商幂等边界 | #20、#21、#30；S5前确认 | Accepted |
+| DD-06 | 审计与业务写角色职责分离，全局委派与session撤销；组合角色限制需安全及产品确认 | #10；S0 | Accepted |
+| DD-07 | 全量托管制品，真实外部fence/CAS，UNKNOWN阻断；对比仅DB租约，可避免迟到写但需适配器能力 | #12、#17；S1/S3，生产 #34 | Accepted |
 | DD-08 | 统一API比率0～1/null、JobAccepted、428/409、幂等24h候选；机器OpenAPI及TS契约验证 | #8、#9、#15；S0起 | Accepted |
 | DD-09 | Vue3/TS/Vite/Pinia/ECharts；组件库/图组件许可证、版本及性能待验证；不复用模拟HTML为生产代码 | #9、#24；S0/S6 | Accepted |
-| DD-10 | Compose开发、VM/K8s生产候选；RPO/RTO和真实渠道、合规/网络待批准，独立自监控 | #8、#20、#34；阶段评审 | Proposed（K8s/Operator 与 RPO/RTO 已批，§11；自监控渠道/合规/网络仍待） |
+| DD-10 | Compose开发、VM/K8s生产候选；RPO/RTO和真实渠道、合规/网络待批准，独立自监控 | #8、#20、#34；阶段评审 | Proposed（K8s/Operator、RPO/RTO、自监控渠道 EMAIL 已批，§11/§12；真实渠道/合规/网络仍待） |
 
 ## 4. 门槛分配
 
@@ -128,3 +128,22 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | 批准范围 | D09 整项 Accepted（开发文件适配器既有，生产适配器按 K8s/Operator 落地待实施）；RPO/RTO 数值与备份保留期作为批准值回填 [运行手册](../runbooks/production.md) 与 [ADR-021](ADR-021-production-deployment.md)，DD-T10 实测以此为准 |
 | 仍待输入 | D10 供应商/合规审批（状态保持 Proposed）；DD-10 独立自监控渠道、真实渠道/合规/网络；DD-05 默认收件人产品决策；DD-06 组合角色安全确认；DD-07 fence/CAS 适配器能力确认；D04 未列入批次 |
 | 边界 | 数值批准不等于实测达成：DD-T10 备份恢复演练按本数值执行并记录实测，未达标按 ADR-021 失败处置停发；本记录不关闭上述仍待项 |
+
+## 12. 批次 C 二次输入批准记录（2026-12-20）
+
+| 项 | 内容 |
+|---|---|
+| 决策 | D04、DD-05、DD-06、DD-07 → Accepted；DD-10 补充自监控渠道决定（整体仍 Proposed，供应商/合规/网络仍待） |
+| 批准人 | 仓库所有者 `hutong236` |
+| 日期 | 2026-12-20 |
+| 批准依据 | 会话内对代理拟定推荐指示"同意推荐"；推荐依据既有实现与证据（D04 #13/#18 已实现；DD-05 部分语义 #21/#30/#33 已交付；DD-06 审计分离已由 `audit_separation_violated` 强制；DD-07 fence/CAS 语义 S1/S3 已验证；DD-10 依托已批准 D09 K8s/Operator） |
+
+逐项要点：
+
+- **D04**：运行健康按活动源/人工与新鲜指标、归档与静默独立、关闭仍 firing 单列（#13/#18 已实现）。
+- **DD-05**：默认收件人=值班链当值成员（FIRST_ONCALL→SECOND_OWNER→P1/P2 逐级 MANAGER→P1 终点 APP_OWNER，沿用既有升级阈值）；待归档收件人=资源 owner_id、缺省 APP_OWNER、仅站内信；恢复通知=站内发原始收件人集合；不做停机自动补发；默认 ROUTES 不变。默认收件人推断与恢复通知为**实现待办**（新增 P2 Issue 排期，不阻塞 #34 其余项）。
+- **DD-06**：审计角色不得与业务角色同账号绑定（`audit_separation_violated` 已强制，实现与推荐一致）；admin 与 auditor 互斥由此覆盖；其余业务角色组合允许并存。
+- **DD-07**：生产配置写入由 K8s Operator 协调（CRD/sidecar 网桥提交，Operator 持写权），写入后回读实际对象摘要 CAS 核验，UNKNOWN 阻断发布；开发 Compose 文件适配器不变；Operator 适配器为新增实现 Issue。
+- **DD-10（部分）**：独立自监控=EMAIL 独立 SMTP 实例（P1 关键项待短信供应商审批后叠加）；出口沿用 allowlist/CIDR。真实渠道/合规/网络仍待，DD-10 整体保持 Proposed。
+
+边界：供应商/合规审批与真实渠道仍待线下记录；DD-05/DD-07 实现待办与镜像 digest 钉扎、psycopg 许可证评审为执行项；本记录不构成生产部署完成；D10 整体仍 Proposed（供应商/合规仍待）。
