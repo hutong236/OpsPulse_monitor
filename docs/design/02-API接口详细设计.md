@@ -54,7 +54,7 @@
 | MaintenanceWindow | id,scope_id,starts_at,ends_at,matcher,state,targets[{am_id,silence_id?,desired_state,applied_state,error_code?}],version |
 | Topology | id,scope_id,name,version,nodes[{id,name,type,health,layout,resource_ids[],version}],edges[{id,from_node_id,to_node_id,affected,version}] |
 | Summary | as_of,business_timezone,resource_total,health_rate|null,health_counts,active_total,muted_active,actionable_active,pending_archive,closed_source_active,trend[],risk_resources[],latest_alerts[] |
-| Report | window_start,window_end,as_of,timezone,created_count,closed_throughput,cohort_closed,completion_rate|null,raw_firing_count,new_event_raw_count,compression_rate|null,raw_pending,raw_dead_letter,settled,avg_response_seconds|null,high_severity_rate|null,avg_recovery_seconds|null,breakdowns[] |
+| Report | window_start,window_end,as_of,timezone,created_count,closed_throughput,cohort_closed,completion_rate|null,raw_firing_count,new_event_raw_count,compression_rate|null,raw_pending,raw_dead_letter,settled,avg_response_seconds|null,high_severity_rate|null,avg_recovery_seconds|null,recovery{avg_seconds|null,sample_count},close_reasons[{reason,count}],breakdowns[] |
 | Audit | id,actor_display?,actor_type,action,object_type,object_id?,scope_id?,result,request_id,occurred_at,before?,after?（脱敏） |
 | Job | id,type,object_id,status,attempt,available_at,started_at?,finished_at?,error_code?,detail?,version |
 
@@ -130,7 +130,7 @@
 | PUT /oncall-groups/{id}/members | V members[{contact_id,duty_role}] | 200 OncallGroup | contact.manage；全量替换同域 |
 | GET; POST /channels | Q kind,enabled；kind,name,credential_ref,endpoint_ref,enabled | 200 page<Channel>；201 Channel | channel.manage |
 | GET; PATCH; DELETE /channels/{id} | V 可变字段；V | 200 Channel；204 | channel.manage；配置epoch失效 |
-| POST /channels/{id}/test | I expected_epoch,test_contact_id | 202 JobAccepted | channel.manage；标TEST |
+| POST /channels/{kind}/test | I expected_epoch,test_contact_id | 202 JobAccepted | channel.manage；标TEST；kind 不存在 404，epoch 不符 409 |
 | GET; POST /notification-policies | Q scope_id；scope_id?,stage_routes[],recovery_enabled,enabled=false | 200 page<Policy>；201 Policy | policy.manage；默认全局授权 |
 | GET; PATCH; DELETE /notification-policies/{id} | V stage_routes,recovery_enabled,enabled；V | 200 Policy；204 | policy.manage；启用前预检 |
 | POST /notification-policies/{id}/validate | V expected_version | 200 CheckResult | policy.manage；冲突/缺渠道 |
@@ -155,13 +155,14 @@
 | PUT /topologies/{id}/nodes/{node_id}/resources | V resource_ids[] | 200 Node | topology.manage；复合域校验 |
 | GET /dashboard/summary | Q scope_id | 200 Summary | dashboard.read |
 | GET /reports/alerts | Q scope_id,start,end,severity,resource_id,group_by | 200 Report | report.read；预算及范围 |
-| GET /reports/alerts/drilldown | Q scope_id,start,end,metric,filters,page | 200 page<Alert> | report.read+alert.read；同口径 |
+| GET /reports/alerts/drilldown | Q scope_id,start,end,metric,filters,reason,page | 200 page<Alert> | report.read+alert.read；同口径 |
 | GET /reports/raw-deliveries | Q scope_id,start,end,bucket,cursor | 200 cursor<RawSummary> | raw.read；receipt_scope鉴权 |
 | GET /jobs/{id} | 无 | 200 Job | 按原任务动作及scope验证 |
 | GET /admin/health | Q integration_id? | 200 {queue_lag,dead_letters,integrations,notification_failures,drift,worker_heartbeat} | health.read |
 | GET /admin/dead-letters | Q type,scope_id,cursor | 200 cursor<DeadLetter> | job.replay范围 |
 | POST /admin/dead-letters/{id}/replay | I V reason | 202 JobAccepted | job.replay；沿用raw_id |
-| GET; PATCH /admin/settings | V settings patch | 200 {settings,version} | settings.manage；禁止明文秘密 |
+| GET; PATCH /admin/settings | V settings patch | 200 {settings,version,evaluation,retention,channel_secrets} | settings.manage；禁止明文秘密 |
+| GET /admin/settings/impact | Q low_health_threshold,retention_days（缺省取当前值） | 200 {low_health,retention} | settings.manage；影响预览只读 |
 | GET /admin/audit-logs | Q scope_id,actor,action,object,request_id,result,start,end,page | 200 page<Audit> | audit.read；脱敏 |
 | GET /admin/logs | Q component,level,request_id,start,end,cursor | 200 cursor<LogEntry> | health.read；脱敏 |
 
