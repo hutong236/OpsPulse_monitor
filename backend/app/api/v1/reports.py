@@ -69,6 +69,7 @@ def get_report_drilldown(
     page_size: int = Query(default=20, ge=1, le=100),
     group_id: UUID | None = None,
     resource_id: UUID | None = None,
+    reason: str | None = Query(default=None, max_length=24),
 ) -> Any:
     caller = require_user(request, write=False)
     return alerts_drilldown(
@@ -85,6 +86,7 @@ def get_report_drilldown(
         request_id=request_uuid(request),
         group_id=group_id,
         resource_id=resource_id,
+        reason=reason,
     )
 
 

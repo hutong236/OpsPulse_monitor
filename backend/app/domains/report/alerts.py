@@ -7,6 +7,8 @@
   人工事件与 RESOLVED 投递不参与；分母 0 返回 null。
 - 窗口内存在 PENDING/DEAD_LETTER 时 settled=false，比例标注暂定，不把未处理当已压缩。
 - 隔离/未绑定 raw 的 receipt_scope_id 为隔离范围，业务范围结果天然排除。
+- 恢复时长（FR-RPT-06）：窗口内首次恢复事件的 resolved_at−created_at 均值，未恢复排除，零样本 null；
+  关闭原因按 closed_at 落入窗口统计，NULL 单列为 UNKNOWN，下钻 metric=close_reason 同口径。
 """
 
 from __future__ import annotations
@@ -20,11 +22,15 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
 from app.core.failures import AppError
+from app.domains.alert.disposal import CLOSE_REASONS
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
 
 _MAX_WINDOW_DAYS = 31
-_METRICS = frozenset({"created", "closed", "cohort_closed"})
+_METRICS = frozenset({"created", "closed", "cohort_closed", "close_reason"})
+# 0009 之前关闭的事件没有结构化原因（close_reason IS NULL），报表中单列为“原因未知”。
+UNKNOWN_REASON = "UNKNOWN"
+_REASONS = frozenset(CLOSE_REASONS) | {UNKNOWN_REASON}
 _RAW_BUCKETS = (
     "PENDING",
     "NEW_EVENT",
@@ -89,7 +95,7 @@ _CARDS_SQL = text(
 _DRILL_SQL = {
     "created": """
         SELECT id, title, current_severity, created_severity, lifecycle_status,
-               source_type, resource_id, created_at, closed_at
+               source_type, resource_id, created_at, closed_at, close_reason, resolved_at
         FROM alert_events
         WHERE scope_id = CAST(:scope AS uuid)
           AND created_at >= CAST(:start AS timestamptz)
@@ -98,7 +104,7 @@ _DRILL_SQL = {
     """,
     "closed": """
         SELECT id, title, current_severity, created_severity, lifecycle_status,
-               source_type, resource_id, created_at, closed_at
+               source_type, resource_id, created_at, closed_at, close_reason, resolved_at
         FROM alert_events
         WHERE scope_id = CAST(:scope AS uuid)
           AND closed_at >= CAST(:start AS timestamptz)
@@ -107,13 +113,24 @@ _DRILL_SQL = {
     """,
     "cohort_closed": """
         SELECT id, title, current_severity, created_severity, lifecycle_status,
-               source_type, resource_id, created_at, closed_at
+               source_type, resource_id, created_at, closed_at, close_reason, resolved_at
         FROM alert_events
         WHERE scope_id = CAST(:scope AS uuid)
           AND created_at >= CAST(:start AS timestamptz)
           AND created_at < CAST(:end AS timestamptz)
           AND closed_at IS NOT NULL
           AND closed_at <= now()
+          {extra}
+    """,
+    "close_reason": """
+        SELECT id, title, current_severity, created_severity, lifecycle_status,
+               source_type, resource_id, created_at, closed_at, close_reason, resolved_at
+        FROM alert_events
+        WHERE scope_id = CAST(:scope AS uuid)
+          AND closed_at >= CAST(:start AS timestamptz)
+          AND closed_at < CAST(:end AS timestamptz)
+          AND ((CAST(:reason AS text) = 'UNKNOWN' AND close_reason IS NULL)
+               OR close_reason = CAST(:reason AS text))
           {extra}
     """,
 }
@@ -219,6 +236,16 @@ def alerts_report(
             if dimensions
             else []
         )
+        # FR-RPT-06：恢复时长与关闭原因分布，过滤条件与卡片同口径。
+        recovery_avg, recovered, reasons = _recovery_and_reasons(
+            conn,
+            scope_id,
+            start,
+            end,
+            severity=severity,
+            group_id=group_id,
+            resource_id=resource_id,
+        )
     settled = buckets["pending"] == 0 and buckets["dead_letter"] == 0
     return {
         "as_of": as_of,
@@ -233,6 +260,8 @@ def alerts_report(
         "high_created_count": high_created,
         "high_created_ratio": _ratio(high_created, created),
         "breakdown": breakdown,
+        "recovery": {"avg_seconds": recovery_avg, "sample_count": recovered},
+        "close_reasons": reasons,
         "raw_firing_count": firing,
         "new_event_raw_count": new_event,
         "compression_rate": _ratio(firing - new_event, firing),
@@ -256,6 +285,7 @@ def alerts_drilldown(
     request_id: UUID,
     group_id: UUID | None = None,
     resource_id: UUID | None = None,
+    reason: str | None = None,
 ) -> dict[str, Any]:
     # 下钻需 report.read 与 alert.read 成对同时成立（设计 02 §3）。
     _require(engine, caller, scope_id, request_id, "report.drilldown", "report.read")
@@ -263,6 +293,7 @@ def alerts_drilldown(
         _deny(engine, caller, request_id, "report.drilldown", "alert_event")
     if metric not in _METRICS:
         raise AppError(422, "VALIDATION_ERROR", details={"field": "metric", "reason": "invalid"})
+    reason = _reason(metric, reason)
     _validate_window(start, end)
     severity = _severity(severity)
     extra = "AND created_severity = CAST(:severity AS text)" if severity else ""
@@ -287,6 +318,7 @@ def alerts_drilldown(
             "severity": severity,
             "rid": resource_id,
             "gid": group_id,
+            "reason": reason,
             "limit": page_size,
             "offset": offset,
         }
@@ -647,6 +679,91 @@ def _breakdown(
     return items
 
 
+_RECOVERY_SQL = """
+    SELECT
+        avg(extract(epoch FROM (e.resolved_at - e.created_at)))
+            FILTER (WHERE e.resolved_at >= CAST(:start AS timestamptz)
+                      AND e.resolved_at < CAST(:end AS timestamptz)) AS avg_seconds,
+        count(*) FILTER (WHERE e.resolved_at >= CAST(:start AS timestamptz)
+                          AND e.resolved_at < CAST(:end AS timestamptz)) AS recovered
+    FROM alert_events e
+    WHERE e.scope_id = CAST(:scope AS uuid){filter}
+"""
+
+_CLOSE_REASON_SQL = """
+    SELECT COALESCE(e.close_reason, 'UNKNOWN') AS reason, count(*) AS total
+    FROM alert_events e
+    WHERE e.scope_id = CAST(:scope AS uuid)
+      AND e.closed_at >= CAST(:start AS timestamptz)
+      AND e.closed_at < CAST(:end AS timestamptz){filter}
+    GROUP BY 1
+"""
+
+
+def _event_filter(severity: str | None, group_id: UUID | None, resource_id: UUID | None) -> str:
+    """事件侧过滤片段（别名 e）：severity 按 created_severity，group/resource 与卡片同口径。"""
+    extra = ""
+    if severity:
+        extra += " AND e.created_severity = CAST(:severity AS text)"
+    if resource_id is not None:
+        extra += " AND e.resource_id = CAST(:rid AS uuid)"
+    if group_id:
+        extra += (
+            " AND EXISTS (SELECT 1 FROM resource_group_members mx"
+            " WHERE mx.resource_id = e.resource_id AND mx.group_id = CAST(:gid AS uuid))"
+        )
+    return extra
+
+
+def _recovery_and_reasons(
+    conn: Connection,
+    scope_id: UUID,
+    start: datetime,
+    end: datetime,
+    *,
+    severity: str | None,
+    group_id: UUID | None,
+    resource_id: UUID | None,
+) -> tuple[float | None, int, list[dict[str, Any]]]:
+    """FR-RPT-06（PRD §5.4.8）：恢复时长取窗口内首次恢复事件（resolved_at 落入窗口）的
+    resolved_at−created_at 均值，未恢复排除、零样本 null。关闭原因按 closed_at 落入窗口统计，
+    NULL 单列为原因未知。单事件的 resolved_at 即首次恢复时间（RECOVERED 后新代次另建事件）。"""
+    params = {
+        "scope": str(scope_id),
+        "start": start,
+        "end": end,
+        "severity": severity,
+        "rid": resource_id,
+        "gid": group_id,
+    }
+    extra = _event_filter(severity, group_id, resource_id)
+    recovery = conn.execute(text(_RECOVERY_SQL.format(filter=extra)), params).mappings().one()
+    reasons = [
+        {"reason": row["reason"], "count": int(row["total"])}
+        for row in conn.execute(text(_CLOSE_REASON_SQL.format(filter=extra)), params).mappings()
+    ]
+    reasons.sort(key=lambda item: (-item["count"], item["reason"]))
+    avg_seconds = recovery["avg_seconds"]
+    return (
+        None if avg_seconds is None else round(float(avg_seconds), 1),
+        int(recovery["recovered"]),
+        reasons,
+    )
+
+
+def _reason(metric: str, value: str | None) -> str | None:
+    """原因下钻必须带合法 reason（UNKNOWN 表示 close_reason IS NULL）；其他指标不接受 reason。"""
+    if metric != "close_reason":
+        if value is not None and value != "":
+            raise AppError(
+                422, "VALIDATION_ERROR", details={"field": "reason", "reason": "not_applicable"}
+            )
+        return None
+    if value is None or value not in _REASONS:
+        raise AppError(422, "VALIDATION_ERROR", details={"field": "reason", "reason": "invalid"})
+    return value
+
+
 def _alert_item(row: Any, caller: Principal, scope_id: UUID) -> dict[str, Any]:
     item = dict(row)
     # 与告警列表 _visible 同口径：人工事件在无 resource.read 时隐藏资源字段。
@@ -661,6 +778,8 @@ def _alert_item(row: Any, caller: Principal, scope_id: UUID) -> dict[str, Any]:
         "resource_id": item["resource_id"],
         "created_at": item["created_at"],
         "closed_at": item["closed_at"],
+        "close_reason": item["close_reason"],
+        "resolved_at": item["resolved_at"],
     }
 
 

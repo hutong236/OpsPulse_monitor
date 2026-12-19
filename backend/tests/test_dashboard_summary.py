@@ -346,3 +346,71 @@ def test_summary_performance_baseline(notify):
     assert body["resource_total"] == 7
     # 运行门槛 P95≤3s 的本地单次基准（非容量承诺）
     assert elapsed < 3.0
+
+
+def test_low_health_guidance_follows_configured_threshold(notify):
+    """FR-DASH-08：健康率低于阈值时触发引导；阈值取自系统配置；无资源范围为 null。"""
+    from tests.test_admin_ops import _fresh_client, _login_as
+    from tests.test_identity_security import PASSWORD
+
+    env = notify
+    grant_dashboard(env, env["scope_a"])
+    make_resource(env, "guidance-normal", status="NORMAL")
+    # 严重资源用证据路径造数（与 test_r01 同法）：工作台与资源列表共享同一有效状态口径
+    make_resource(env, "guidance-critical", status="UNKNOWN", evidence=evidence("P1"))
+
+    # 缺省阈值 0.8：scope_a 含严重资源，健康率低于阈值 → 触发
+    body = summary(env)
+    rate = body["health_rate"]
+    assert rate is not None and rate < 0.8
+    assert body["low_health"] == {"threshold": 0.8, "triggered": True}
+
+    # 与卡片下钻同口径：引导链接到资源列表 status=CRITICAL，计数与列表一致
+    critical = env["client"].get(
+        "/api/v1/resources",
+        params={"scope_id": env["scope_a"], "status": "CRITICAL", "page_size": "1"},
+    )
+    assert critical.status_code == 200, critical.text
+    assert critical.json()["total"] >= 1
+
+    # 阈值可配：低于实际健康率不触发；等于实际健康率（严格小于）不触发；高于则触发
+    admin_client = _fresh_client(env)
+    csrf = _login_as(admin_client, "root.admin", PASSWORD)["csrf_token"]
+    lowered = admin_client.patch(
+        "/api/v1/admin/settings",
+        json={"low_health_threshold": 0.0},
+        headers=_headers(csrf, 0),
+    )
+    assert lowered.status_code == 200, lowered.text
+    assert summary(env)["low_health"] == {"threshold": 0.0, "triggered": False}
+    exact = admin_client.patch(
+        "/api/v1/admin/settings",
+        json={"low_health_threshold": rate},
+        headers=_headers(csrf, 1),
+    )
+    assert exact.status_code == 200, exact.text
+    assert summary(env)["low_health"] == {"threshold": rate, "triggered": False}
+    raised = admin_client.patch(
+        "/api/v1/admin/settings",
+        json={"low_health_threshold": 1.0},
+        headers=_headers(csrf, 2),
+    )
+    assert raised.status_code == 200, raised.text
+    assert summary(env)["low_health"] == {"threshold": 1.0, "triggered": rate < 1.0}
+
+    # 无任何资源的 scope：health_rate 与引导均为 null
+    empty_scope = str(uuid4())
+    with env["engine"].begin() as db:
+        db.execute(
+            text("""INSERT INTO scopes(id,code,name,kind,enabled)
+            VALUES (:id,'dash-guidance-empty','引导空范围','BUSINESS',true)"""),
+            {"id": empty_scope},
+        )
+        db.execute(
+            text(
+                "INSERT INTO role_scopes(role_id,scope_id) VALUES (:role,:scope) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            {"role": env["duty_role_id"], "scope": empty_scope},
+        )
+    assert summary(env, empty_scope)["low_health"] is None

@@ -9,13 +9,14 @@ import {
 import ConfigView from "../domains/notifications/ConfigView.vue";
 import InboxView from "../domains/notifications/InboxView.vue";
 import AuditView from "../domains/admin/AuditView.vue";
-import MaintenanceView from "../domains/maintenance/MaintenanceView.vue";
-import DashboardView from "../domains/dashboard/DashboardView.vue";
-import ReportsView from "../domains/reports/ReportsView.vue";
 import HealthView from "../domains/admin/HealthView.vue";
-import TopologyView from "../domains/topology/TopologyView.vue";
 import RolesView from "../domains/admin/RolesView.vue";
+import SystemSettingsView from "../domains/admin/SystemSettingsView.vue";
 import UsersView from "../domains/admin/UsersView.vue";
+import DashboardView from "../domains/dashboard/DashboardView.vue";
+import MaintenanceView from "../domains/maintenance/MaintenanceView.vue";
+import ReportsView from "../domains/reports/ReportsView.vue";
+import TopologyView from "../domains/topology/TopologyView.vue";
 import AlertDetailView from "../domains/alerts/AlertDetailView.vue";
 import AlertsView from "../domains/alerts/AlertsView.vue";
 import IntegrationsView from "../domains/integrations/IntegrationsView.vue";
@@ -45,6 +46,7 @@ const deliveredViews = {
   "settings-users": UsersView,
   "settings-roles": RolesView,
   "settings-audit": AuditView,
+  "settings-system": SystemSettingsView,
   "settings-maintenance": MaintenanceView,
   "settings-integrations": IntegrationsView,
   resources: ResourcesView,

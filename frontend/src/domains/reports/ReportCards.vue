@@ -16,9 +16,33 @@ function percent(rate: number | null | undefined): string {
   return `${Math.round(rate * 10000) / 100}%`;
 }
 
+function duration(seconds: number | null | undefined): string {
+  if (seconds == null) return "暂无样本";
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} 分钟`;
+  if (minutes < 60 * 48) return `${(minutes / 60).toFixed(1)} 小时`;
+  return `${(minutes / 60 / 24).toFixed(1)} 天`;
+}
+
+// FR-RPT-06：原因未知（UNKNOWN）对应后端 close_reason IS NULL 的关闭事件。
+const REASON_LABEL: Record<string, string> = {
+  RESOLVED_CONFIRMED: "恢复确认",
+  FALSE_POSITIVE: "误报",
+  DUPLICATE: "重复",
+  KNOWN_ISSUE: "已知问题",
+  OTHER: "其他",
+  UNKNOWN: "原因未知",
+};
+
 const settledText = computed(() =>
   props.report.settled ? "已结算" : "含待处理/死信，比例暂定",
 );
+
+const recoveryHint = computed(() => {
+  const recovery = props.report.recovery;
+  if (recovery == null) return "";
+  return `窗口内首次恢复 ${recovery.sample_count} 例`;
+});
 
 const cards = computed(() => [
   {
@@ -55,6 +79,13 @@ const cards = computed(() => [
     hint: `创建时高等级 ${props.report.high_created_count} ÷ ${props.report.created_count}`,
     value: percent(props.report.high_created_ratio),
     metric: "created",
+  },
+  {
+    key: "avg_recovery_seconds",
+    label: "平均恢复时长",
+    hint: recoveryHint.value,
+    value: duration(props.report.recovery?.avg_seconds),
+    metric: "",
   },
 ]);
 </script>
@@ -104,6 +135,40 @@ const cards = computed(() => [
           :data-bucket="bucket"
         >
           {{ bucket }}: {{ count }}
+        </li>
+      </ul>
+    </section>
+    <section data-section="close-reasons">
+      <h3>关闭原因分布（按关闭日）</h3>
+      <p
+        v-if="(props.report.close_reasons?.length ?? 0) === 0"
+        data-field="no-close-reasons"
+      >
+        当前窗口没有关闭事件
+      </p>
+      <ul
+        v-else
+        data-list="close-reasons"
+      >
+        <li
+          v-for="item in props.report.close_reasons"
+          :key="item.reason"
+          :data-reason="item.reason"
+        >
+          <router-link
+            data-action="reason-drill"
+            :to="{
+              path: '/reports',
+              query: {
+                scope_id: props.scopeId,
+                start: props.window.start,
+                end: props.window.end,
+                metric: 'close_reason',
+                reason: item.reason,
+              },
+            }"
+          >{{ REASON_LABEL[item.reason] ?? item.reason }}</router-link>
+          : {{ item.count }}
         </li>
       </ul>
     </section>

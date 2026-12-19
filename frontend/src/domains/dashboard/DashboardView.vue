@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
+import HealthGuidance from "./HealthGuidance.vue";
 import LatestAlerts from "./LatestAlerts.vue";
 import RiskList from "./RiskList.vue";
 import SummaryCards from "./SummaryCards.vue";
@@ -119,6 +120,10 @@ async function load(): Promise<void> {
       description="当前范围还没有可显示的摘要"
     />
     <template v-if="summary">
+      <HealthGuidance
+        :summary="summary"
+        :scope-id="scopeId"
+      />
       <SummaryCards
         :summary="summary"
         :scope-id="scopeId"

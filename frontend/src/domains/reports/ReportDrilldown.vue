@@ -14,7 +14,22 @@ const METRIC_LABEL: Record<string, string> = {
   created: "按创建时间",
   closed: "按关闭时间",
   cohort_closed: "当日创建且已关闭",
+  close_reason: "按关闭原因",
 };
+
+// FR-RPT-06：原因下钻；UNKNOWN 表示后端 close_reason IS NULL（原因未知单列）。
+const REASONS: Array<{ value: string; label: string }> = [
+  { value: "RESOLVED_CONFIRMED", label: "恢复确认" },
+  { value: "FALSE_POSITIVE", label: "误报" },
+  { value: "DUPLICATE", label: "重复" },
+  { value: "KNOWN_ISSUE", label: "已知问题" },
+  { value: "OTHER", label: "其他" },
+  { value: "UNKNOWN", label: "原因未知" },
+];
+
+const CLOSE_REASON_LABEL: Record<string, string> = Object.fromEntries(
+  REASONS.map((reason) => [reason.value, reason.label]),
+);
 
 const STATUS_LABEL: Record<DrillItem["lifecycle_status"], string> = {
   FIRING: "触发中",
@@ -31,6 +46,7 @@ const props = defineProps<{
 }>();
 const metric = ref("created");
 const severity = ref("");
+const reason = ref("");
 const groupFilter = ref("");
 const resourceFilter = ref("");
 const page = ref(1);
@@ -43,6 +59,10 @@ let controller: AbortController | null = null;
 onMounted(() => {
   const metricQuery = route.query.metric;
   if (typeof metricQuery === "string" && metricQuery in METRIC_LABEL) metric.value = metricQuery;
+  const reasonQuery = route.query.reason;
+  if (typeof reasonQuery === "string" && REASONS.some((item) => item.value === reasonQuery)) {
+    reason.value = reasonQuery;
+  }
   void load();
 });
 
@@ -55,12 +75,19 @@ watch(
   },
 );
 
+watch(
+  () => route.query.reason,
+  (value) => {
+    if (typeof value === "string" && value !== reason.value) reason.value = value;
+  },
+);
+
 watch([() => props.scopeId, () => props.window.start, () => props.window.end], () => {
   page.value = 1;
   void load();
 });
 
-watch([metric, severity, groupFilter, resourceFilter], () => {
+watch([metric, severity, reason, groupFilter, resourceFilter], () => {
   page.value = 1;
   void load();
 });
@@ -85,6 +112,7 @@ async function load(): Promise<void> {
       page_size: "20",
     });
     if (severity.value) params.set("severity", severity.value);
+    if (metric.value === "close_reason" && reason.value) params.set("reason", reason.value);
     if (groupFilter.value.trim()) params.set("group_id", groupFilter.value.trim());
     if (resourceFilter.value.trim()) params.set("resource_id", resourceFilter.value.trim());
     const body = await api.request<DrillPage>(`/api/v1/reports/alerts/drilldown?${params}`, {
@@ -138,6 +166,23 @@ async function load(): Promise<void> {
         </option>
       </select>
     </label>
+    <label
+      v-if="metric === 'close_reason'"
+    >
+      关闭原因
+      <select
+        v-model="reason"
+        data-field="reason"
+      >
+        <option
+          v-for="item in REASONS"
+          :key="item.value"
+          :value="item.value"
+        >
+          {{ item.label }}
+        </option>
+      </select>
+    </label>
     <label>
       资源分组 ID
       <input
@@ -175,6 +220,7 @@ async function load(): Promise<void> {
           <th>状态</th>
           <th>创建时间</th>
           <th>关闭时间</th>
+          <th>关闭原因</th>
         </tr>
       </thead>
       <tbody>
@@ -195,6 +241,9 @@ async function load(): Promise<void> {
           <td>{{ new Date(item.created_at).toLocaleString() }}</td>
           <td>
             {{ item.closed_at ? new Date(item.closed_at).toLocaleString() : "—" }}
+          </td>
+          <td data-field="close-reason">
+            {{ item.close_reason == null ? "原因未知" : (CLOSE_REASON_LABEL[item.close_reason] ?? item.close_reason) }}
           </td>
         </tr>
       </tbody>

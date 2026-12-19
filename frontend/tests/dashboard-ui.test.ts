@@ -15,12 +15,13 @@ const SCOPE = "00000000-0000-4000-8000-0000000000a1";
 const RESOURCE = "00000000-0000-4000-8000-0000000000b1";
 const EVENT = "00000000-0000-4000-8000-0000000000c1";
 
-function summary() {
+function summary(lowHealth: { threshold: number; triggered: boolean } | null = null) {
   return {
     as_of: "2026-12-18T02:10:00Z",
     business_timezone: "Asia/Shanghai",
     resource_total: 4,
     health_rate: null,
+    low_health: lowHealth,
     active_total: 2,
     muted_active: 1,
     actionable_active: 1,
@@ -237,5 +238,47 @@ describe("dashboard ui", () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("alert-detail");
     expect(router.currentRoute.value.params.eventId).toBe(EVENT);
+  });
+
+  it("shows low-health guidance with consistent drill links when triggered", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/dashboard/summary")) {
+        return json(summary({ threshold: 0.8, triggered: true }));
+      }
+      return json({}, 404);
+    });
+    const { wrapper } = await mountDashboard(fetchMock as unknown as typeof fetch);
+
+    const guidance = wrapper.find('[data-section="health-guidance"]');
+    expect(guidance.exists()).toBe(true);
+    expect(guidance.find('[data-field="guidance-text"]').text()).toContain("80%");
+    const critical = guidance.find('a[data-action="guidance-critical"]');
+    expect(critical.attributes("href")).toContain("/resources");
+    expect(critical.attributes("href")).toContain(`scope_id=${SCOPE}`);
+    expect(critical.attributes("href")).toContain("status=CRITICAL");
+    const unresolved = guidance.find('a[data-action="guidance-unresolved"]');
+    expect(unresolved.attributes("href")).toContain("/alerts");
+    expect(unresolved.attributes("href")).toContain("lifecycle=FIRING,PROCESSING");
+  });
+
+  it("hides the guidance when the threshold is not triggered or health is unknown", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/dashboard/summary")) {
+        return json(summary({ threshold: 0.8, triggered: false }));
+      }
+      return json({}, 404);
+    });
+    const { wrapper } = await mountDashboard(fetchMock as unknown as typeof fetch);
+    expect(wrapper.find('[data-section="health-guidance"]').exists()).toBe(false);
+
+    const nullFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/dashboard/summary")) return json(summary(null));
+      return json({}, 404);
+    });
+    const rerendered = await mountDashboard(nullFetch as unknown as typeof fetch);
+    expect(rerendered.wrapper.find('[data-section="health-guidance"]').exists()).toBe(false);
   });
 });

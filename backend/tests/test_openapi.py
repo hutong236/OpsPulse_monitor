@@ -116,6 +116,8 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/admin/dead-letters",
         "/api/v1/admin/dead-letters/{raw_id}/replay",
         "/api/v1/admin/logs",
+        "/api/v1/admin/settings",
+        "/api/v1/admin/settings/impact",
         "/api/v1/maintenance-windows",
         "/api/v1/maintenance-windows/preview",
         "/api/v1/maintenance-windows/{window_id}",

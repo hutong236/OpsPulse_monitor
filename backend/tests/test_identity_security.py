@@ -110,6 +110,7 @@ def reset_identity(url: str) -> None:
                     config_artifacts,
                     integration_scopes,
                     prom_clusters,
+                    system_settings,
                     idempotency_keys,
                     audit_logs,
                     sessions,
