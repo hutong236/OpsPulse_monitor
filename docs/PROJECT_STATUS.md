@@ -4,7 +4,7 @@
 
 - 本简报 as_of 2026-12-19，main 779196d。S5–S7 已阶段合入：[PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）、[PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24）、[PR #54](https://github.com/hutong236/OpsPulse_monitor/pull/54)（#29）、[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55)（#31）、[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56)（#26）、[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58)（#27）、[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60)（#30）与 [PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62)（#28）；PR #53、#57、#59、#61、#63 为文档同步。各合并提交的主线 CI 均通过（最新 run 50491980640）。main ruleset 要求单次 --admin 授权合入。
 - 当前无进行中的开发分支。S7 六项均已阶段合入（见任务队列）；后续候选 #32、#33 的代码依赖已合入 main，待指示后再建分支与计划。
-- 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程。每小时本机巡检的启用状态待确认：2026-12-19 核验时，ZCode 当前工作区自动化、用户 crontab、LaunchAgents/LaunchDaemons 与运行进程中均未发现巡检任务。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
+- 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程。此前记录的每小时本机巡检已不存在（2026-12-19 确认：本机自动化、crontab、LaunchAgents/LaunchDaemons 与运行进程中均无对应任务）。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
 
 ## 任务队列
