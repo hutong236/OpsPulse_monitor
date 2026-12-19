@@ -121,6 +121,10 @@ class _SeedEnv:
                 self.process.wait(timeout=5)
             except Exception:
                 self.process.kill()
+                try:
+                    self.process.wait(timeout=5)
+                except Exception:
+                    pass
 
 
 def _start_tcp_relay(listen_host: str, listen_port: int, target_port: int):
@@ -215,7 +219,7 @@ def _spawn_sandbox(tmp_path: Path) -> tuple[Popen[bytes], Path]:
         tmp_path / "alertmanager.log",
     )
     _wait_https(TEST_IP, AM_PORT, certs / "ca.pem", "/-/healthy")
-    return process, certs
+    return process, certs / "ca.pem"
 
 
 def _bootstrap_env(env: _SeedEnv) -> None:
@@ -327,7 +331,12 @@ def _seed_env(migrated_database_url: str, tmp_path: Path) -> _SeedEnv:
     else:
         process, ca_file = _spawn_sandbox(tmp_path)
         env = _SeedEnv(migrated_database_url, ca_file, process)
-    _bootstrap_env(env)
+    try:
+        _bootstrap_env(env)
+    except BaseException:
+        # 引导失败必须回收 AM 进程，否则端口泄漏连坐整个 suite。
+        env.close()
+        raise
     return env
 
 
