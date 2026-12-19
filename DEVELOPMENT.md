@@ -95,6 +95,8 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - AM 手工 silence 不自动同步。已有/在途事件保留，不保证补齐未投递，未知恢复不伪造。
 - end 提交后在 confirm 完成前中断的窗口停在 ENDING：同键重放直接返回当前状态，实际收敛由 Worker 对账的 ENDING 分支补确认，不以平台时钟宣布结束。
 - 回退：仅空数据环境可降级到 `0014_audit_query_indexes`（有维护历史时迁移拒绝 DROP）；前端移除 `settings-maintenance` 视图注册即回归占位。
+- 幂等重放语义：同窗口同 Idempotency-Key 的 retry/end 已执行过时，重放直接返回当前状态（不因 If-Match 版本差异返回 409）；权限校验先于重放，越权仍为 404。
+- 测试前置：维护套件依赖真实 AM v0.28.1 与 loopback 别名（CI Linux 提供 `ip` 工具；本机 macOS 需 docker 沙箱 `opspulse-am-sandbox` 加 `OPSPULSE_MAINTENANCE_AM_EXTERNAL=1` 与非 loopback `OPSPULSE_MAINTENANCE_AM_HOST`），完整套件以 CI 为准。
 
 ## 前端骨架（S0-02，不是生产完成）
 

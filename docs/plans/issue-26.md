@@ -70,3 +70,7 @@
 - **非阻塞项同步处置**：retry/end 幂等重放查询上移到版本/状态校验之前（重放只读、状态离开白名单后同键仍可重放）；`_audit_denied` 对不存在的 scope 记 `scope_id=NULL`（防 audit_logs FK → 500）；reconcile 隔离分支补 `maintenance_reconcile_*_failed` 日志；前端 create/retry/end 幂等键改为按「一次提交意图」生成并复用（超时重试走服务端重放）；DEVELOPMENT.md 补 ENDING 中断收敛路径说明。
 - 复审的既有观察项（list/preview 对无效 scope 的语义、前端键复用、reconcile 可观测性）中后两者已在本轮修掉；无效 scope 项已通过 NULL 审计防御消除 500 陷阱。
 - 终修后验证：维护套件 10/10（含扩展 DENIED 断言）；前端 vitest 109/109、vue-tsc、eslint；`make lint` 通过。
+
+### 终审（2026-12-19，结论 approved）
+
+终审针对 25d3ab9（复审阻塞项修复 + 非阻塞处置）核验 6 项全部落地并有实证：DENIED 断言恢复扩展经独立脚本在真实 PG 实测（list/preview/masked GET/masked retry 各恰 +1，强于测试的 >=）；_Replayed 重放路径实测（重放优先于版本/状态校验、只读退出不新增 SUCCESS 审计、越权者用已重放键仍 404 掩码——权限校验先于重放）；_audit_denied NULL 防御实测（不存在 scope 记 NULL 不再 FK 500）；reconcile 日志不改控制流；前端 key 复用与 vitest 兼容（109/109）；无新引入问题。合并与主线 CI 由协调者按单次授权执行：PR #56 → main 36de9ef，main CI run 50461108732 三 job 通过。终审非阻塞建议（重放忽略 expected_version 的 API 文档说明、维护套件 CI 环境前置注明）已随 docs PR 一并补入 DEVELOPMENT.md。
