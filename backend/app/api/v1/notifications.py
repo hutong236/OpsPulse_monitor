@@ -132,6 +132,20 @@ def draft_scoped_policy(request: Request, body: schemas.NotificationPolicyDraft)
 
 
 @router.get(
+    "/notification-policies",
+    response_model=list[schemas.NotificationPolicyState],
+    operation_id="notification_policy_list_scoped",
+)
+def list_scoped_policies(request: Request, scope_id: UUID | None = None) -> Any:
+    return policy.list_policies(
+        current_engine(request),
+        require_user(request, write=False),
+        scope_id=scope_id,
+        request_id=request_uuid(request),
+    )
+
+
+@router.get(
     "/notification-policies/{policy_id}",
     response_model=schemas.NotificationPolicyState,
     operation_id="notification_policy_get_scoped",
@@ -161,7 +175,7 @@ def validate_scoped_policy(request: Request, policy_id: UUID) -> Any:
 
 @router.post(
     "/notification-policies/{policy_id}/enable",
-    response_model=schemas.NotificationPolicyEnable,
+    response_model=schemas.NotificationPolicyState,
     operation_id="notification_policy_enable",
 )
 def enable_scoped_policy(request: Request, policy_id: UUID) -> Any:
@@ -175,7 +189,7 @@ def enable_scoped_policy(request: Request, policy_id: UUID) -> Any:
 
 @router.post(
     "/notification-policies/{policy_id}/disable",
-    response_model=schemas.NotificationPolicyEnable,
+    response_model=schemas.NotificationPolicyState,
     operation_id="notification_policy_disable",
 )
 def disable_scoped_policy(request: Request, policy_id: UUID) -> Any:

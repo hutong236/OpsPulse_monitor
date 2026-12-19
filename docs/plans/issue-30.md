@@ -40,3 +40,15 @@
 ## 复核记录
 
 （实现与独立审查后填写）
+
+### 独立评审整改（2026-12-19，评审结论 changes_requested → 已整改）
+
+评审对象 d47ec67（首轮 CI run 50473960175 三 job 绿）。三项 P1 与 P2 处置：
+
+- **P1-1**：escalation preview 路由解析改用 `event.scope_id`（原误用 API 查询参数，与 stages 落库口径不一致），并在循环外一次解析；补判别测试（不传 scope_id 预检 → stages.channels 用策略路由 INBOX 覆盖常量 WECOM+SMS）。
+- **P1-2**：`get_policy` 读取授权收紧与写侧同口径（scope 策略严格成对、默认策略任一 policy.manage 持有、404 掩码）。
+- **P1-3**：前端 loadPolicy 改只读（新增 `GET /notification-policies?scope_id=` 列表端点）；enable/disable 响应统一 `NotificationPolicyState`（消除前端响应形状错配崩溃）；启用按钮禁用条件绑定 latest 草稿存在性。
+- **P2-1/2**：stage_routes/snapshot 改 JSONB；补不可变 trigger（UPDATE/DELETE 拒绝，0011 前例同款）。**P2-3**：DEVELOPMENT S7-05 章节与本复核记录补齐（含 /scoped 子路径偏离声明）。**P2-4**：scope-vs-default 判别断言（并存时 scope 事件走 WECOM 而非默认 INBOX）、preview 判别测试。**P2-5**：解析移出 stage 循环。**P2-6**：scope_id 部分唯一索引防并发首建双行。**P2-7**（TOCTOU）记录为管理操作可接受风险。
+- **声明修正**：enable 的"CAS 乐观"实为行锁实现（无 expected_version 入参），语义等价；POLICY_CONFLICT 的 IntegrityError→409 路径在单 policy 模型下为防御性代码（不可达），保留并声明。
+
+整改后验证：真实 PG 5/5（新增 preview 判别与 scope 优先判别）；回归 notifications/escalation/openapi/migrations/identity 通过；前端 TS/eslint/vitest 通过。

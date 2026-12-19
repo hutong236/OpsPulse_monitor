@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision = "0017_notification_routing"
 down_revision = "0016_resource_groups"
@@ -50,6 +51,14 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("enabled AND scope_id IS NULL"),
     )
+    # scope 唯一（NULL 不参与）：防并发首建同 scope 双行。
+    op.create_index(
+        "uq_notification_policies_scope",
+        "notification_policies",
+        ["scope_id"],
+        unique=True,
+        postgresql_where=sa.text("scope_id IS NOT NULL"),
+    )
     op.create_index(
         "ix_notification_policies_scope",
         "notification_policies",
@@ -61,10 +70,10 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("policy_id", sa.Uuid(), nullable=False),
         sa.Column("number", sa.BigInteger(), nullable=False),
-        sa.Column("stage_routes", sa.JSON(), nullable=False),
+        sa.Column("stage_routes", postgresql.JSONB(), nullable=False),
         sa.Column("recovery_enabled", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column("content_hash", sa.Text(), nullable=False),
-        sa.Column("snapshot", sa.JSON(), nullable=False),
+        sa.Column("snapshot", postgresql.JSONB(), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -105,6 +114,20 @@ def upgrade() -> None:
         ["policy_version_id"],
     )
 
+    # 版本不可变（设计 01:49）：UPDATE/DELETE 一律拒绝（0011 前例同款）。
+    op.execute("""
+    CREATE FUNCTION immutable_policy_scope_version() RETURNS trigger AS $$
+    BEGIN
+        RAISE EXCEPTION 'policy_scope_versions 是不可变版本表，拒绝 %', TG_OP;
+    END;
+    $$ LANGUAGE plpgsql
+    """)
+    op.execute("""
+    CREATE TRIGGER immutable_policy_scope_version
+    BEFORE UPDATE OR DELETE ON policy_scope_versions
+    FOR EACH ROW EXECUTE FUNCTION immutable_policy_scope_version()
+    """)
+
 
 def downgrade() -> None:
     op.execute("""
@@ -128,9 +151,12 @@ def downgrade() -> None:
         "notification_policies",
         type_="foreignkey",
     )
+    op.drop_index("uq_notification_policies_scope", table_name="notification_policies")
     op.drop_index("ix_notification_policies_scope", table_name="notification_policies")
     op.drop_index("uq_notification_policies_enabled_default", table_name="notification_policies")
     op.drop_index("uq_notification_policies_enabled_scope", table_name="notification_policies")
     # psv→policies 的 policy_id FK 随 psv 表删除，无残留依赖。
+    op.execute("DROP TRIGGER immutable_policy_scope_version ON policy_scope_versions")
+    op.execute("DROP FUNCTION immutable_policy_scope_version()")
     op.drop_table("policy_scope_versions")
     op.drop_table("notification_policies")

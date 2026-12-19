@@ -20,17 +20,14 @@ const policy = ref<{
 const policyNotice = ref("");
 
 async function loadPolicy(): Promise<void> {
+  // 只读加载：不在此创建草稿（空路由策略违背"无收件人不显示就绪"语义）。
   if (!api || !scope.value) return;
   try {
-    const created = await api.request<{ policy_id: string }>("/api/v1/notification-policies/scoped", {
-      method: "POST",
-      body: {
-        scope_id: scope.value,
-        stage_routes: {},
-        recovery_enabled: true,
-      },
-    });
-    policy.value = await api.request(`/api/v1/notification-policies/${created.policy_id}`);
+    const items = await api.request<
+      { id: string; enabled: boolean; active_number: number | null; latest_number: number | null }[]
+    >(`/api/v1/notification-policies?scope_id=${scope.value}`);
+    policy.value = items[0] ?? null;
+    policyNotice.value = policy.value ? "" : "当前业务域没有策略草稿。";
   } catch (error) {
     policyNotice.value = error instanceof Error ? error.message : "策略加载失败";
   }
@@ -240,7 +237,7 @@ async function save(){
           :disabled="busy"
           @click="loadPolicy"
         >
-          加载/创建策略
+          加载策略
         </button>
         <p
           v-if="policy"
@@ -265,7 +262,7 @@ async function save(){
             v-if="policy && !policy.enabled"
             type="button"
             data-action="policy-enable"
-            :disabled="policy.can_enable === false"
+            :disabled="policy.latest_number == null"
             @click="policyAction('enable')"
           >
             启用

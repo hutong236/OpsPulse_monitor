@@ -271,6 +271,43 @@ def test_scope_policy_overrides_and_default_fallback(notify) -> None:
     )
     assert disabled.status_code == 200
 
+    # scope 优先判别：默认策略（INBOX）启用中，scope 策略（WECOM）覆盖 scope_a 事件
+    with env["engine"].begin() as db:
+        db.execute(
+            text(
+                """INSERT INTO channels(kind, enabled, credential_ref, endpoint_ref,
+            config_epoch, verified_epoch)
+            VALUES ('WECOM', true, 'secret://test/wecom', 'https://wecom.example',
+                1, 1)
+            ON CONFLICT (kind) DO UPDATE SET enabled = true,
+                credential_ref = EXCLUDED.credential_ref,
+                endpoint_ref = EXCLUDED.endpoint_ref,
+                config_epoch = EXCLUDED.config_epoch,
+                verified_epoch = EXCLUDED.verified_epoch"""
+            )
+        )
+    wecom_routes = {
+        "initial": {"P1": ["WECOM"]},
+        "escalation": {"P1_UNCLAIMED_5": {"FIRST_ONCALL": ["WECOM"]}},
+    }
+    wecom_created = _draft(client, csrf, scope_id, routes=wecom_routes)
+    assert wecom_created.status_code == 201
+    wecom_id = wecom_created.json()["policy_id"]
+    enabled_w = client.post(
+        f"/api/v1/notification-policies/{wecom_id}/enable", headers=_headers(csrf)
+    )
+    assert enabled_w.status_code == 200, enabled_w.text
+    event_s = create_event(notify, "P1")
+    delivery.plan(env["engine"], event_s, UUID(env["u1"]["id"]))
+    with env["engine"].connect() as db:
+        channels_s = set(
+            db.scalars(
+                text("SELECT channel_kind FROM notification_jobs WHERE event_id = :e"),
+                {"e": event_s},
+            )
+        )
+    assert channels_s == {"WECOM"}  # scope 优先于默认（判别性断言）
+
     # scope 无策略 → 默认兜底：scope_b 事件 route 用默认策略 INBOX
     event_b = create_event_b(env)
     delivery.plan(env["engine"], event_b, UUID(env["u2"]["id"]))
@@ -515,6 +552,58 @@ def test_missing_channel_blocks_enable_and_epoch_invalidation(notify) -> None:
     assert validate.status_code == 200
     assert any("EMAIL_UNVERIFIED" in issue for issue in validate.json()["issues"])
     assert validate.json()["can_enable"] is False
+
+
+def test_preview_uses_policy_routes_by_event_scope(notify) -> None:
+    """P1-1 回归：escalation preview 路由解析键用事件 scope（非 API 查询参数）。"""
+    env = notify
+    _grant(env, ["policy.manage"])
+    client = env["client"]
+    csrf = env["csrf"]
+    scope_id = env["scope_a"]
+
+    with env["engine"].begin() as db:
+        db.execute(
+            text(
+                """INSERT INTO notification_groups(scope_id, user_id, role)
+        SELECT :scope, :user, 'FIRST_ONCALL'"""
+            ),
+            {"scope": scope_id, "user": env["u1"]["id"]},
+        )
+    routes = {
+        "initial": {"P1": ["INBOX"]},
+        "escalation": {"P1_UNCLAIMED_5": {"FIRST_ONCALL": ["INBOX"]}},
+    }
+    created = _draft(client, csrf, scope_id, routes=routes)
+    assert created.status_code == 201
+    enabled = client.post(
+        f"/api/v1/notification-policies/{created.json()['policy_id']}/enable",
+        headers=_headers(csrf),
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    event = create_event(notify, "P1")
+    # created 回退 10 分钟：P1_UNCLAIMED_5 到期进入 due 集合
+    with env["engine"].begin() as db:
+        db.execute(
+            text(
+                "UPDATE alert_events SET created_at = now() - interval '10 minutes' "
+                "WHERE id = :e"
+            ),
+            {"e": event},
+        )
+    # 不传 scope_id（评审指出的缺陷场景）：preview 仍按事件 scope 解析策略
+    preview = client.post(f"/api/v1/alerts/{event}/notification-preview", headers=_headers(csrf))
+    assert preview.status_code == 200, preview.text
+    with env["engine"].connect() as db:
+        stages = db.execute(
+            text("SELECT stage, channels, roles FROM notification_stages WHERE event_id = :e"),
+            {"e": event},
+        ).all()
+    by_stage = {row[0]: (row[1], row[2]) for row in stages}
+    # P1_UNCLAIMED_5 策略路由（roles 映射 INBOX）覆盖常量 WECOM+SMS（判别性）
+    assert by_stage["P1_UNCLAIMED_5"][0] == ["INBOX"]
+    assert by_stage["P1_UNCLAIMED_5"][1] == {"FIRST_ONCALL": ["INBOX"]}
 
 
 def test_forbidden_and_default_policy_audit_scope_null(notify) -> None:

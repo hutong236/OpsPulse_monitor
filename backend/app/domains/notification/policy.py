@@ -252,6 +252,58 @@ def create_or_draft(
     }
 
 
+def list_policies(
+    engine: Engine, caller: Principal, *, scope_id: UUID | None, request_id: UUID
+) -> dict[str, Any]:
+    """加载（只读）：scope 策略要求成对权限，默认策略要求任一 policy.manage。"""
+    if scope_id is not None:
+        visible = allows(caller, "policy.manage", scope_id)
+    else:
+        visible = any(p == "policy.manage" for p, _ in caller.grant_pairs)
+    if not visible:
+        raise AppError(404, "NOT_FOUND")
+    with engine.connect() as conn:
+        rows = (
+            conn.execute(
+                text(
+                    """SELECT p.id, p.scope_id, p.enabled, p.version, p.created_at,
+               v.id AS active_version_id, v.number AS active_number,
+               v.stage_routes, v.recovery_enabled, v.content_hash,
+               (SELECT max(number) FROM policy_scope_versions
+                    WHERE policy_id = p.id) AS latest_number
+        FROM notification_policies p
+        LEFT JOIN policy_scope_versions v ON v.id = p.active_version_id
+        WHERE (CAST(:scope AS uuid) IS NOT DISTINCT FROM p.scope_id)
+        ORDER BY p.created_at DESC"""
+                ),
+                {"scope": str(scope_id) if scope_id else None},
+            )
+            .mappings()
+            .all()
+        )
+    items = []
+    for row in rows:
+        routes = row["stage_routes"]
+        if isinstance(routes, str):
+            routes = json.loads(routes)
+        items.append(
+            {
+                "id": row["id"],
+                "scope_id": row["scope_id"],
+                "enabled": bool(row["enabled"]),
+                "version": int(row["version"]),
+                "created_at": row["created_at"],
+                "active_version_id": row["active_version_id"],
+                "active_number": int(row["active_number"]) if row["active_number"] else None,
+                "stage_routes": routes,
+                "recovery_enabled": row["recovery_enabled"],
+                "content_hash": row["content_hash"],
+                "latest_number": int(row["latest_number"]) if row["latest_number"] else None,
+            }
+        )
+    return {"items": items}
+
+
 def get_policy(
     engine: Engine, caller: Principal, policy_id: UUID, request_id: UUID
 ) -> dict[str, Any]:
@@ -287,12 +339,14 @@ def get_policy(
             )
     if row is None:
         raise AppError(404, "NOT_FOUND")
+    # 读取授权与写侧同口径（设计 07:22）：scope 策略严格成对，默认策略要求
+    # 任一 policy.manage 持有；不可见对象 404 掩码。
     scope_id = row["scope_id"]
-    if scope_id is not None and not (
-        allows(caller, "policy.manage", scope_id)
-        or allows(caller, "policy.manage", None)
-        or any(p == "policy.manage" for p, _ in caller.grant_pairs)
-    ):
+    if scope_id is not None:
+        visible = allows(caller, "policy.manage", scope_id)
+    else:
+        visible = any(p == "policy.manage" for p, _ in caller.grant_pairs)
+    if not visible:
         raise AppError(404, "NOT_FOUND")
     routes = row["stage_routes"] if row["active_version_id"] else None
     if isinstance(routes, str):
@@ -463,7 +517,7 @@ def enable_policy(
             "POLICY_CONFLICT",
             details={"reason": "another_enabled_policy_same_scope"},
         ) from exc
-    return {"policy_id": policy_id, "enabled": True, "active_version_id": str(latest["id"])}
+    return get_policy(engine, caller, policy_id, request_id)
 
 
 def disable_policy(
@@ -496,7 +550,7 @@ def disable_policy(
             )
     except IntegrityError as exc:
         raise AppError(409, "VERSION_CONFLICT") from exc
-    return {"policy_id": policy_id, "enabled": False}
+    return get_policy(engine, caller, policy_id, request_id)
 
 
 _ACTIVE_POLICY_SQL = text(

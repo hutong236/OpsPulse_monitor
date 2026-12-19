@@ -86,6 +86,16 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 仅本地和测试环境可调用 `POST /api/v1/alerts/{event_id}/notification-preview`。操作会保存验证记录，需要 CSRF、事件读取权限与同域策略权限。指定 P1/P2 合成事件，检查认领前后到期阶段、静默降级和关闭终止。验证记录不代表任何消息已发送。
 - 不接入真实渠道、不自动重放停机期间的通知。默认收件人、跨窗口追赶与恢复关闭竞态仍待批准。停用预览时保留记录，禁止通过删除历史强制降级。
 
+## S7-05 业务级通知路由与策略增强（#30）
+
+[计划](docs/plans/issue-30.md) 对应 FR-NOTIFY-05。迁移 `0017_notification_routing` 依赖 `0016_resource_groups`，expand-only：`notification_policies`（默认策略 scope_id NULL）+ `policy_scope_versions`（不可变版本：数据库 trigger 拒绝 UPDATE/DELETE）+ `notification_jobs.policy_version_id`。部分唯一索引保证每 scope 至多一个启用、默认至多一个启用。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_notification_routing.py backend/tests/test_notifications.py backend/tests/test_migrations.py`。
+
+- 路由解析（`resolve_initial`/`resolve_stage`）：业务 scope 启用策略优先、默认兜底、均无回退内置常量（无策略时行为与未部署一致）。stage_routes 结构与常量同构（initial 按 severity→channels；escalation 按 stage→role→channels），键缺失回退常量。
+- 策略生命周期：scoped 草稿（`POST /notification-policies/scoped`，乐观版本号，409 VERSION_CONFLICT）→ validate（渠道 verified/引用角色组完整，实时拦截漂移）→ enable/disable（行锁 + 部分唯一索引兜底，冲突 409 POLICY_CONFLICT）。全部 `policy.manage` 成对；默认策略属全局配置，任一 policy.manage 持有者可管理（审计 scope_id=NULL）；读取 404 掩码与写侧同口径。
+- 偏离声明：`POST /notification-policies` 同路径已被 #21 epoch 草稿占用（API 兼容），scoped 创建走 `/scoped` 子路径；oncall-groups 实体与渠道实例模型沿用 #20 交付不重建。
+- retry 审计 `policy_version_stale` 标注：任务所用策略版本非当前启用版本时为 true（显式重解语义）；门禁仍限 simulated+test/local，不越 DD-05（外发禁）。
+- 回退：仅空数据环境可降级到 `0016_resource_groups`（先斩 active_version 循环 FK，按序删 psv→policies）；路由解析无策略即回退常量，前端移除策略区块即回归。
+
 ## S7-02 资源分组与响应、多维报表增强（#27）
 
 [计划](docs/plans/issue-27.md) 对应 FR-DASH-04/FR-RES-05/FR-RPT-04/FR-RPT-05。迁移 `0016_resource_groups` 依赖 `0015_maintenance_windows`，expand-only：`resource_groups` + `resource_group_members`（成员表 scope_id 双写落实复合 FK 同域兜底，设计 01:23）。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_resource_groups_report.py backend/tests/test_migrations.py backend/tests/test_openapi.py`。

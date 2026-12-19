@@ -150,14 +150,19 @@ def preview(
                 dict(params, lo=anchor, hi=current.hi),
             )
         # 路由决策（FR-NOTIFY-05）：策略启用优先，键缺失回退常量 ROLES。
+        # 解析键用事件 scope（与 notification_stages 落库口径一致），非 API 查询参数。
         from app.domains.notification.policy import resolve_stage
+
+        _resolved_by_stage: dict[str, Any] = {}
+        for stage in due:
+            resolved_stage = resolve_stage(db, event.scope_id, stage)
+            if resolved_stage is not None:
+                _resolved_by_stage[stage] = resolved_stage[0]
 
         for stage, when in due.items():
             muted = stage != "MUTE_END" and any(i.lo <= when < i.hi for i in intervals)
-            resolved_stage = resolve_stage(db, scope_id, stage)
-            if resolved_stage is not None:
-                resolved_roles, _stage_version_id = resolved_stage
-                roles = resolved_roles
+            if stage in _resolved_by_stage:
+                roles = _resolved_by_stage[stage]
             else:
                 roles = ROLES.get(stage, {})
             channels = list(ROUTES[severity])
