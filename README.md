@@ -60,4 +60,4 @@ main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控
 | [需求到Issue追溯](docs/ISSUE_MAP.md) | 63项FR唯一映射 |
 | [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策及独立ADR文件 |
 
-[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务仅 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（#26–#33 候选均已交付合入 main；Phase 1 并行基线已交付合入 main（b69c0b4）——合成容量基准/运维手册候选骨架/部署 ADR 草案；正式生产发布评审待批次 C 相关外部输入（部署选型/RPO-RTO/供应商合规/五角色 UAT；批次 A/B 已批准，ADR 登记 §9/§10））。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
+[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务仅 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（#26–#33 候选均已交付合入 main；Phase 1 并行基线已交付合入 main（b69c0b4）——合成容量基准/运维手册候选骨架/部署 ADR 草案；正式生产发布评审待供应商/合规审批、独立自监控渠道、DD-05/DD-06/DD-07 确认与五角色 UAT（部署形态 K8s/Operator 与 RPO/RTO/保留数值已批准，批次 A/B + D09 见 ADR 登记 §9/§10/§11））。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。

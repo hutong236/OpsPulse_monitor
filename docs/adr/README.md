@@ -1,6 +1,6 @@
 # 架构与业务决策记录（ADR）
 
-> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04**（2026-12-18）、**批次 A**（D01、D08、DD-01、DD-02、DD-08、DD-09，2026-12-20，记录见 §9）与**批次 B**（D02、D03、D05、D06、D07、DD-03，2026-12-20，记录见 §10）已由仓库所有者 `hutong236` 批准为 Accepted 外，其余 7 项（D04、D09、D10、DD-05、DD-06、DD-07、DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
+> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04**（2026-12-18）、**批次 A**（D01、D08、DD-01、DD-02、DD-08、DD-09，2026-12-20，记录见 §9）**批次 B**（D02、D03、D05、D06、D07、DD-03，2026-12-20，记录见 §10）与批次 C 首项 **D09**（部署形态 K8s/Operator，2026-12-20，记录见 §11）已由仓库所有者 `hutong236` 批准为 Accepted 外，其余 6 项（D04、D10、DD-05、DD-06、DD-07、DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
 
 ## 1. 处理规则
 
@@ -18,8 +18,8 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | D06 | 新旧代次水位、活动期替换保留负责人，终态新代次另建，残留风险；对比自动重开，历史稳定但需水位保留 | S2/S4 #15/#18，产品/值班 | Accepted |
 | D07 | 静默不隐藏活动，连续区间结束提醒一次，恢复取消升级、待归档站内；避免告警风暴 | S5 #20/#21，产品/值班/管理员 | Accepted |
 | D08 | 五角色范围、权限S0，拓扑P0 S6；避免后补隔离，代价为基建前置 | S0/S6 #10/#24，产品/安全 | Accepted |
-| D09 | 开发文件适配器，生产K8s/Operator/代理待选；所有外部写必须可靠栅栏与核验 | S1/S3 #12/#17 开发，生产 #34 | Proposed |
-| D10 | 容量、保留、RPO/RTO、供应商和合规按实测/审批；4C8G40G非承诺 | S0锁基准、S5沙箱 #20、S8 #34生产 | Proposed |
+| D09 | 开发文件适配器，生产K8s/Operator/代理待选；所有外部写必须可靠栅栏与核验 | S1/S3 #12/#17 开发，生产 #34 | Accepted |
+| D10 | 容量、保留、RPO/RTO、供应商和合规按实测/审批；4C8G40G非承诺 | S0锁基准、S5沙箱 #20、S8 #34生产 | Proposed（RPO≤5min/RTO≤30min/备份保留30天已批，§11；供应商/合规仍待） |
 
 ## 3. 详细设计细化决策（DD）
 
@@ -34,7 +34,7 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | DD-07 | 全量托管制品，真实外部fence/CAS，UNKNOWN阻断；对比仅DB租约，可避免迟到写但需适配器能力 | #12、#17；S1/S3，生产 #34 | Proposed |
 | DD-08 | 统一API比率0～1/null、JobAccepted、428/409、幂等24h候选；机器OpenAPI及TS契约验证 | #8、#9、#15；S0起 | Accepted |
 | DD-09 | Vue3/TS/Vite/Pinia/ECharts；组件库/图组件许可证、版本及性能待验证；不复用模拟HTML为生产代码 | #9、#24；S0/S6 | Accepted |
-| DD-10 | Compose开发、VM/K8s生产候选；RPO/RTO和真实渠道、合规/网络待批准，独立自监控 | #8、#20、#34；阶段评审 | Proposed |
+| DD-10 | Compose开发、VM/K8s生产候选；RPO/RTO和真实渠道、合规/网络待批准，独立自监控 | #8、#20、#34；阶段评审 | Proposed（K8s/Operator 与 RPO/RTO 已批，§11；自监控渠道/合规/网络仍待） |
 
 ## 4. 门槛分配
 
@@ -116,3 +116,15 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 - **DD-03**：全批提交成功后 202、2MiB/500 条候选边界、超 6 位小数保留原文拒绝（#14 已实现并有负例）。
 
 边界：本批次不改变 D04（未列入任何批次）与批次 C 项（D09/D10/DD-05/DD-06/DD-07/DD-10，需外部输入）状态；#25 MVP 集成验收仍按计划执行，本批准不替代 #25 验收；候选数值（5 分钟、2MiB/500 等）调整按 §1 变更流程。
+
+## 11. 批次 C 部分输入批准记录（2026-12-20）
+
+| 项 | 内容 |
+|---|---|
+| 决策 | 批次 C 首项 D09 Accepted；D10/DD-10 数值部分批准并回填 runbook 与 ADR-021 |
+| 批准人 | 仓库所有者 `hutong236` |
+| 日期 | 2026-12-20 |
+| 提供输入 | RPO ≤ 5 min；RTO ≤ 30 min；备份保留 30 天；生产部署形态 = K8s/Operator |
+| 批准范围 | D09 整项 Accepted（开发文件适配器既有，生产适配器按 K8s/Operator 落地待实施）；RPO/RTO 数值与备份保留期作为批准值回填 [运行手册](../runbooks/production.md) 与 [ADR-021](ADR-021-production-deployment.md)，DD-T10 实测以此为准 |
+| 仍待输入 | D10 供应商/合规审批（状态保持 Proposed）；DD-10 独立自监控渠道、真实渠道/合规/网络；DD-05 默认收件人产品决策；DD-06 组合角色安全确认；DD-07 fence/CAS 适配器能力确认；D04 未列入批次 |
+| 边界 | 数值批准不等于实测达成：DD-T10 备份恢复演练按本数值执行并记录实测，未达标按 ADR-021 失败处置停发；本记录不关闭上述仍待项 |
