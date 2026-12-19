@@ -692,6 +692,23 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/channels/{kind}/test": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Test Channel */
+        readonly post: operations["channel_test_send"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/contacts": {
         readonly parameters: {
             readonly query?: never;
@@ -2695,23 +2712,26 @@ export type components = {
             readonly created: number;
             readonly key: components["schemas"]["BreakdownKey"];
         };
-        /** ChannelInfo */
+        /**
+         * ChannelInfo
+         * @description 渠道输出：引用为掩码（设计 02 credential_ref_masked），不套输入 pattern。
+         */
         readonly ChannelInfo: {
             /** Config Epoch */
             readonly config_epoch: number;
             /** Credential Ref */
-            readonly credential_ref: string;
+            readonly credential_ref?: string | null;
             /** Enabled */
             readonly enabled: boolean;
             /** Endpoint Ref */
-            readonly endpoint_ref: string;
+            readonly endpoint_ref?: string | null;
             /**
              * Kind
              * @enum {string}
              */
-            readonly kind: "WECOM" | "SMS" | "EMAIL";
+            readonly kind: "WECOM" | "SMS" | "EMAIL" | "FEISHU";
             /** Verified Epoch */
-            readonly verified_epoch: number | null;
+            readonly verified_epoch?: number | null;
         };
         /** ChannelInput */
         readonly ChannelInput: {
@@ -2725,7 +2745,28 @@ export type components = {
              * Kind
              * @enum {string}
              */
-            readonly kind: "WECOM" | "SMS" | "EMAIL";
+            readonly kind: "WECOM" | "SMS" | "EMAIL" | "FEISHU";
+        };
+        /** ChannelTestAccepted */
+        readonly ChannelTestAccepted: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            readonly job_id: string;
+        };
+        /**
+         * ChannelTestInput
+         * @description 测试发送：显式联系人与渠道 epoch 前置（设计 02：标TEST，独立任务）。
+         */
+        readonly ChannelTestInput: {
+            /** Expected Epoch */
+            readonly expected_epoch: number;
+            /**
+             * Test Contact Id
+             * Format: uuid
+             */
+            readonly test_contact_id: string;
         };
         /** ChannelSecretRef */
         readonly ChannelSecretRef: {
@@ -8749,6 +8790,79 @@ export interface operations {
             };
             /** @description Precondition Required */
             readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly channel_test_send: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+            };
+            readonly path: {
+                readonly kind: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ChannelTestInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ChannelTestAccepted"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

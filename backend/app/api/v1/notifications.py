@@ -237,6 +237,30 @@ def put_channel(
     )
 
 
+@router.post(
+    "/channels/{kind}/test",
+    response_model=schemas.ChannelTestAccepted,
+    status_code=202,
+    operation_id="channel_test_send",
+)
+def test_channel(
+    request: Request,
+    kind: str,
+    body: schemas.ChannelTestInput,
+    key: str = Header(alias="Idempotency-Key", min_length=1, max_length=200),
+) -> Any:
+    return config.test_channel(
+        current_engine(request),
+        require_user(request, write=True),
+        request_uuid(request),
+        kind=kind,
+        expected_epoch=body.expected_epoch,
+        test_contact_id=body.test_contact_id,
+        key=key,
+        ttl=current_settings(request).idempotency_ttl_seconds,
+    )
+
+
 @router.get("/contacts", response_model=schemas.ContactsPage, operation_id="notification_contacts")
 def contacts(
     request: Request,

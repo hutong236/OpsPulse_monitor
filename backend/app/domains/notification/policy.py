@@ -33,7 +33,7 @@ from app.domains.notification.escalation import ROLES as STAGE_ROLES
 _ALL_ROLE_NAMES = frozenset(role for mapping in STAGE_ROLES.values() for role in mapping)
 
 _SEVERITIES = frozenset({"P1", "P2", "P3", "P4"})
-_CHANNELS = frozenset({"WECOM", "SMS", "EMAIL", "INBOX"})
+_CHANNELS = frozenset({"WECOM", "SMS", "EMAIL", "INBOX", "FEISHU"})
 _INITIAL_STAGES = frozenset({"INITIAL"})
 
 

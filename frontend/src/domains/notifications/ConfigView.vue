@@ -56,7 +56,7 @@ async function policyAction(action: "validate" | "enable" | "disable"): Promise<
   }
 }
 
-const kinds = ["WECOM","SMS","EMAIL"] as const;
+const kinds = ["WECOM","SMS","EMAIL","FEISHU"] as const;
 const roles = ["FIRST_ONCALL","SECOND_OWNER","MANAGER","APP_OWNER"] as const;
 const api = inject(apiClientKey, null);
 const session = useSessionStore();

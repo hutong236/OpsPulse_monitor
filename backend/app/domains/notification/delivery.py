@@ -154,7 +154,11 @@ def claim(engine: Engine, *, simulation: bool = False) -> Lease | None:
 
 
 def start(engine: Engine, job: Lease) -> bool:
-    """Commit SENDING before adapter work. Local inbox delivery is one transaction."""
+    """Commit SENDING before adapter work. Local inbox delivery is one transaction.
+
+    TEST 测试任务（event_id IS NULL，stage='TEST'）不关联告警事件：仅校验渠道启用与
+    显式联系人，独立执行，不产生真实告警事件（设计 05 §4）。
+    """
     with engine.begin() as conn:
         row = conn.execute(
             text("""SELECT * FROM notification_jobs WHERE id=:id AND status='LEASED'
@@ -163,6 +167,33 @@ def start(engine: Engine, job: Lease) -> bool:
         ).first()
         if row is None:
             return False
+        if row.event_id is None:
+            enabled = conn.scalar(
+                text("SELECT enabled FROM channels WHERE kind=:kind"),
+                {"kind": row.channel_kind},
+            )
+            contact = conn.scalar(
+                text("SELECT 1 FROM contacts WHERE user_id=:u AND enabled"),
+                {"u": row.recipient_user_id},
+            )
+            if not enabled or not contact:
+                _transition(conn, job.id, "CANCELLED")
+                return False
+            attempt = conn.scalar(
+                text("""UPDATE notification_jobs SET status='SENDING',
+                attempt_count=attempt_count+1,version=version+1
+                WHERE id=:id AND lease_until>clock_timestamp() RETURNING attempt_count"""),
+                {"id": job.id},
+            )
+            if not attempt:
+                return False
+            conn.execute(
+                text("""INSERT INTO notification_attempts
+                (job_id,attempt_no,lease_token,provider_key) VALUES (:id,:attempt,:token,:key)"""),
+                {"id": job.id, "attempt": attempt, "token": job.token, "key": row.provider_key},
+            )
+            _log(conn, job.id, row.scope_id, "SENDING")
+            return True
         event = conn.execute(
             text("""SELECT title,lifecycle_status,notification_muted
             FROM alert_events WHERE id=:id FOR UPDATE"""),
@@ -214,11 +245,15 @@ def start(engine: Engine, job: Lease) -> bool:
 def finish(engine: Engine, job: Lease, outcome: str) -> bool:
     """Only synthetic adapters are available. Never claim a simulated delivery was sent."""
     with engine.begin() as conn:
-        attempt = conn.scalar(
-            text("""SELECT attempt_count FROM notification_jobs
+        attempt = (
+            conn.execute(
+                text("""SELECT attempt_count,stage,channel_kind FROM notification_jobs
             WHERE id=:id AND simulated AND status='SENDING' AND lease_token=:token
             AND lease_until>clock_timestamp() FOR UPDATE"""),
-            {"id": job.id, "token": job.token},
+                {"id": job.id, "token": job.token},
+            )
+            .mappings()
+            .first()
         )
         if not attempt:
             return False
@@ -227,10 +262,22 @@ def finish(engine: Engine, job: Lease, outcome: str) -> bool:
         _result(conn, job.token, outcome)
         if outcome == "ACCEPTED":
             _transition(conn, job.id, "SIMULATED")
+            if attempt.stage == "TEST":
+                # TEST 任务发送成功即视为该渠道配置已验证（E2E-13 预检闭环）。
+                conn.execute(
+                    text("UPDATE channels SET verified_epoch = config_epoch WHERE kind = :kind"),
+                    {"kind": attempt.channel_kind},
+                )
         elif outcome == "AMBIGUOUS":
             _transition(conn, job.id, "UNKNOWN", outcome)
-        elif outcome == "RETRYABLE_NOT_ACCEPTED" and attempt < 5:
-            _transition(conn, job.id, "RETRY_WAIT", outcome, (30, 120, 600, 1800)[attempt - 1])
+        elif outcome == "RETRYABLE_NOT_ACCEPTED" and attempt["attempt_count"] < 5:
+            _transition(
+                conn,
+                job.id,
+                "RETRY_WAIT",
+                outcome,
+                (30, 120, 600, 1800)[attempt["attempt_count"] - 1],
+            )
         else:
             _transition(conn, job.id, "FAILED", outcome)
         return True
