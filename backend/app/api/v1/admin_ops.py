@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -90,6 +91,8 @@ def list_run_logs(
     component: str | None = Query(default=None, max_length=32),
     level: str | None = Query(default=None, max_length=8),
     request_id: UUID | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
     cursor: str | None = Query(default=None, max_length=512),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> Any:
@@ -99,8 +102,10 @@ def list_run_logs(
         caller,
         component=component,
         level=level,
+        request_id_filter=request_id,
+        start=start,
+        end=end,
         cursor=cursor,
         limit=limit,
         request_id=request_uuid(request),
-        request_id_filter=request_id,
     )

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -62,11 +63,13 @@ _LOGS_SQL = text(
                COALESCE(error_code, step) AS message, checked_at AS occurred_at,
                CAST(id AS text) AS id_key
         FROM integration_checks
-        WHERE result <> 'SUCCESS'
+        WHERE result = 'FAIL'
           AND (CAST(:component AS text) IS NULL
                OR 'integration' = CAST(:component AS text))
           AND (CAST(:level AS text) IS NULL OR 'error' = CAST(:level AS text))
           AND CAST(:request_id AS uuid) IS NULL
+          AND (CAST(:start AS timestamptz) IS NULL OR checked_at >= CAST(:start AS timestamptz))
+          AND (CAST(:end AS timestamptz) IS NULL OR checked_at < CAST(:end AS timestamptz))
           AND (CAST(:cursor_at AS timestamptz) IS NULL
                OR checked_at < CAST(:cursor_at AS timestamptz)
                OR (checked_at = CAST(:cursor_at AS timestamptz)
@@ -85,6 +88,8 @@ _LOGS_SQL = text(
                OR 'error' = CAST(:level AS text)
                OR (CAST(:level AS text) = 'warn' AND status = 'UNKNOWN'))
           AND CAST(:request_id AS uuid) IS NULL
+          AND (CAST(:start AS timestamptz) IS NULL OR available_at >= CAST(:start AS timestamptz))
+          AND (CAST(:end AS timestamptz) IS NULL OR available_at < CAST(:end AS timestamptz))
           AND (CAST(:cursor_at AS timestamptz) IS NULL
                OR available_at < CAST(:cursor_at AS timestamptz)
                OR (available_at = CAST(:cursor_at AS timestamptz)
@@ -204,19 +209,16 @@ def ops_logs(
     component: str | None,
     level: str | None,
     request_id: UUID | None,
+    request_id_filter: UUID | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
     cursor: str | None,
     limit: int,
-    request_id_filter: UUID | None = None,
 ) -> dict[str, Any]:
     _require(caller, "health.read", request_id)
     if level is not None and level not in ("error", "warn"):
         raise AppError(422, "VALIDATION_ERROR", details={"field": "level", "reason": "invalid"})
     cursor_at, cursor_key = _decode_cursor(cursor)
-    effective_cursor_at = cursor_at
-    effective_cursor_key = cursor_key
-    if request_id_filter is not None:
-        effective_cursor_at = None
-        effective_cursor_key = None
     with engine.connect() as conn:
         rows = (
             conn.execute(
@@ -225,8 +227,10 @@ def ops_logs(
                     "component": component,
                     "level": level,
                     "request_id": request_id_filter,
-                    "cursor_at": effective_cursor_at,
-                    "cursor_key": effective_cursor_key,
+                    "start": start,
+                    "end": end,
+                    "cursor_at": cursor_at,
+                    "cursor_key": cursor_key,
                     "limit": limit + 1,
                 },
             )
@@ -239,7 +243,7 @@ def ops_logs(
     if len(materialized) > limit:
         materialized = materialized[:limit]
         last = materialized[-1]
-        next_cursor = _encode_cursor(last["occurred_at"], last["id"])
+        next_cursor = _encode_cursor(last["occurred_at"], last["id_key"])
     items = [
         {
             "component": row["component"],
