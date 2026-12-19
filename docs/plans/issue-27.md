@@ -69,3 +69,12 @@
 ### 终审（2026-12-19，结论 approved）
 
 终审针对 4f61e82（复审阻塞项 + P2 口径整改）核验全部通过：escaped_search 单点提取使口径分裂结构性不可再现（ESCAPE 子句与转义顺序匹配、空搜索统一 None 分支）；_filtered_event_counts 谓词与 _CARDS_SQL e CTE 逐字同构、调用点 keyword-only 传参向后兼容、combo 断言在 function 作用域 fixture 隔离下确定成立；DEVELOPMENT.md raw 口径限定与 r CTE/_filtered_raw_counts 实现一致（无 rid/gid）。无新引入问题。非阻塞观察：wildcard 断言判别力有限（结构性修复已独立核验）、真实 PG 3/3 声明按记录采信。终审记录由协调者补记，合并待用户单次授权。
+
+### 浏览器端到端验证（2026-12-19，真实链路 vite preview + uvicorn + 独立 PG 库）
+
+- 分组编辑器：创建「数据库组」（2 成员）成功；列表显示成员数；非空组删除按钮禁用（引用保护）。
+- 资源列表分组过滤：全量 3 资源 → 按 group 过滤后仅显示组内 2 个（组外 standalone-node 被排除）。
+- 工作台平均响应卡：有认领样本显示「平均响应 1.0 小时」（样本构造三事件认领差均 1h，均值正确）。
+- 报表：P1/P2 占比卡显示 66.67%（创建时高等级 2 ÷ 3，created_severity 口径）；多维下钻表 + 维度选择存在。
+- **验证中发现并修复 UI bug**：下钻维度列判定误用中文标签与英文 key 比较，维度值显示为空——改为 {key,label} 结构遍历渲染（cellValue 处理 null → "—"）。修复后 TS/eslint/vitest 111/111 通过，重建 preview 已生效。
+- 验证服务已停止。

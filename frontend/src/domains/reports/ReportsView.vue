@@ -40,8 +40,14 @@ const dimensionLabels: Record<string, string> = {
 
 const breakdownColumns = computed(() => {
   const dims = dimensionByCombo[groupBy.value] ?? ["day"];
-  return dims.map((dim) => dimensionLabels[dim] ?? dim);
+  return dims.map((dim) => ({ key: dim, label: dimensionLabels[dim] ?? dim }));
 });
+
+function cellValue(key: Record<string, unknown>, column: string): string {
+  const value = key[column];
+  if (value == null) return "—";
+  return String(value);
+}
 const day = ref("");
 let controller: AbortController | null = null;
 
@@ -196,7 +202,9 @@ async function load(): Promise<void> {
         >
           <thead>
             <tr>
-              <th v-for="column in breakdownColumns" :key="column">{{ column }}</th>
+              <th v-for="column in breakdownColumns" :key="column.key">
+                {{ column.label }}
+              </th>
               <th>创建数</th>
             </tr>
           </thead>
@@ -206,10 +214,13 @@ async function load(): Promise<void> {
               :key="JSON.stringify(row.key)"
               :data-breakdown="`${row.key.day ?? row.key.severity ?? row.key.group_name ?? row.key.resource_name ?? ''}`"
             >
-              <td v-if="breakdownColumns.includes('day')">{{ row.key.day ?? "—" }}</td>
-              <td v-if="breakdownColumns.includes('severity')">{{ row.key.severity ?? "—" }}</td>
-              <td v-if="breakdownColumns.includes('resource')">{{ row.key.resource_name ?? "—" }}</td>
-              <td v-if="breakdownColumns.includes('group')">{{ row.key.group_name ?? "—" }}</td>
+              <td
+                v-for="column in breakdownColumns"
+                :key="column.key"
+                :data-dimension="column.key"
+              >
+                {{ cellValue(row.key, column.key) }}
+              </td>
               <td>{{ row.created }}</td>
             </tr>
           </tbody>
