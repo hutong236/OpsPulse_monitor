@@ -825,6 +825,8 @@ def list_audits(
     action: str | None,
     result: str | None,
     request_id: UUID | None,
+    actor: str | None,
+    object: str | None,
     start: datetime | None,
     end: datetime | None,
     limit: int,
@@ -841,6 +843,13 @@ def list_audits(
     if request_id:
         clauses.append("a.request_id = :request_id")
         params["request_id"] = request_id
+    # 设计 02 契约：actor 按登录名等值；object 按 object_type 等值。
+    if actor:
+        clauses.append("u.username = :actor")
+        params["actor"] = actor
+    if object:
+        clauses.append("a.object_type = :object_type")
+        params["object_type"] = object
     if start:
         clauses.append("a.occurred_at >= :start")
         params["start"] = start
@@ -849,7 +858,13 @@ def list_audits(
         params["end"] = end
     where = " AND ".join(clauses)
     total = int(
-        conn.execute(text(f"SELECT count(*) FROM audit_logs a WHERE {where}"), params).scalar_one()
+        conn.execute(
+            text(
+                f"SELECT count(*) FROM audit_logs a "
+                f"LEFT JOIN users u ON u.id = a.actor_id WHERE {where}"
+            ),
+            params,
+        ).scalar_one()
     )
     rows = (
         conn.execute(
