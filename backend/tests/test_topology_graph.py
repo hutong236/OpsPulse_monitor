@@ -555,6 +555,26 @@ def test_affected_edges_cycle_converges(notify):
     assert edges[(b["id"], a["id"])]["affected"] is True
 
 
+def test_isolated_graphs_unaffected(notify):
+    grant_manage(notify)
+    graph_a = make_graph(notify, "隔离图A")
+    graph_b = make_graph(notify, "隔离图B")
+    a_node = make_node(notify, graph_a["id"], "A源")
+    a_down = make_node(notify, graph_a["id"], "A下游")
+    b_from = make_node(notify, graph_b["id"], "B起")
+    b_to = make_node(notify, graph_b["id"], "B终")
+    make_edge(notify, graph_a["id"], a_node["id"], a_down["id"])
+    make_edge(notify, graph_b["id"], b_from["id"], b_to["id"])
+    node_alert(notify, a_node["id"], "P1")
+
+    snap_a = snapshot(notify, graph_a["id"])
+    snap_b = snapshot(notify, graph_b["id"])
+    # A 图异常源波及 A 图内边
+    assert any(e["affected"] for e in snap_a["edges"])
+    # B 图完全不受 A 图影响
+    assert all(not e["affected"] for e in snap_b["edges"])
+
+
 def test_suggestion_templates_by_type(notify):
     from app.domains.topology.graphs import suggestion_for
 

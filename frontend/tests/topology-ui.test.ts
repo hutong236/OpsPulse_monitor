@@ -122,6 +122,11 @@ describe("topology ui", () => {
     expect(wrapper.find('[data-section="node-drawer"]').exists()).toBe(true);
     expect(wrapper.find('[data-section="node-drawer"]').text()).toContain("db-01");
     expect(wrapper.find('[data-field="suggestion"]').text()).toContain("不代表根因");
+    // FR-NODE-02：抽屉下游清单内容断言（NODE_A → NODE_B 边）
+    const downstream = wrapper.find('[data-list="downstream"]');
+    expect(downstream.exists()).toBe(true);
+    expect(downstream.text()).toContain("网关");
+    expect(wrapper.find('[data-list="upstream"]').exists()).toBe(false);
     const alertsLink = wrapper.find('a[data-action="open-node-alerts"]');
     expect(alertsLink.attributes("href")).toContain(`node_id=${NODE_A}`);
     expect(alertsLink.attributes("href")).toContain(`scope_id=${SCOPE}`);
