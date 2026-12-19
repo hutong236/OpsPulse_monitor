@@ -156,10 +156,16 @@ def migrate(url: str) -> None:
     )
 
 
-def prepare(database_url: str, settings: Settings, resource_total: int) -> dict[str, Any]:
-    """种子：管理员、业务域、Prom/AM 链、资源。全部走生产服务函数。"""
-    reset_schema(database_url)
-    migrate(database_url)
+def prepare(
+    database_url: str, settings: Settings, resource_total: int, *, fresh: bool = True
+) -> dict[str, Any]:
+    """种子：管理员、业务域、Prom/AM 链、资源。全部走生产服务函数。
+
+    fresh=False 供 resume 复用已种子库（跳过 schema 重置与迁移）。
+    """
+    if fresh:
+        reset_schema(database_url)
+        migrate(database_url)
     engine = sa.create_engine(database_url, poolclass=NullPool)
     admin_id = bootstrap_admin(
         engine,
@@ -511,7 +517,7 @@ def history_phase(
     now = datetime.now(UTC)
     posted = 0
     started = time.monotonic()
-    for offset in range(0, pairs * 2, batch_size):
+    for offset in range(0, pairs, batch_size):
         batch: list[dict[str, Any]] = []
         for index in range(offset, min(offset + batch_size, pairs)):
             firing = alert_payload(
@@ -561,7 +567,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=100)
     parser.add_argument("--drain-timeout", type=int, default=900)
     parser.add_argument("--readers", type=int, default=20)
-    parser.add_argument("--skip-setup", action="store_true")
+    parser.add_argument("--state", default="/tmp/capacity-state.json")
+    parser.add_argument("--resume", default=None, help="从 setup 状态文件继续负载阶段")
+    parser.add_argument("--stop-after", choices=("setup", "history", "all"), default="all")
     parser.add_argument("--output", default="/tmp/capacity-report.json")
     args = parser.parse_args(argv)
 
@@ -581,23 +589,57 @@ def main(argv: list[str] | None = None) -> int:
         "disclaimer": "候选基线方法学验证；本机合成结果不得外推为生产容量结论（D10 未批准）。",
     }
 
-    if not args.skip_setup:
+    resume = args.resume is not None
+    if resume:
+        state = json.loads(Path(args.resume).read_text(encoding="utf-8"))
+        report["setup"] = state["setup"]
+        token = state["setup"]["webhook_token"]
+        am_id = state["setup"]["am_id"]
+        scope_id = state["setup"]["scope_id"]
+        seeded = prepare(database_url, settings, state["candidate"]["resources"], fresh=False)
+        report["setup"]["resume_resource_total"] = state["candidate"]["resources"]
+    else:
         started = time.monotonic()
         seeded = prepare(database_url, settings, args.resources)
         report["setup"] = {**seeded, "total_seconds": round(time.monotonic() - started, 3)}
-    else:
-        raise SystemExit("skip-setup 需要既有 token；当前实现不支持，请完整运行")
+        token = report["setup"]["webhook_token"]
+        am_id = report["setup"]["am_id"]
+        scope_id = report["setup"]["scope_id"]
+        Path(args.state).write_text(
+            json.dumps(
+                {
+                    "setup": report["setup"],
+                    "candidate": {
+                        "resources": args.resources,
+                        "history_pairs": args.history_pairs,
+                        "batch_size": args.batch_size,
+                    },
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        print(f"setup 完成，状态已写入 {args.state}；重启 API 后用 --resume 继续负载阶段")
+        if args.stop_after == "setup":
+            return 0
 
-    token = report["setup"]["webhook_token"]
-    am_id = report["setup"]["am_id"]
-    scope_id = report["setup"]["scope_id"]
-
-    started = time.monotonic()
-    report["history"] = history_phase(
-        database_url, settings, am_id, token, pairs=args.history_pairs, batch_size=args.batch_size
-    )
-    report["history"]["drain"] = drain(database_url, settings, timeout_seconds=args.drain_timeout)
-    report["history"]["total_seconds"] = round(time.monotonic() - started, 3)
+    if not resume:
+        started = time.monotonic()
+        report["history"] = history_phase(
+            database_url,
+            settings,
+            am_id,
+            token,
+            pairs=args.history_pairs,
+            batch_size=args.batch_size,
+        )
+        report["history"]["drain"] = drain(
+            database_url, settings, timeout_seconds=args.drain_timeout
+        )
+        report["history"]["total_seconds"] = round(time.monotonic() - started, 3)
+        if args.stop_after == "history":
+            print("history 种子与排空完成；重启 API 后用 --resume 继续负载阶段")
+            return 0
 
     session = login_session(args.base_url)
     sampler = ReadSampler(session, scope_id, args.readers)
