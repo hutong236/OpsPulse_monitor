@@ -57,6 +57,7 @@ def list_resources(
     search: str | None = Query(default=None, max_length=128),
     status: str | None = Query(default=None, max_length=16),
     environment: str | None = Query(default=None, max_length=32),
+    group_id: UUID | None = None,
     sort: str = Query(default="status", max_length=16),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -74,6 +75,7 @@ def list_resources(
         page=page,
         page_size=page_size,
         request_id=request_uuid(request),
+        group_id=group_id,
     )
 
 

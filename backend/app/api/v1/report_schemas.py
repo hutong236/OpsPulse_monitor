@@ -23,6 +23,20 @@ class ReportBuckets(ApiModel):
     resolved: int
 
 
+class BreakdownKey(ApiModel):
+    day: str | None = None
+    severity: Severity | None = None
+    resource_id: UUID | None = None
+    resource_name: str | None = None
+    group_id: UUID | None = None
+    group_name: str | None = None
+
+
+class BreakdownRow(ApiModel):
+    key: BreakdownKey
+    created: int
+
+
 class AlertReport(ApiModel):
     as_of: datetime
     business_timezone: str
@@ -33,6 +47,9 @@ class AlertReport(ApiModel):
     closed_throughput: int
     cohort_closed: int
     completion_rate: float | None = Field(default=None, ge=0, le=1)
+    high_created_count: int = 0
+    high_created_ratio: float | None = Field(default=None, ge=0, le=1)
+    breakdown: list[BreakdownRow] = Field(default_factory=list)
     raw_firing_count: int
     new_event_raw_count: int
     compression_rate: float | None = Field(default=None, ge=0, le=1)

@@ -26,7 +26,11 @@ _ERRORS = {
     operation_id="dashboard_summary",
     responses=_ERRORS,
 )
-def get_dashboard_summary(request: Request, scope_id: UUID = Query()) -> Any:
+def get_dashboard_summary(
+    request: Request,
+    scope_id: UUID = Query(),
+    days: int = Query(default=7, ge=1, le=31),
+) -> Any:
     caller = require_user(request, write=False)
     return dashboard_summary(
         current_engine(request),
@@ -34,4 +38,5 @@ def get_dashboard_summary(request: Request, scope_id: UUID = Query()) -> Any:
         caller,
         scope_id=scope_id,
         request_id=request_uuid(request),
+        response_days=days,
     )

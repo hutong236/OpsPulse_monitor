@@ -31,6 +31,8 @@ const props = defineProps<{
 }>();
 const metric = ref("created");
 const severity = ref("");
+const groupFilter = ref("");
+const resourceFilter = ref("");
 const page = ref(1);
 const items = ref<DrillItem[]>([]);
 const total = ref(0);
@@ -58,7 +60,7 @@ watch([() => props.scopeId, () => props.window.start, () => props.window.end], (
   void load();
 });
 
-watch([metric, severity], () => {
+watch([metric, severity, groupFilter, resourceFilter], () => {
   page.value = 1;
   void load();
 });
@@ -83,6 +85,8 @@ async function load(): Promise<void> {
       page_size: "20",
     });
     if (severity.value) params.set("severity", severity.value);
+    if (groupFilter.value.trim()) params.set("group_id", groupFilter.value.trim());
+    if (resourceFilter.value.trim()) params.set("resource_id", resourceFilter.value.trim());
     const body = await api.request<DrillPage>(`/api/v1/reports/alerts/drilldown?${params}`, {
       signal,
     });
@@ -133,6 +137,22 @@ async function load(): Promise<void> {
           {{ level }}
         </option>
       </select>
+    </label>
+    <label>
+      资源分组 ID
+      <input
+        v-model="groupFilter"
+        data-field="drill-group"
+        placeholder="分组 uuid"
+      >
+    </label>
+    <label>
+      资源 ID
+      <input
+        v-model="resourceFilter"
+        data-field="drill-resource"
+        placeholder="资源 uuid"
+      >
     </label>
     <p
       v-if="failure"
