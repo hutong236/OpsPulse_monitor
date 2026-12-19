@@ -37,7 +37,8 @@ class ReadReceipt(ApiModel):
 class NotificationJob(ApiModel):
     id: UUID
     scope_id: UUID
-    event_id: UUID
+    # TEST 测试任务（stage='TEST'）event_id 为 NULL（0020），可空对齐。
+    event_id: UUID | None = None
     channel_kind: str
     status: str
     attempt_count: int
@@ -82,7 +83,9 @@ class CheckResult(ApiModel):
 
 Kind = Literal["WECOM", "SMS", "EMAIL", "FEISHU"]
 # 掩码回写：GET 返回 ****尾4位；PUT 收到掩码形态时由服务层替换为已存原文（防覆盖）。
+# 掩码分支只用于渠道输入；contacts 引用走严格 SecretRef（无掩码回写路径，防止字面掩码落库）。
 _MASKED = r"|\*\*\*\*[^*]{0,120}"
+SecretRef = Annotated[str, Field(pattern=r"^secret://[a-z0-9][a-z0-9_-]{0,79}$")]
 Reference = Annotated[str, Field(pattern=r"^(secret://[a-z0-9][a-z0-9_-]{0,79}" + _MASKED + r")$")]
 # FEISHU 的 endpoint_ref 是内嵌 token 的自定义机器人 webhook；其余渠道沿用 secret:// 引用。
 EndpointRef = Annotated[
@@ -104,7 +107,7 @@ class ContactInput(ApiModel):
     user_id: UUID
     enabled: bool
     roles: list[Role] = Field(max_length=4)
-    endpoint_refs: dict[Kind, Reference]
+    endpoint_refs: dict[Kind, SecretRef]
 
 
 class ContactInfo(ContactInput):

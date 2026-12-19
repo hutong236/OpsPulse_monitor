@@ -145,6 +145,7 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - `POST /channels/{kind}/test`（设计 02:133）：channel.manage 全局权限 + Idempotency-Key（同键回放原 202）+ 显式联系人（contacts 按 user_id 解析，须恰一条启用记录）；独立 TEST 任务（stage='TEST'、event_id NULL），不产生真实告警事件；TEST 任务发送成功即回写 `channels.verified_epoch=config_epoch`（E2E-13 预检闭环）；禁用渠道 INVALID_STATE 拒绝（禁用无发送）。
 - 渠道引用脱敏（设计 02:51 credential_ref_masked）：`GET/PUT /channels` 响应只回 `****`+末 4 位，审计 changes 仅 kind/enabled/epoch；PUT 收到掩码形态引用时服务层沿用已存原文（防止重新保存覆盖真实 webhook），无已存原文时 422。FEISHU webhook 形态在 schema 与适配器双层校验。
 - 默认 ROUTES 不变（P1=企微+短信、P2=企微+邮件、P3/P4=站内）；scoped 策略 `_CHANNELS` 加 FEISHU，启用预检沿用渠道 verified 口径。
+- 边界：测试发送仅在合成环境完成（生产 worker 不认领 simulated 任务；verified_epoch 的合成回写与既有 WECOM/SMS/EMAIL 合成语义一致，真实通道 ADR 需重定义 verified 口径）；`classify_feishu` 错误码集为候选，供应商审批阶段须对照飞书官方错误码表复核。
 - 回退：空数据环境可降级到 `0019_system_settings`（有 FEISHU/TEST 行时迁移拒绝 DROP）；adapters 包与 test 路由独立可回退；前端移除渠道选项即回归。
 
 ## 前端骨架（S0-02，不是生产完成）

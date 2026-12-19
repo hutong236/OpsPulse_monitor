@@ -264,8 +264,13 @@ def finish(engine: Engine, job: Lease, outcome: str) -> bool:
             _transition(conn, job.id, "SIMULATED")
             if attempt.stage == "TEST":
                 # TEST 任务发送成功即视为该渠道配置已验证（E2E-13 预检闭环）。
+                # AND enabled：start 与 finish 之间渠道被并发禁用时 0 行命中，
+                # 不标记验证（否则违反 channels CHECK verified=epoch AND enabled）。
                 conn.execute(
-                    text("UPDATE channels SET verified_epoch = config_epoch WHERE kind = :kind"),
+                    text(
+                        "UPDATE channels SET verified_epoch = config_epoch "
+                        "WHERE kind = :kind AND enabled"
+                    ),
                     {"kind": attempt.channel_kind},
                 )
         elif outcome == "AMBIGUOUS":

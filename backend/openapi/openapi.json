@@ -2778,7 +2778,7 @@
           },
           "endpoint_refs": {
             "additionalProperties": {
-              "pattern": "^(secret://[a-z0-9][a-z0-9_-]{0,79}|\\*\\*\\*\\*[^*]{0,120})$",
+              "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
               "type": "string"
             },
             "propertyNames": {
@@ -2837,7 +2837,7 @@
           },
           "endpoint_refs": {
             "additionalProperties": {
-              "pattern": "^(secret://[a-z0-9][a-z0-9_-]{0,79}|\\*\\*\\*\\*[^*]{0,120})$",
+              "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
               "type": "string"
             },
             "propertyNames": {
@@ -5156,9 +5156,16 @@
             "type": "string"
           },
           "event_id": {
-            "format": "uuid",
-            "title": "Event Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
           },
           "id": {
             "format": "uuid",
@@ -5197,7 +5204,6 @@
         "required": [
           "id",
           "scope_id",
-          "event_id",
           "channel_kind",
           "status",
           "attempt_count",

@@ -236,6 +236,26 @@ def test_channel(
         )
         if channel is None:
             raise AppError(404, "NOT_FOUND")
+        # 幂等重放先于版本前置（同 DEVELOPMENT 既有重放原则：权限之后、重放直接返回
+        # 原结果，不因渠道重配置 epoch 前进而 409）。
+        actor = str(caller.user_id)
+        digest = canonical_hash(
+            {
+                "kind": kind,
+                "expected_epoch": expected_epoch,
+                "test_contact_id": str(test_contact_id),
+            }
+        )
+        replay = idempotency_enter(
+            db,
+            actor_key=actor,
+            operation="channel.test",
+            key=key,
+            request_hash=digest,
+            ttl_seconds=ttl,
+        )
+        if replay:
+            return {"job_id": replay["response"]["job_id"]}
         if channel["config_epoch"] != expected_epoch:
             raise AppError(409, "VERSION_CONFLICT")
         if not channel["enabled"]:
@@ -258,24 +278,6 @@ def test_channel(
                 422, "VALIDATION_ERROR", details={"field": "test_contact_id", "reason": "invalid"}
             )
         contact = contact_rows[0]
-        actor = str(caller.user_id)
-        digest = canonical_hash(
-            {
-                "kind": kind,
-                "expected_epoch": expected_epoch,
-                "test_contact_id": str(test_contact_id),
-            }
-        )
-        replay = idempotency_enter(
-            db,
-            actor_key=actor,
-            operation="channel.test",
-            key=key,
-            request_hash=digest,
-            ttl_seconds=ttl,
-        )
-        if replay:
-            return {"job_id": replay["response"]["job_id"]}
         job = uuid4()
         db.execute(
             text(

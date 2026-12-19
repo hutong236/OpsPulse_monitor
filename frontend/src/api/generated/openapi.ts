@@ -3790,11 +3790,8 @@ export type components = {
             readonly attempt_count: number;
             /** Channel Kind */
             readonly channel_kind: string;
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            readonly event_id: string;
+            /** Event Id */
+            readonly event_id?: string | null;
             /**
              * Id
              * Format: uuid

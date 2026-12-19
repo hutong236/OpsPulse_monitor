@@ -249,6 +249,22 @@ def test_channel_test_send_task_idempotent_and_disabled_guard(notify):
     assert replay.status_code == 202, replay.text
     assert replay.json()["job_id"] == accepted["job_id"]
 
+    # 幂等异摘要：同键不同请求体 → 409 IDEMPOTENCY_CONFLICT
+    conflict = env["client"].post(
+        "/api/v1/channels/FEISHU/test",
+        headers={**_headers(env["csrf"]), "Idempotency-Key": idem},
+        json={"expected_epoch": 1, "test_contact_id": str(uuid4())},
+    )
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["code"] == "IDEMPOTENCY_CONFLICT"
+
+    # P0 回归：TEST 行（event_id NULL）不破坏通知任务列表契约
+    listed = env["client"].get("/api/v1/notification-jobs")
+    assert listed.status_code == 200, listed.text
+    listed_row = next(item for item in listed.json()["items"] if item["id"] == accepted["job_id"])
+    assert listed_row["event_id"] is None
+    assert listed_row["channel_kind"] == "FEISHU"
+
     # 执行后禁用渠道再发起：无新任务（禁用无发送）
     process(env["engine"], simulation=True, outcome="ACCEPTED")
     with env["engine"].connect() as db:
@@ -353,6 +369,15 @@ def test_channel_test_send_task_idempotent_and_disabled_guard(notify):
         .status_code
         == 422
     )
+
+    # 重放先于版本前置：渠道重配置（epoch 已前进）后，原键同请求仍回放原 202
+    after_reconfigure = env["client"].post(
+        "/api/v1/channels/FEISHU/test",
+        headers={**_headers(env["csrf"]), "Idempotency-Key": idem},
+        json={"expected_epoch": 1, "test_contact_id": contact_id},
+    )
+    assert after_reconfigure.status_code == 202, after_reconfigure.text
+    assert after_reconfigure.json()["job_id"] == accepted["job_id"]
 
 
 def test_channel_test_requires_manage_permission(notify):
