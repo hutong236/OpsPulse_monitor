@@ -9,6 +9,7 @@ import {
 import ConfigView from "../domains/notifications/ConfigView.vue";
 import InboxView from "../domains/notifications/InboxView.vue";
 import AuditView from "../domains/admin/AuditView.vue";
+import MaintenanceView from "../domains/maintenance/MaintenanceView.vue";
 import DashboardView from "../domains/dashboard/DashboardView.vue";
 import ReportsView from "../domains/reports/ReportsView.vue";
 import HealthView from "../domains/admin/HealthView.vue";
@@ -43,6 +44,7 @@ const deliveredViews = {
   "settings-users": UsersView,
   "settings-roles": RolesView,
   "settings-audit": AuditView,
+  "settings-maintenance": MaintenanceView,
   "settings-integrations": IntegrationsView,
   resources: ResourcesView,
   alerts: AlertsView,

@@ -15,7 +15,7 @@ DEFAULT_ADMIN = "postgresql+psycopg://opspulse:opspulse_dev_only@127.0.0.1:5432"
 MAINTENANCE_DBS = ("postgres", "opspulse")
 READY_DBS = ("opspulse_test", "opspulse_migrate")
 CYCLE_DB = "opspulse_ci_cycle"
-HEAD = "0014_audit_query_indexes"
+HEAD = "0015_maintenance_windows"
 
 
 def _admin_base() -> str:

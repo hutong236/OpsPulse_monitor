@@ -35,4 +35,13 @@
 
 ## 复核记录
 
-（实现与独立审查后填写）
+### 实现记录（2026-12-19，分支 issue/26-am-maintenance）
+
+- 迁移 0015：maintenance_windows（幂等键 UNIQUE(scope_id,idempotency_key)，无单 am_id 列——多目标逐行在 silences 表）+ maintenance_silences(U(window_id,am_id))，expand-only，降级带历史保护。五处检查清单同步：ci_migrate_cycle HEAD、test_migrations、test_rules head、test_identity_security TRUNCATE、`make lint`。
+- Probe 扩展可选 `body/content_type`（GET 调用方不变），AM v2 实测返回 `200 + {"silenceID"}`，客户端兼容 silenceID/silenceId。
+- 领域服务：preview 哈希（资源解析到域内真实资源防伪造标签）、create 幂等键防重复提交、外部调用不持 DB 事务（先落意图后写结果）、逐目标状态机 roll-up、retry/end 走 If-Match 版本前置（缺失 428）、reconcile 只读核验（不盲目重建/不以平台时钟宣布结束）、ENDING 显式 DELETE 确认。
+- API 五路由 maintenance.manage 成对校验；Worker tick 挂 reconcile_maintenance；OpenAPI/TS 已重新生成。
+- 前端 MaintenanceView（预览→确认创建→逐目标状态→重试/结束），挂 settings-maintenance。
+- 测试（真实 PG16 + 真实 AM v0.28.1 沙箱 Silence API，本机经 docker 沙箱+TCP 中继，CI 走二进制 spawn）：6/6 通过——全流程 ACTIVE→ENDED、PARTIAL+版本冲突+重试、超时对账按管理标识采纳不重建、自然到期需 AM 实际状态核验、未授权 403+DENIED 审计、Probe body 自检。回归：test_migrations/rules/identity/worker 32 通过（3 失败为本机无 promtool 的既有环境限制，基线复验确认与本次改动无关）；test_openapi 5 通过（补五路由断言）；前端 vitest 109/109、vue-tsc/eslint 通过；`make lint`、`ci_migrate_cycle` 通过。
+- 本机沙箱准备记录：docker opspulse-am-sandbox 仅转发 127.0.0.1 且出站策略禁止 loopback，测试模块内置 TCP 中继（AM_HOST→127.0.0.1:19093），证书 SAN 已含 192.168.1.136（/tmp/opspulse-am-sandbox/certs 重签，未改仓库文件）。
+
