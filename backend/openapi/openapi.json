@@ -4166,6 +4166,10 @@
             "title": "As Of",
             "type": "string"
           },
+          "business_timezone": {
+            "title": "Business Timezone",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MaintenanceWindow"
@@ -4191,7 +4195,8 @@
           "total",
           "page",
           "page_size",
-          "as_of"
+          "as_of",
+          "business_timezone"
         ],
         "title": "MaintenanceWindowPage",
         "type": "object"

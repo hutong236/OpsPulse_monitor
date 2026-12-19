@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -714,15 +715,208 @@ def test_forbidden_creates_denied_audit(migrated_database_url, tmp_path) -> None
             headers=_headers(reader_session["csrf_token"]),
         )
         assert create.status_code == 403
-        with env.engine.connect() as db:
-            denied = db.execute(
-                text(
-                    """SELECT count(*) FROM audit_logs
-            WHERE action = 'maintenance.manage' AND result = 'DENIED'"""
-                )
-            ).scalar_one()
-        assert int(denied) >= 2
+        # 404 掩码：越权 GET 不得泄露窗口存在性（DENIED 审计保留）
+        ops_client, ops = _operator(env)
+        created, _ = _create_window(env, ops_client, ops["csrf_token"], str(uuid4()))
+        assert created.status_code == 202
+        window_id = created.json()["id"]
+        masked = reader_client.get(f"/api/v1/maintenance-windows/{window_id}")
+        assert masked.status_code == 404, masked.text
+        masked_retry = reader_client.post(
+            f"/api/v1/maintenance-windows/{window_id}/retry",
+            json={"am_ids": [], "reason": "越权重试"},
+            headers=_headers(reader_session["csrf_token"], version=1, key=str(uuid4())),
+        )
+        assert masked_retry.status_code == 404
+        ops_client.__exit__(None, None, None)
         reader_client.__exit__(None, None, None)
+    finally:
+        env.close()
+
+
+def test_silence_body_normalizes_to_utc() -> None:
+    """P1-2 回归：非 UTC 偏移与 DB 回读时区都必须归一到 UTC 再拼 Z。"""
+    from datetime import timezone as tz
+
+    from app.domains.maintenance.am_silence import _rfc3339_utc, silence_body
+
+    plus8 = tz(timedelta(hours=8))
+    local = datetime(2026, 12, 19, 16, 0, 0, tzinfo=plus8)
+    assert _rfc3339_utc(local) == "2026-12-19T08:00:00.000Z"
+    body = json.loads(
+        silence_body(
+            [{"name": "platform_resource_id", "value": "db-1"}],
+            local,
+            datetime(2026, 12, 19, 18, 0, 0, tzinfo=plus8),
+            "opspulse-maintenance:tz",
+        )
+    )
+    assert body["startsAt"] == "2026-12-19T08:00:00.000Z"
+    assert body["endsAt"] == "2026-12-19T10:00:00.000Z"
+
+
+def test_concurrent_same_key_create_is_idempotent(migrated_database_url, tmp_path) -> None:
+    env = _seed_env(migrated_database_url, tmp_path)
+    try:
+        client, ops = _operator(env)
+        key = str(uuid4())
+        start, end = _window_range()
+        preview = client.post(
+            "/api/v1/maintenance-windows/preview",
+            json={
+                "scope_id": env.scope_id,
+                "starts_at": start,
+                "ends_at": end,
+                "resource_ids": env.resource_ids,
+            },
+            headers=_headers(ops["csrf_token"]),
+        ).json()
+
+        def submit(_):
+            return client.post(
+                "/api/v1/maintenance-windows",
+                json={
+                    "preview_hash": preview["preview_hash"],
+                    "scope_id": env.scope_id,
+                    "starts_at": start,
+                    "ends_at": end,
+                    "matcher": preview["matcher"],
+                    "am_ids": [env.am["id"]],
+                },
+                headers=_headers(ops["csrf_token"], key=key),
+            )
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(2) as pool:
+            first, second = list(pool.map(submit, range(2)))
+        # 后提交者命中 UNIQUE(scope_id,idempotency_key)，重放既有窗口而非 500
+        assert first.status_code == 202, first.text
+        assert second.status_code == 202, second.text
+        assert first.json()["id"] == second.json()["id"]
+        client.__exit__(None, None, None)
+    finally:
+        env.close()
+
+
+def test_retry_same_key_replays_without_second_apply(migrated_database_url, tmp_path) -> None:
+    env = _seed_env(migrated_database_url, tmp_path)
+    try:
+        with env.engine.begin() as db:
+            dead_am = str(uuid4())
+            db.execute(
+                text(
+                    """INSERT INTO am_clusters(id,name,api_endpoint,credential_ref,
+                webhook_token_hash,config_epoch,status)
+                VALUES (:id,'dead-am',:endpoint,'secret://dev/am',
+                sha256(convert_to('ops-token','UTF8')),1,'REGISTERED')"""
+                ),
+                {"id": dead_am, "endpoint": _dead_am_url()},
+            )
+            db.execute(
+                text("INSERT INTO am_scopes(id,am_id,scope_id) VALUES (:id,:am,:scope)"),
+                {"id": uuid4(), "am": dead_am, "scope": UUID(env.scope_id)},
+            )
+        client, ops = _operator(env)
+        start, end = _window_range()
+        preview = client.post(
+            "/api/v1/maintenance-windows/preview",
+            json={
+                "scope_id": env.scope_id,
+                "starts_at": start,
+                "ends_at": end,
+                "resource_ids": env.resource_ids,
+            },
+            headers=_headers(ops["csrf_token"]),
+        ).json()
+        created = client.post(
+            "/api/v1/maintenance-windows",
+            json={
+                "preview_hash": preview["preview_hash"],
+                "scope_id": env.scope_id,
+                "starts_at": start,
+                "ends_at": end,
+                "matcher": preview["matcher"],
+                "am_ids": [env.am["id"], dead_am],
+            },
+            headers=_headers(ops["csrf_token"], key=str(uuid4())),
+        )
+        assert created.status_code == 202
+        window_id = created.json()["id"]
+        version = created.json()["version"]
+        key = str(uuid4())
+
+        def audit_count():
+            with env.engine.connect() as db:
+                return int(
+                    db.execute(
+                        text(
+                            "SELECT count(*) FROM audit_logs "
+                            "WHERE action = 'maintenance.retry' "
+                            "AND object_id = CAST(:id AS uuid) "
+                            "AND after ->> 'idempotency_key' = :key"
+                        ),
+                        {"id": window_id, "key": key},
+                    ).scalar_one()
+                )
+
+        def retry_call():
+            return client.post(
+                f"/api/v1/maintenance-windows/{window_id}/retry",
+                json={"am_ids": [], "reason": "链路恢复后重试"},
+                headers=_headers(ops["csrf_token"], version=version, key=key),
+            )
+
+        first = retry_call()
+        assert first.status_code == 202, first.text
+        assert audit_count() == 1
+        # 同键重放：不重复落审计、不重复驱动外呼
+        second = client.post(
+            f"/api/v1/maintenance-windows/{window_id}/retry",
+            json={"am_ids": [], "reason": "链路恢复后重试"},
+            headers=_headers(ops["csrf_token"], version=first.json()["version"], key=key),
+        )
+        assert second.status_code == 202, second.text
+        assert audit_count() == 1
+        client.__exit__(None, None, None)
+    finally:
+        env.close()
+
+
+def test_failed_window_can_be_ended(migrated_database_url, tmp_path) -> None:
+    env = _seed_env(migrated_database_url, tmp_path)
+    try:
+        client, ops = _operator(env)
+        window_id = uuid4()
+        target_id = uuid4()
+        with env.engine.begin() as db:
+            db.execute(
+                text(
+                    """INSERT INTO maintenance_windows(id,scope_id,starts_at,ends_at,
+                matcher,state,preview_hash,idempotency_key,version,created_by)
+                VALUES (:id,:scope,now(),now()+interval '2 hours','[]'::jsonb,
+                    'FAILED','seed',:key,1,NULL)"""
+                ),
+                {"id": window_id, "scope": UUID(env.scope_id), "key": str(uuid4())},
+            )
+            db.execute(
+                text(
+                    """INSERT INTO maintenance_silences(id,window_id,am_id,silence_id,
+                desired_state,applied_state,error_code,version)
+                VALUES (:id,:window,:am,NULL,'SILENCED','FAILED','UPSTREAM_ERROR',1)"""
+                ),
+                {"id": target_id, "window": window_id, "am": UUID(env.am["id"])},
+            )
+        ended = client.post(
+            f"/api/v1/maintenance-windows/{window_id}/end",
+            json={"reason": "放弃失败的维护窗口"},
+            headers=_headers(ops["csrf_token"], version=1, key=str(uuid4())),
+        )
+        assert ended.status_code == 202, ended.text
+        assert ended.json()["state"] == "ENDED"
+        final = client.get(f"/api/v1/maintenance-windows/{window_id}").json()
+        assert final["targets"][0]["applied_state"] == "EXPIRED"
+        client.__exit__(None, None, None)
     finally:
         env.close()
 

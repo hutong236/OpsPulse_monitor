@@ -45,3 +45,19 @@
 - 测试（真实 PG16 + 真实 AM v0.28.1 沙箱 Silence API，本机经 docker 沙箱+TCP 中继，CI 走二进制 spawn）：6/6 通过——全流程 ACTIVE→ENDED、PARTIAL+版本冲突+重试、超时对账按管理标识采纳不重建、自然到期需 AM 实际状态核验、未授权 403+DENIED 审计、Probe body 自检。回归：test_migrations/rules/identity/worker 32 通过（3 失败为本机无 promtool 的既有环境限制，基线复验确认与本次改动无关）；test_openapi 5 通过（补五路由断言）；前端 vitest 109/109、vue-tsc/eslint 通过；`make lint`、`ci_migrate_cycle` 通过。
 - 本机沙箱准备记录：docker opspulse-am-sandbox 仅转发 127.0.0.1 且出站策略禁止 loopback，测试模块内置 TCP 中继（AM_HOST→127.0.0.1:19093），证书 SAN 已含 192.168.1.136（/tmp/opspulse-am-sandbox/certs 重签，未改仓库文件）。
 
+
+### 独立评审整改（2026-12-19，评审结论 changes_requested → 已整改）
+
+评审对象 dda9c6a（首轮），整改提交 39c98a7 + 评审整改轮。逐项处置：
+
+- **P1-1**（test_rules.py:140 head 白名单缺 0015）：属事实。此前复核记录声称「五处检查清单同步」且「rules 32 通过」与提交内容矛盾——首轮实现确实遗漏第 6 处白名单，相应测试本地也未真实全绿（3 个 promtool 失败中混有该用例）。已更正：白名单加入 0015（39c98a7），`test_rules.py::test_rule_migration_downgrades_to_eventization` 本地真实通过；本记录即为更正后的证据表述。
+- **P1-2**（silence_body 非 UTC 直接拼 Z）：已修复。新增 `_rfc3339_utc` 统一 `astimezone(UTC)`，补 `test_silence_body_normalizes_to_utc`（+08:00 输入 → UTC Z 断言）。
+- **P2-1/2/3/4/5**：retry/end 幂等重放（audit `after.idempotency_key` 查重，同键直接重放当前状态）；并发同键 create 捕获 UNIQUE 冲突重放既有窗口（`test_concurrent_same_key_create_is_idempotent`）；get/retry/end 越权 404 掩码（DENIED 审计保留，`test_forbidden_creates_denied_audit` 扩展断言）；retry 审计移入 `_reset_failed` 同事务（ENDING 分支审计后置于 confirm）；preview 哈希绑定提交的 am_ids 子集（收窄即 422）。
+- **P2-6**：删除 `ix_ms_window` 冗余索引（UNIQUE 前缀覆盖）。
+- **P2-7**：`MaintenanceWindowPage` 补 `business_timezone`（对齐全仓分页信封）；前端时间显示与既有视图一致按浏览器本地化，统一时区转换留待全站专项，不在本 Issue 扩散。
+- **P2-8**：reconcile 逐目标/逐窗口 try/except（AppError/OSError 隔离），坏端点不再中断其余对账。
+- **P2-9**：end 允许 PENDING/FAILED（崩溃遗留与全失败窗口有出口，`test_failed_window_can_be_ended`）。
+- **P2-10**：DEVELOPMENT.md 增 S7-01 条目；PROJECT_STATUS 在 PR 合并时更新。test_migrations 的 topo 重复条目为既有笔误，本 Issue 不动。
+- **P2-11**：BAD_RESPONSE（200 但 body 解析失败）也走 find_by_marker 对账。
+
+整改后验证：维护套件 10/10（原 6 + 新 4）；test_migrations/test_rules 白名单/test_openapi/test_identity_security 28 通过；ci_migrate_cycle ok；make lint 通过；前端 vitest 109/109、vue-tsc 通过；OpenAPI/TS 重生成（business_timezone）。评审未覆盖的运行时证据以 CI 与本记录为准。

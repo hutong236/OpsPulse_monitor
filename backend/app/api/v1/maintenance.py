@@ -72,6 +72,7 @@ def list_maintenance_windows(
         page=page,
         page_size=page_size,
         request_id=request_uuid(request),
+        business_tz=current_settings(request).business_tz,
     )
 
 

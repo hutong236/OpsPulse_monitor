@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from app.domains.integration.policy import (
@@ -34,6 +34,11 @@ def management_marker(window_id: UUID, target_id: UUID) -> str:
     return f"{MARKER_PREFIX}:{window_id}:{target_id}"
 
 
+def _rfc3339_utc(value: datetime) -> str:
+    # 任意 offset 输入（含 DB 会话时区回读值）统一转 UTC，再拼 "Z"。
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
 def silence_body(
     matchers: list[dict],
     starts_at: datetime,
@@ -42,8 +47,8 @@ def silence_body(
 ) -> bytes:
     payload = {
         "matchers": matchers,
-        "startsAt": starts_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-        "endsAt": ends_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "startsAt": _rfc3339_utc(starts_at),
+        "endsAt": _rfc3339_utc(ends_at),
         "createdBy": "OpsPulse",
         "comment": marker,
     }

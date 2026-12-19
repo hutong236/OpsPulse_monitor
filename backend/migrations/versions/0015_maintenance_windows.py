@@ -41,7 +41,7 @@ def upgrade() -> None:
       UNIQUE(window_id,am_id)
     )""")
     op.execute("CREATE INDEX ix_mw_scope_state ON maintenance_windows(scope_id,state,starts_at)")
-    op.execute("CREATE INDEX ix_ms_window ON maintenance_silences(window_id)")
+    # maintenance_silences 的 window_id 前缀查询由 UNIQUE(window_id,am_id) 覆盖，不另建索引。
 
 
 def downgrade() -> None:
@@ -54,7 +54,6 @@ def downgrade() -> None:
             RAISE EXCEPTION 'maintenance history present; refusing destructive downgrade';
         END IF;
     END $$;""")
-    op.execute("DROP INDEX IF EXISTS ix_ms_window")
     op.execute("DROP INDEX IF EXISTS ix_mw_scope_state")
     op.execute("DROP TABLE IF EXISTS maintenance_silences")
     op.execute("DROP TABLE IF EXISTS maintenance_windows")

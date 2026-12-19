@@ -47,6 +47,7 @@ class MaintenanceWindowPage(ApiModel):
     page: int
     page_size: int
     as_of: datetime
+    business_timezone: str
 
 
 class MaintenancePreviewRequest(ApiModel):
