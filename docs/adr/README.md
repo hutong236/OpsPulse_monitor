@@ -1,6 +1,6 @@
 # 架构与业务决策记录（ADR）
 
-> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04** 已于 2026-12-18 由仓库所有者 `hutong236` 批准外，其余 19 项（D01–D10、DD-01–DD-03、DD-05–DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
+> 2026-12-17 候选决策登记，基于 PR #6 详细设计 @ 90fbfab03cdbea5d312f4b41a010ae845879935b。审批责任由团队确认，不虚构批准者或日期。除 **DD-04**（2026-12-18）与**批次 A**（D01、D08、DD-01、DD-02、DD-08、DD-09，2026-12-20，记录见 §9）已由仓库所有者 `hutong236` 批准为 Accepted 外，其余 13 项（D02–D07、D09、D10、DD-03、DD-05–DD-07、DD-10）状态均为 Proposed；已写入候选基线不等于 Accepted。治理 [#7](https://github.com/hutong236/OpsPulse_monitor/issues/7) 组织MVP相关业务与技术确认，生产环境专属决定在 [#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) 继续。
 
 ## 1. 处理规则
 
@@ -10,14 +10,14 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 
 | ID | 候选选择 / 备选与权衡 | 最迟门槛、责任角色建议 | 状态 |
 |---|---|---|---|
-| D01 | PostgreSQL/DB Session/独立Worker/Compose；相对JWT或独立队列，撤销、事务易实现但需控制DB负载；版本/许可证实测 | S0 #8/#10，技术/安全 | Proposed |
+| D01 | PostgreSQL/DB Session/独立Worker/Compose；相对JWT或独立队列，撤销、事务易实现但需控制DB负载；版本/许可证实测 | S0 #8/#10，技术/安全 | Accepted |
 | D02 | 默认不聚合，显式同域同源同资源同级别5分钟，AM inhibit；对比动态聚合，易验证但不覆盖复杂降噪；维护P1、静默前置 | S2/S4 #15/#18，产品/值班 | Proposed |
 | D03 | 同批完成率与关闭吞吐分离、raw接收日压缩率、零分母null；拒绝关闭/新增混算 | S6 #22/#23，产品/管理层 | Proposed |
 | D04 | 运行健康按活动源/人工及新鲜指标，归档与静默独立，关闭仍firing单列；避免误判恢复 | S1/S4 #13/#18，值班/应用负责人 | Proposed |
 | D05 | 逻辑来源、未知隔离、P2兜底；比随机映射安全，增加待绑定工作 | S2 #14/#15，管理员/值班 | Proposed |
 | D06 | 新旧代次水位、活动期替换保留负责人，终态新代次另建，残留风险；对比自动重开，历史稳定但需水位保留 | S2/S4 #15/#18，产品/值班 | Proposed |
 | D07 | 静默不隐藏活动，连续区间结束提醒一次，恢复取消升级、待归档站内；避免告警风暴 | S5 #20/#21，产品/值班/管理员 | Proposed |
-| D08 | 五角色范围、权限S0，拓扑P0 S6；避免后补隔离，代价为基建前置 | S0/S6 #10/#24，产品/安全 | Proposed |
+| D08 | 五角色范围、权限S0，拓扑P0 S6；避免后补隔离，代价为基建前置 | S0/S6 #10/#24，产品/安全 | Accepted |
 | D09 | 开发文件适配器，生产K8s/Operator/代理待选；所有外部写必须可靠栅栏与核验 | S1/S3 #12/#17 开发，生产 #34 | Proposed |
 | D10 | 容量、保留、RPO/RTO、供应商和合规按实测/审批；4C8G40G非承诺 | S0锁基准、S5沙箱 #20、S8 #34生产 | Proposed |
 
@@ -25,15 +25,15 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 
 | ID | 候选方案、理由及待解决边界 | 关联 Issue / 门槛 | 状态 |
 |---|---|---|---|
-| DD-01 | UUID/UTC/text CHECK、SQLAlchemy/Alembic、DB持久任务；对比分布式队列减少依赖，需真实DB并发与容量测试，分区待测 | #8、#11；S0 | Proposed |
-| DD-02 | Cookie Session/CSRF、成对(permission,scope)、epoch撤销，候选限流/时限；RLS第二防线待评估 | #10；S0安全评审 | Proposed |
+| DD-01 | UUID/UTC/text CHECK、SQLAlchemy/Alembic、DB持久任务；对比分布式队列减少依赖，需真实DB并发与容量测试，分区待测 | #8、#11；S0 | Accepted |
+| DD-02 | Cookie Session/CSRF、成对(permission,scope)、epoch撤销，候选限流/时限；RLS第二防线待评估 | #10；S0安全评审 | Accepted |
 | DD-03 | 全批提交后202，2MiB/500条为候选；退避/精度/半开聚合窗口；真实AM v4兼容与边界 | #14、#15、#18；S2/S4 | Proposed |
 | DD-04 | 活动成员最高级别 / 创建级别在事件创建时固定；同 K 映射到不同级别一律冲突隔离，禁止不确定改写 | #15、#18、#21；2026-12-18 hutong236 批准 | Accepted |
 | DD-05 | 持久阶段意图、默认收件人、待归档收件人、恢复通知与关闭竞态、停机跨静默追赶；供应商幂等边界 | #20、#21、#30；S5前确认 | Proposed |
 | DD-06 | 审计与业务写角色职责分离，全局委派与session撤销；组合角色限制需安全及产品确认 | #10；S0 | Proposed |
 | DD-07 | 全量托管制品，真实外部fence/CAS，UNKNOWN阻断；对比仅DB租约，可避免迟到写但需适配器能力 | #12、#17；S1/S3，生产 #34 | Proposed |
-| DD-08 | 统一API比率0～1/null、JobAccepted、428/409、幂等24h候选；机器OpenAPI及TS契约验证 | #8、#9、#15；S0起 | Proposed |
-| DD-09 | Vue3/TS/Vite/Pinia/ECharts；组件库/图组件许可证、版本及性能待验证；不复用模拟HTML为生产代码 | #9、#24；S0/S6 | Proposed |
+| DD-08 | 统一API比率0～1/null、JobAccepted、428/409、幂等24h候选；机器OpenAPI及TS契约验证 | #8、#9、#15；S0起 | Accepted |
+| DD-09 | Vue3/TS/Vite/Pinia/ECharts；组件库/图组件许可证、版本及性能待验证；不复用模拟HTML为生产代码 | #9、#24；S0/S6 | Accepted |
 | DD-10 | Compose开发、VM/K8s生产候选；RPO/RTO和真实渠道、合规/网络待批准，独立自监控 | #8、#20、#34；阶段评审 | Proposed |
 
 ## 4. 门槛分配
@@ -46,10 +46,10 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 
 | 项 | 当前值 | 状态 |
 |---|---|---|
-| PostgreSQL 镜像 | `postgres:16`，digest 未钉死 | D01 / DD-01 / DD-10 仍为 Proposed |
+| PostgreSQL 镜像 | `postgres:16`，digest 未钉死 | 核心选型已 Accepted（批次 A §9）；digest 钉扎仍待，归 D10/DD-10/#34 |
 | Nginx 镜像 | `nginx:stable`，仅 Compose profile `frontend`，digest 未钉死 | DD-10 仍为 Proposed |
-| psycopg / psycopg-binary 3.3.10 | 元数据许可证 LGPL-3.0-only | 待评审，不是 Accepted |
-| 应用运行时前端直接依赖 | Vue、Vue Router、Pinia，元数据 MIT | DD-09 仍为 Proposed |
+| psycopg / psycopg-binary 3.3.10 | 元数据许可证 LGPL-3.0-only | 选型随 D01/DD-01 Accepted（批次 A §9）；许可证评审保留项，不随之关闭 |
+| 应用运行时前端直接依赖 | Vue、Vue Router、Pinia，元数据 MIT | 框架选型随 DD-09 Accepted（批次 A §9）；组件库/图组件引入仍待验证 |
 | `@vue/test-utils` 开发依赖链 | 5 个 moderate 漏洞，不进入生产依赖零漏洞门禁 | 披露在 `frontend/audit-policy.json`，不是豁免未来漏洞 |
 
 若许可证评审拒绝 LGPL-3.0-only，更换数据库驱动、URL 方案和锁文件。镜像 digest 在能够诚实解析 registry 之前保持空白。
@@ -76,3 +76,23 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | 文件 | 决策 | 关联 | 状态 |
 |---|---|---|---|
 | [ADR-021 生产部署基线](ADR-021-production-deployment.md) | 计算形态/备份 PITR/独立自监控/配置边界的生产待决项结构化 | D09、D10、DD-07、DD-10；#34 | Proposed |
+
+## 9. 批次 A 批准记录（2026-12-20）
+
+| 项 | 内容 |
+|---|---|
+| 决策 | 批次 A：D01、D08、DD-01、DD-02、DD-08、DD-09（Proposed → Accepted） |
+| 批准人 | 仓库所有者 `hutong236` |
+| 日期 | 2026-12-20 |
+| 批准依据 | 仓库所有者在会话内明确指示"批准批次 A"，对应 [#7 决策包](https://github.com/hutong236/OpsPulse_monitor/issues/7#issuecomment-7871330199)（处置留痕见 [#7 评论 7875824947](https://github.com/hutong236/OpsPulse_monitor/issues/7#issuecomment-7875824947)）；S0–S8 全链交付实测证据（真实 PostgreSQL 16 迁移/事务/FK 与迁移往返、CI 三 job 长期绿、机器 OpenAPI 与前端 TS 契约验证、五角色授权与 RBAC 实测、浏览器端到端复核） |
+
+逐项批准要点（完整候选内容以各表行为准）：
+
+- **D01**：PostgreSQL 16 + DB Session + 独立 Worker + Compose 开发形态采纳为工程基线；生产部署形态仍归 D09/D10/#34。
+- **D08**：五角色 RBAC、成对 (permission, scope) 授权与拓扑 P0 交付范围采纳；实测见 DD-T15 与五角色授权链。
+- **DD-01**：UUID 主键/UTC 时间/text+CHECK、SQLAlchemy/Alembic、DB 持久任务队列采纳；分区仍待测（原表备注保留）。
+- **DD-02**：Cookie Session + CSRF + 成对授权 + epoch 撤销采纳；RLS 第二防线评估保留。
+- **DD-08**：统一 API 契约（比率 0–1/null、JobAccepted、428/409、幂等键绑定与 24h 候选、机器 OpenAPI + TS 验证）采纳；候选数值调整须按 §1 变更流程。
+- **DD-09**：Vue3/TS/Vite/Pinia 前端工程选型采纳；组件库/图组件引入仍待需求触发并验证许可证与性能；不复用模拟 HTML 为生产代码。
+
+边界：本批次批准不关闭各表内"待测/待钉扎/待评审/待验证"附属项（见 §5 注记），不视为批次 B/C 或生产专属决策（D09/D10/DD-07/DD-10）已批准；后续变更按 §1 单独新增 ADR 引用原决策 ID。
