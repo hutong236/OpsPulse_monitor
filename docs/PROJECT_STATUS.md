@@ -29,7 +29,7 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #26 | TESTING | S7-01 候选先行：[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56) 已合入 36de9ef，主线 CI 三 job 通过（run 50461108732）。维护窗口/逐目标 Silence/对账可用（真实 AM v0.28.1 沙箱 10 用例 + 浏览器端到端）；两轮独立评审整改、复审终修与终审 approved 记录见 [计划](plans/issue-26.md)。最终验收挂 #25/#7 |
 | #27 | TESTING | S7-02 候选先行：[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58) 已合入 98d3cf6，主线 CI 待复验（main-run 本表发出后更新）。资源分组/平均响应/P1P2 占比/多维下钻可用（真实 PG 3 用例 + 前端 111 + 浏览器端到端）；三轮评审与终审 approved 记录见 [计划](plans/issue-27.md)。最终验收挂 #25/#7 |
 | #30 | TESTING | S7-05 候选先行：[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60) 已合入 984b385，主线 CI 复验中。业务路由三条核心可用（scope 优先/默认兜底/冲突拒绝，真实 PG 6 用例 + 浏览器端到端）；两轮评审整改记录见 [计划](plans/issue-30.md)。最终验收挂 #25/#7 与 DD-05 |
-| #28 | BACKLOG | S7-03 规则增强，等待 #25 验收门槛（按 PLAN §3 候选先行） |
+| #28 | TESTING | S7-03 候选先行：[PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62) 已合入 4dc956b，主线 CI 复验中。COMPOUND 组合条件（and on(instance) 同资源 join）与规则 ID 维度审计筛选可用（真实 PG 用例 + 浏览器端到端）；三轮评审整改记录见 [计划](plans/issue-28.md)。最终验收挂 #25/#7 与 G10；promtool 仅下发/CI 环境强制 |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |
 
 ## #19 验证记录
