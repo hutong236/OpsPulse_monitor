@@ -15,7 +15,7 @@ _RULE_COLUMNS = """
     r.version, r.created_at, r.updated_at,
     v.number AS version_number, v.mode, v.metric, v.operator, v.threshold, v.expr,
     v.for_seconds, v.severity, v.labels, v.annotations, v.aggregation_label, v.enabled,
-    v.resource_ids, v.target_prom_ids, v.content_hash, v.author_id,
+    v.resource_ids, v.target_prom_ids, v.content_hash, v.author_id, v.conditions,
     v.created_at AS version_created_at
 """
 
@@ -59,11 +59,12 @@ def insert_version(conn: Connection, row: dict[str, Any]) -> None:
             """
             INSERT INTO rule_versions (
                 id, rule_id, scope_id, number, name, mode, metric, operator, threshold,
+                conditions,
                 expr, for_seconds, severity, labels, annotations, aggregation_label,
                 enabled, resource_ids, target_prom_ids, content_hash, author_id
             ) VALUES (
                 :id, :rule_id, :scope_id, :number, :name, :mode, :metric, :operator,
-                :threshold, :expr, :for_seconds, :severity,
+                :threshold, CAST(:conditions AS jsonb), :expr, :for_seconds, :severity,
                 CAST(:labels AS jsonb), CAST(:annotations AS jsonb), :aggregation_label,
                 :enabled, CAST(:resource_ids AS jsonb), CAST(:target_prom_ids AS jsonb),
                 :content_hash, :author_id
@@ -72,6 +73,11 @@ def insert_version(conn: Connection, row: dict[str, Any]) -> None:
         ),
         {
             **row,
+            # conditions 由调用方传 list（CompiledDraft.conditions）；
+            # 此处与 labels/annotations 同法单次序列化。
+            "conditions": json.dumps(row["conditions"], ensure_ascii=False)
+            if isinstance(row.get("conditions"), (list, dict))
+            else None,
             "labels": json.dumps(row["labels"], ensure_ascii=False, sort_keys=True),
             "annotations": json.dumps(row["annotations"], ensure_ascii=False, sort_keys=True),
             "resource_ids": json.dumps(row["resource_ids"]),

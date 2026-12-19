@@ -111,6 +111,7 @@ def create_one(request: Request, body: RuleDraft) -> Any:
         aggregation_label=body.aggregation_label,
         enabled=body.enabled,
         request_id=request_uuid(request),
+        conditions=[c.model_dump() for c in body.conditions] if body.conditions else None,
     )
 
 
@@ -144,6 +145,7 @@ def preview_one(request: Request, body: RulePreviewRequest) -> Any:
         enabled=body.enabled,
         rule_id=body.rule_id,
         request_id=request_uuid(request),
+        conditions=[c.model_dump() for c in body.conditions] if body.conditions else None,
     )
 
 

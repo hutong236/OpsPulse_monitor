@@ -993,6 +993,8 @@ def list_audit_page(
     page: int,
     page_size: int,
     request_id: UUID,
+    object_id: UUID | None = None,
+    action_prefix: str | None = None,
 ) -> dict[str, Any]:
     granted = [item for permission, item in caller.grant_pairs if permission == "audit.read"]
     if not granted:
@@ -1010,6 +1012,8 @@ def list_audit_page(
             request_id=request_filter,
             actor=actor,
             object=object,
+            object_id=object_id,
+            action_prefix=action_prefix,
             start=start,
             end=end,
             limit=page_size,

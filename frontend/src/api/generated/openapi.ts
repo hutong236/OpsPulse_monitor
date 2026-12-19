@@ -2727,6 +2727,21 @@ export type components = {
             /** Step */
             readonly step: string;
         };
+        /** CompoundCondition */
+        readonly CompoundCondition: {
+            /**
+             * Metric
+             * @enum {string}
+             */
+            readonly metric: "cpu" | "memory";
+            /**
+             * Operator
+             * @enum {string}
+             */
+            readonly operator: ">" | ">=" | "<" | "<=" | "==";
+            /** Threshold */
+            readonly threshold: string;
+        };
         /** ConfigRevisionModel */
         readonly ConfigRevisionModel: {
             /** Config Epoch */
@@ -4542,6 +4557,8 @@ export type components = {
             readonly annotations?: {
                 readonly [key: string]: string;
             };
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /**
              * Enabled
              * @default true
@@ -4561,7 +4578,7 @@ export type components = {
              * Mode
              * @enum {string}
              */
-            readonly mode: "THRESHOLD" | "PROMQL";
+            readonly mode: "THRESHOLD" | "PROMQL" | "COMPOUND";
             /** Name */
             readonly name: string;
             /** Operator */
@@ -4595,6 +4612,8 @@ export type components = {
             readonly applied_version_id: string | null;
             /** Applied Versions */
             readonly applied_versions: readonly components["schemas"]["AppliedVersionModel"][];
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /** Desired Version Id */
             readonly desired_version_id: string | null;
             /**
@@ -4625,7 +4644,7 @@ export type components = {
              * Mode
              * @enum {string}
              */
-            readonly mode: "THRESHOLD" | "PROMQL";
+            readonly mode: "THRESHOLD" | "PROMQL" | "COMPOUND";
             /** Name */
             readonly name: string;
             /** Operator */
@@ -4687,6 +4706,8 @@ export type components = {
             readonly annotations?: {
                 readonly [key: string]: string;
             } | null;
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /** Enabled */
             readonly enabled?: boolean | null;
             /** Expr */
@@ -4700,7 +4721,7 @@ export type components = {
             /** Metric */
             readonly metric?: string | null;
             /** Mode */
-            readonly mode?: ("THRESHOLD" | "PROMQL") | null;
+            readonly mode?: ("THRESHOLD" | "PROMQL" | "COMPOUND") | null;
             /** Name */
             readonly name?: string | null;
             /** Operator */
@@ -4753,6 +4774,8 @@ export type components = {
             readonly annotations?: {
                 readonly [key: string]: string;
             };
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /**
              * Enabled
              * @default true
@@ -4772,7 +4795,7 @@ export type components = {
              * Mode
              * @enum {string}
              */
-            readonly mode: "THRESHOLD" | "PROMQL";
+            readonly mode: "THRESHOLD" | "PROMQL" | "COMPOUND";
             /** Name */
             readonly name: string;
             /** Operator */
@@ -4860,6 +4883,8 @@ export type components = {
              * Format: uuid
              */
             readonly author_id: string;
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /** Content Hash */
             readonly content_hash: string;
             /**
@@ -4888,7 +4913,7 @@ export type components = {
              * Mode
              * @enum {string}
              */
-            readonly mode: "THRESHOLD" | "PROMQL";
+            readonly mode: "THRESHOLD" | "PROMQL" | "COMPOUND";
             /** Name */
             readonly name: string;
             /** Number */
@@ -5493,9 +5518,11 @@ export interface operations {
         readonly parameters: {
             readonly query?: {
                 readonly action?: string | null;
+                readonly action_prefix?: string | null;
                 readonly actor?: string | null;
                 readonly end?: string | null;
                 readonly object?: string | null;
+                readonly object_id?: string | null;
                 readonly page?: number;
                 readonly page_size?: number;
                 readonly request_id?: string | null;

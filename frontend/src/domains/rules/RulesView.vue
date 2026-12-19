@@ -32,7 +32,11 @@ const rightVersion = ref("");
 
 const scopeId = ref("");
 const name = ref("");
-const mode = ref<"THRESHOLD" | "PROMQL">("THRESHOLD");
+const mode = ref<"THRESHOLD" | "PROMQL" | "COMPOUND">("THRESHOLD");
+const conditions = ref<{ metric: string; operator: string; threshold: string }[]>([
+  { metric: "cpu", operator: ">", threshold: "90" },
+  { metric: "memory", operator: ">", threshold: "85" },
+]);
 const metric = ref("cpu");
 const operator = ref(">");
 const threshold = ref("90");
@@ -96,6 +100,8 @@ function fieldBody(): Record<string, unknown> {
     body.metric = metric.value;
     body.operator = operator.value;
     body.threshold = threshold.value;
+  } else if (mode.value === "COMPOUND") {
+    body.conditions = conditions.value.map((item) => ({ ...item }));
   } else {
     body.expr = expr.value;
   }
@@ -119,6 +125,13 @@ async function selectRule(rule: Rule): Promise<void> {
   operator.value = rule.operator ?? ">";
   threshold.value = rule.threshold ?? "";
   expr.value = rule.mode === "PROMQL" ? rule.expr : "";
+  conditions.value =
+    rule.mode === "COMPOUND" && rule.conditions && rule.conditions.length
+      ? rule.conditions.map((item) => ({ ...item }))
+      : [
+          { metric: "cpu", operator: ">", threshold: "90" },
+          { metric: "memory", operator: ">", threshold: "85" },
+        ];
   forSeconds.value = rule.for_seconds;
   severity.value = rule.severity;
   enabled.value = rule.enabled;
@@ -378,6 +391,9 @@ async function compare(): Promise<void> {
           >
             高级 PromQL
           </option>
+          <option value="COMPOUND">
+            组合条件
+          </option>
         </select>
       </label>
       <p
@@ -432,6 +448,78 @@ async function compare(): Promise<void> {
             inputmode="decimal"
           >
         </label>
+      </template>
+      <template v-if="mode === 'COMPOUND'">
+        <p data-field="compound-hint">
+          组合条件按同一资源（instance）取 AND；2–4 个子句。动态基线属 V1.1，暂未提供。
+        </p>
+        <div
+          v-for="(item, index) in conditions"
+          :key="index"
+          :data-compound="index"
+        >
+          <label>
+            指标
+            <select
+              v-model="item.metric"
+              :data-field="`compound-metric-${index}`"
+            >
+              <option value="cpu">
+                CPU
+              </option>
+              <option value="memory">
+                内存
+              </option>
+            </select>
+          </label>
+          <label>
+            比较符
+            <select
+              v-model="item.operator"
+              :data-field="`compound-operator-${index}`"
+            >
+              <option value=">">
+                &gt;
+              </option>
+              <option value=">=">
+                &ge;
+              </option>
+              <option value="<">
+                &lt;
+              </option>
+              <option value="<=">
+                &le;
+              </option>
+              <option value="==">
+                =
+              </option>
+            </select>
+          </label>
+          <label>
+            阈值
+            <input
+              v-model="item.threshold"
+              :data-field="`compound-threshold-${index}`"
+              required
+            >
+          </label>
+          <button
+            v-if="conditions.length > 2"
+            type="button"
+            :data-action="`remove-condition-${index}`"
+            @click="conditions.splice(index, 1)"
+          >
+            移除
+          </button>
+        </div>
+        <button
+          v-if="conditions.length < 4"
+          type="button"
+          data-action="add-condition"
+          @click="conditions.push({ metric: 'cpu', operator: '>', threshold: '90' })"
+        >
+          添加条件
+        </button>
       </template>
       <label v-else>
         PromQL

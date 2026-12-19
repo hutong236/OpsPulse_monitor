@@ -70,6 +70,42 @@ def render_threshold(
     return " or ".join(f"({part})" for part in parts)
 
 
+def render_compound(
+    conditions: tuple[dict[str, str], ...],
+    pairs: tuple[tuple[str, str], ...],
+) -> str:
+    """组合条件（FR-RULE-05）：AND 组合、同资源 join key=instance（设计 04:7）。
+
+    每个 (job, instance) 资源内，各条件子句用 `and on(instance)` 连接；
+    多资源子句间 `or` 连接（与 render_threshold 多资源语义一致）。
+    """
+    if not (2 <= len(conditions) <= 4):
+        raise _invalid("conditions", "count")
+    for condition in conditions:
+        if condition.get("metric") not in METRICS:
+            raise _invalid("conditions", "unsupported_metric")
+        if condition.get("operator") not in OPERATORS:
+            raise _invalid("conditions", "invalid_operator")
+        canonical_threshold(_required_text("threshold", condition.get("threshold")))
+    if not pairs:
+        raise _invalid("resource_ids", "required")
+    per_resource = []
+    for job, instance in sorted(pairs):
+        clauses = [
+            _clause(
+                condition["metric"],
+                condition["operator"],
+                canonical_threshold(condition["threshold"]),
+                job,
+                instance,
+            )
+            for condition in conditions
+        ]
+        joined = " and on(instance) ".join(clauses)
+        per_resource.append(f"({joined})")
+    return " or ".join(per_resource)
+
+
 def document_hash(document: dict[str, Any]) -> str:
     raw = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -92,11 +128,13 @@ class CompiledDraft:
     enabled: bool
     resource_ids: tuple[str, ...]
     target_prom_ids: tuple[str, ...]
+    conditions: list[dict[str, str]] | None = None
 
     def document(self) -> dict[str, Any]:
         return {
             "aggregation_label": self.aggregation_label,
             "annotations": self.annotations,
+            "conditions": self.conditions,
             "enabled": self.enabled,
             "expr": self.expr,
             "for_seconds": self.for_seconds,
@@ -135,6 +173,7 @@ def compile_draft(
     target_prom_ids: list[UUID],
     pairs: tuple[tuple[str, str], ...],
     promtool: str | None,
+    conditions: object = None,
 ) -> CompiledDraft:
     cleaned_name = _name(name)
     cleaned_mode = _mode(mode)
@@ -146,6 +185,46 @@ def compile_draft(
     cleaned_enabled = _enabled(enabled)
     resources = tuple(str(item) for item in resource_ids)
     proms = tuple(str(item) for item in target_prom_ids)
+    cleaned_conditions: tuple[dict[str, str], ...] | None = None
+    if cleaned_mode == "COMPOUND":
+        if expr not in (None, ""):
+            raise _invalid("expr", "unexpected")
+        if metric is not None or operator is not None or threshold is not None:
+            raise _invalid("conditions", "unexpected")
+        # 兼容 dict 与 pydantic 模型两种入参（API 层传模型实例）。
+        raw_conditions = [
+            item if isinstance(item, dict) else vars(item)
+            for item in (conditions if isinstance(conditions, list) else [])
+        ]
+        cleaned_conditions = tuple(
+            {
+                "metric": _metric(item.get("metric")),
+                "operator": _operator(item.get("operator")),
+                "threshold": canonical_threshold(
+                    _required_text("threshold", item.get("threshold"))
+                ),
+            }
+            for item in raw_conditions
+        )
+        canonical = render_compound(cleaned_conditions, pairs)
+        return CompiledDraft(
+            scope_id,
+            cleaned_name,
+            cleaned_mode,
+            None,
+            None,
+            None,
+            canonical,
+            cleaned_for,
+            cleaned_severity,
+            cleaned_labels,
+            cleaned_annotations,
+            cleaned_aggregation,
+            cleaned_enabled,
+            resources,
+            proms,
+            conditions=list(cleaned_conditions) if cleaned_conditions else None,
+        )
     if cleaned_mode == "THRESHOLD":
         if expr not in (None, ""):
             raise _invalid("expr", "unexpected")
@@ -239,7 +318,7 @@ def _name(value: object) -> str:
 
 
 def _mode(value: object) -> str:
-    if value not in {"THRESHOLD", "PROMQL"}:
+    if value not in {"THRESHOLD", "PROMQL", "COMPOUND"}:
         raise _invalid("mode", "invalid")
     return str(value)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -79,6 +80,7 @@ def create_rule(
     aggregation_label: str | None,
     enabled: bool,
     request_id: UUID,
+    conditions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     _require(engine, caller, "rule.manage", scope_id, request_id, "rule.create.denied")
     _reject_promql(engine, caller, scope_id, mode, request_id, None)
@@ -103,6 +105,7 @@ def create_rule(
                 resource_ids=resource_ids,
                 target_prom_ids=target_prom_ids,
                 promtool=promtool,
+                conditions=conditions,
             )
             _reject_promql_in_tx(engine, caller, scope_id, compiled.mode, request_id, None)
             rule_id = uuid4()
@@ -139,7 +142,7 @@ def create_rule(
                 request_id=request_id,
                 result="SUCCESS",
                 before=None,
-                after=_audit_after(row),
+                after=_audit_after(row, compiled.conditions),
             )
     except IntegrityError as exc:
         _reraise_integrity(exc)
@@ -321,6 +324,7 @@ def preview_rule(
     enabled: bool,
     rule_id: UUID | None,
     request_id: UUID,
+    conditions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     _require(engine, caller, "rule.manage", scope_id, request_id, "rule.preview.denied")
     _reject_promql(engine, caller, scope_id, mode, request_id, rule_id)
@@ -344,6 +348,7 @@ def preview_rule(
             resource_ids=resource_ids,
             target_prom_ids=target_prom_ids,
             promtool=promtool,
+            conditions=conditions,
         )
         previous: dict[str, Any] | None = None
         stable: str | None = None
@@ -396,6 +401,7 @@ def _prepare(
     resource_ids: list[UUID],
     target_prom_ids: list[UUID],
     promtool: str | None,
+    conditions: object = None,
 ) -> tuple[CompiledDraft, list[dict[str, Any]]]:
     prom_ids = _unique("target_prom_ids", target_prom_ids)
     resources = _unique("resource_ids", resource_ids)
@@ -406,14 +412,14 @@ def _prepare(
     proms = repo.load_proms(conn, scope_id, prom_ids)
     if len(proms) != len(prom_ids):
         raise _invalid("target_prom_ids", "not_in_scope")
-    if mode == "THRESHOLD" and not resources:
+    if mode in ("THRESHOLD", "COMPOUND") and not resources:
         raise _invalid("resource_ids", "required")
     known = repo.existing_resources(conn, scope_id, resources)
     if set(resources) - known:
         raise _invalid("resource_ids", "not_in_scope")
     pair_rows = repo.load_pairs(conn, scope_id, resources, prom_ids)
     covered = {row["resource_id"] for row in pair_rows}
-    if mode == "THRESHOLD" and set(resources) - covered:
+    if mode in ("THRESHOLD", "COMPOUND") and set(resources) - covered:
         raise _invalid("resource_ids", "unmapped")
     pairs = tuple((str(row["job"]), str(row["instance"])) for row in pair_rows)
     compiled = compile_draft(
@@ -434,6 +440,7 @@ def _prepare(
         target_prom_ids=prom_ids,
         pairs=pairs,
         promtool=promtool,
+        conditions=conditions,
     )
     return compiled, proms
 
@@ -458,6 +465,7 @@ def _insert_compiled(
             "metric": compiled.metric,
             "operator": compiled.operator,
             "threshold": compiled.threshold,
+            "conditions": compiled.conditions,
             "expr": compiled.expr,
             "for_seconds": compiled.for_seconds,
             "severity": compiled.severity,
@@ -474,6 +482,9 @@ def _insert_compiled(
 
 
 def _merged(row: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    conditions = row.get("conditions")
+    if isinstance(conditions, str):
+        conditions = json.loads(conditions)
     base = {
         "name": row["name"],
         "mode": row["mode"],
@@ -487,12 +498,20 @@ def _merged(row: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
         "annotations": dict(row["annotations"]),
         "aggregation_label": row["aggregation_label"],
         "enabled": bool(row["enabled"]),
+        "conditions": conditions,
         "resource_ids": [UUID(str(item)) for item in row["resource_ids"]],
         "target_prom_ids": [UUID(str(item)) for item in row["target_prom_ids"]],
     }
     base.update(changes)
     if base["mode"] == "THRESHOLD":
         base["expr"] = None
+    elif base["mode"] == "COMPOUND":
+        # 切换到 COMPOUND：清除直编 expr 与残留的 THRESHOLD 三元字段，
+        # 否则 compile 抛 unexpected（复审终审指出的回归）。
+        base["expr"] = None
+        base["metric"] = None
+        base["operator"] = None
+        base["threshold"] = None
     else:
         base["metric"] = None
         base["operator"] = None
@@ -606,6 +625,7 @@ def _rule_payload(row: dict[str, Any], targets: list[dict[str, Any]]) -> dict[st
         "metric": row["metric"],
         "operator": row["operator"],
         "threshold": row["threshold"],
+        "conditions": row.get("conditions"),
         "expr": row["expr"],
         "for_seconds": int(row["for_seconds"]),
         "severity": row["severity"],
@@ -629,6 +649,9 @@ def _rule_payload(row: dict[str, Any], targets: list[dict[str, Any]]) -> dict[st
 
 
 def _version_payload(row: dict[str, Any]) -> dict[str, Any]:
+    conditions = row.get("conditions")
+    if isinstance(conditions, str):
+        conditions = json.loads(conditions)
     return {
         "id": row["id"],
         "rule_id": row["rule_id"],
@@ -639,6 +662,7 @@ def _version_payload(row: dict[str, Any]) -> dict[str, Any]:
         "metric": row["metric"],
         "operator": row["operator"],
         "threshold": row["threshold"],
+        "conditions": conditions,
         "expr": row["expr"],
         "for_seconds": int(row["for_seconds"]),
         "severity": row["severity"],
@@ -659,12 +683,16 @@ def _version_payload(row: dict[str, Any]) -> dict[str, Any]:
 def _version_document(row: dict[str, Any]) -> dict[str, Any]:
     number = row.get("version_number", row.get("number"))
     del number
+    conditions = row.get("conditions")
+    if isinstance(conditions, str):
+        conditions = json.loads(conditions)
     return {
         "aggregation_label": row["aggregation_label"],
         "annotations": dict(row["annotations"]),
         "enabled": bool(row["enabled"]),
         "expr": row["expr"],
         "for_seconds": int(row["for_seconds"]),
+        "conditions": conditions,
         "labels": dict(row["labels"]),
         "metric": row["metric"],
         "mode": row["mode"],
@@ -693,7 +721,9 @@ def _rendered_annotations(row: dict[str, Any]) -> dict[str, str]:
     return rendered
 
 
-def _audit_after(row: dict[str, Any]) -> dict[str, Any]:
+def _audit_after(row: dict[str, Any], conditions: Any = None) -> dict[str, Any]:
+    # conditions 优先取调用方（CompiledDraft），否则回退行内值（rules 行含该列）。
+    resolved = conditions if conditions is not None else row.get("conditions")
     return {
         "name": row["name"],
         "mode": row["mode"],
@@ -701,6 +731,7 @@ def _audit_after(row: dict[str, Any]) -> dict[str, Any]:
         "for_seconds": int(row["for_seconds"]),
         "enabled": bool(row["enabled"]),
         "expr": row["expr"],
+        "conditions": resolved,
         "content_hash": row["content_hash"],
         "latest_version": int(row.get("latest_version") or row.get("version_number") or 0),
     }

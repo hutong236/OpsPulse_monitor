@@ -16,7 +16,17 @@ const total = ref(0);
 const page = ref(1);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
-const filters = ref({ actor: "", action: "", object: "", result: "", scope_id: "", start: "", end: "" });
+const filters = ref({
+  actor: "",
+  action: "",
+  object: "",
+  object_id: "",
+  action_prefix: "",
+  result: "",
+  scope_id: "",
+  start: "",
+  end: "",
+});
 const detail = ref<Audit | null>(null);
 
 function onFilter(): void {
@@ -86,6 +96,23 @@ onMounted(() => {
         <input
           v-model="filters.object"
           data-field="filter-object"
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        对象 ID
+        <input
+          v-model="filters.object_id"
+          data-field="filter-object-id"
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        动作前缀
+        <input
+          v-model="filters.action_prefix"
+          data-field="filter-action-prefix"
+          placeholder="如 rule."
           @change="onFilter"
         >
       </label>

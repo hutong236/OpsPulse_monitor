@@ -10,7 +10,14 @@ from pydantic import Field
 
 from app.api.models import ApiModel
 
-RuleMode = Literal["THRESHOLD", "PROMQL"]
+
+class CompoundCondition(ApiModel):
+    metric: Literal["cpu", "memory"]
+    operator: Literal[">", ">=", "<", "<=", "=="]
+    threshold: str = Field(pattern=r"^(100(\.0{1,4})?|[0-9]{1,2}(\.[0-9]{1,4})?)$")
+
+
+RuleMode = Literal["THRESHOLD", "PROMQL", "COMPOUND"]
 Severity = Literal["P1", "P2", "P3", "P4"]
 SampleState = Literal["OK", "NO_DATA", "UNAVAILABLE"]
 
@@ -36,6 +43,7 @@ class RuleModel(ApiModel):
     metric: str | None
     operator: str | None
     threshold: str | None
+    conditions: list[CompoundCondition] | None = None
     expr: str
     for_seconds: int
     severity: Severity
@@ -75,6 +83,7 @@ class RuleDraft(ApiModel):
     annotations: dict[str, str] = Field(default_factory=dict)
     aggregation_label: str | None = Field(default=None, max_length=64)
     enabled: bool = True
+    conditions: list[CompoundCondition] | None = None
 
 
 class RulePatch(ApiModel):
@@ -92,6 +101,7 @@ class RulePatch(ApiModel):
     annotations: dict[str, str] | None = None
     aggregation_label: str | None = Field(default=None, max_length=64)
     enabled: bool | None = None
+    conditions: list[CompoundCondition] | None = None
 
 
 class RuleVersionModel(ApiModel):
@@ -118,6 +128,7 @@ class RuleVersionModel(ApiModel):
     content_hash: str
     author_id: UUID
     created_at: datetime
+    conditions: list[CompoundCondition] | None = None
 
 
 class RuleVersionPage(ApiModel):
