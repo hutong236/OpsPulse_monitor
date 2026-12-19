@@ -140,7 +140,7 @@ watch(kind,()=>{
   testResult.value="";
   selectChannel();
 });
-// FR-NOTIFY-06 测试发送（设计 02:133）：显式联系人 + 当前 epoch；幂等键由 API 客户端自动附加。
+// FR-NOTIFY-06 测试发送（设计 02:133）：显式联系人 + 当前 epoch；Idempotency-Key 显式传入。
 async function sendTest(){
   if (!api || busy.value || !testContact.value.trim()) return;
   busy.value=true;
@@ -150,6 +150,7 @@ async function sendTest(){
     const body=await api.request<{job_id:string}>(`/api/v1/channels/${kind.value}/test`,{
       method:"POST",
       body:{expected_epoch:epoch.value,test_contact_id:testContact.value.trim()},
+      idempotencyKey:crypto.randomUUID(),
     });
     testResult.value=body.job_id;
   } catch (e) {

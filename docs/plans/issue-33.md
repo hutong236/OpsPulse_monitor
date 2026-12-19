@@ -49,4 +49,5 @@
 - 计划缩窄声明：§9 原列“飞书项 + 测试发送按钮 vitest”，实际交付为渠道项 + 测试发送入口 + 3 用例（与本条一致，缩窄已消除）；README 状态由合并后 docs PR 同步。
 - 评审留存（记录不改码）：`classify_feishu` 错误码集（9499/230020/19021/230001/230013）为候选，供应商审批阶段须对照官方错误码表复核；合成环境 verified_epoch 回写与既有渠道一致，真实通道 ADR 需重定义 verified 口径；生产 worker 不认领 simulated 任务（测试发送仅在合成环境完成），已在 DEVELOPMENT S8-02 章节明示。
 - 整改后复跑：通知家族 36 例全绿（真实 PG16，含新增 P0/幂等冲突/重放前置用例）；前端 124/124（channels-ui 3 例）；typecheck/lint 干净；契约工件按合并树重新生成（OpenAPI check + TS check ok）。
+- 浏览器复核（真实栈：种子 PG16 + uvicorn + 构建后 Vue preview，root.admin 会话）：渠道页 FEISHU 选项与掩码引用（****0001/****5555）正确；测试发送输入显式联系人 → 202 →「测试任务已创建：<job_id>」；合成 worker（simulation，ACCEPTED 注入）后任务 SIMULATED（event_id NULL）、`channels.verified_epoch=config_epoch` 回写成功——E2E-13 预检闭环全链路成立。过程中发现并修复一个集成缺口：前端 sendTest 未显式传 `idempotencyKey`（服务端契约要求该头），422 缺头暴露后修复并补 vitest 覆盖（channels-ui 用例经真实 client 断言请求体）。
 - 最终验收保持挂 #25/#7 与供应商审批，Issue 保持开放；真实外发不做。
