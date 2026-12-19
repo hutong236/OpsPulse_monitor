@@ -1,15 +1,15 @@
-# OpsPulse Monitor · 2026-12-18 研发简报
+# OpsPulse Monitor · 2026-12-19 研发简报
 
 ## 主线与活动任务
 
-- main 67daaaba 已合入 [PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）与 [PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24），主线 CI 均通过。main ruleset 要求单次 --admin 授权合入。
-- S6-02 · #23 · FR-RPT-01/02/03 · [计划](plans/issue-23.md) · 分支 issue/23-reports-statistics。实际提交与 CI 以 PR 检查为准。
-- 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程，每小时本机巡检已启用。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
+- 本简报 as_of 2026-12-19，main 779196d。S5–S7 已阶段合入：[PR #49](https://github.com/hutong236/OpsPulse_monitor/pull/49)（#21）、[PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50)（#22）、[PR #51](https://github.com/hutong236/OpsPulse_monitor/pull/51)（#23）、[PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52)（#24）、[PR #54](https://github.com/hutong236/OpsPulse_monitor/pull/54)（#29）、[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55)（#31）、[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56)（#26）、[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58)（#27）、[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60)（#30）与 [PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62)（#28）；PR #53、#57、#59、#61、#63 为文档同步。各合并提交的主线 CI 均通过（最新 run 50491980640）。main ruleset 要求单次 --admin 授权合入。
+- 当前无进行中的开发分支。S7 六项均已阶段合入（见任务队列）；后续候选 #32、#33 的代码依赖已合入 main，待指示后再建分支与计划。
+- 开发与独立审查使用本地 Agent。未派发云端任务，Cloud 默认环境未列出关联仓库。已验证 #19 阶段合入流程。每小时本机巡检的启用状态待确认：2026-12-19 核验时，ZCode 当前工作区自动化、用户 crontab、LaunchAgents/LaunchDaemons 与运行进程中均未发现巡检任务。依次核对活动会话、Issue、PR、head 和 CI run，避免重复开发。
 - #20 仅显式合成收件人验证。D07、DD-05、DD-10 和供应商审批仍待确认。禁止真实发送、推断默认接收组或重放历史通知。
 
 ## 任务队列
 
-GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开记录。
+GitHub #7–34 均 open（截至 2026-12-19）。DONE 为零。#26、#27、#28、#30 曾因功能 PR 正文使用 `Closes #n` 在合并时被自动关闭，已于 2026-12-19 重开并留评论；阶段交付 PR 按 CONTRIBUTING 仅用 `Refs #n`。以下按可联调和最终验收分开记录。
 
 | Issue | 状态 | 证据与下一步 |
 |---|---|---|
@@ -19,18 +19,18 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #16–18 | TESTING | PR #44–46 已合并，规则发布、处置与源残留仍需验收 |
 | #19 | TESTING | PR #47 已合入，保持开放，待 #20、#24 联验与人工验收 |
 | #20 | TESTING | [首轮代码 CI](https://github.com/hutong236/OpsPulse_monitor/actions/runs/50306330200) 对应 76669d6，PR #48 已合入，保持开放，待 DD-05 和供应商审批 |
-| #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动；依赖已满足，可与 #22 并行 |
 | #21 | TESTING | PR #49 已合入 d0048b3，主线 CI 通过。仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
 | #22 | TESTING | [PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50) 已合入 0adccde，主线 CI 通过。工作台/下钻/静默口径可用；跨阶段联验与最终验收保持开放 |
 | #23 | TESTING | PR #51 已合入 830b455，主线 CI 通过。报表/下钻/raw 明细可用。D03 保持 Proposed，settled 暂定值重算机制留待对账任务 |
 | #24 | TESTING | [PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52) 已合入 67daaaba，主线 CI 通过。图 CRUD/状态高亮/节点抽屉可用；非阻塞留存见 [计划](plans/issue-24.md) 复核记录，随 Issue 跟进 |
-| #29 | TESTING | S7-04 候选先行：[计划](plans/issue-29.md) 评审落地，分支 issue/29-topology-analysis。affected/上下游/建议已实现并通过 PG16+前端测试；待 PR 复审与阶段合入。最终验收挂 #25/#7 |
+| #29 | TESTING | S7-04 候选先行：[PR #54](https://github.com/hutong236/OpsPulse_monitor/pull/54) 已合入 cf797c9，主线 CI 通过（run 50444345193）。受影响边/上下游清单/定位建议可用（后端拓扑 12 项 + OpenAPI 5 项 + 前端 101 项 + 浏览器复核）；独立复审 approved 与非阻塞留存见 [计划](plans/issue-29.md)。最终验收挂 #25/#7 |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
 | #26 | TESTING | S7-01 候选先行：[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56) 已合入 36de9ef，主线 CI 三 job 通过（run 50461108732）。维护窗口/逐目标 Silence/对账可用（真实 AM v0.28.1 沙箱 10 用例 + 浏览器端到端）；两轮独立评审整改、复审终修与终审 approved 记录见 [计划](plans/issue-26.md)。最终验收挂 #25/#7 |
-| #27 | TESTING | S7-02 候选先行：[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58) 已合入 98d3cf6，主线 CI 待复验（main-run 本表发出后更新）。资源分组/平均响应/P1P2 占比/多维下钻可用（真实 PG 3 用例 + 前端 111 + 浏览器端到端）；三轮评审与终审 approved 记录见 [计划](plans/issue-27.md)。最终验收挂 #25/#7 |
-| #30 | TESTING | S7-05 候选先行：[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60) 已合入 984b385，主线 CI 复验中。业务路由三条核心可用（scope 优先/默认兜底/冲突拒绝，真实 PG 6 用例 + 浏览器端到端）；两轮评审整改记录见 [计划](plans/issue-30.md)。最终验收挂 #25/#7 与 DD-05 |
-| #28 | TESTING | S7-03 候选先行：[PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62) 已合入 4dc956b，主线 CI 复验中。COMPOUND 组合条件（and on(instance) 同资源 join）与规则 ID 维度审计筛选可用（真实 PG 用例 + 浏览器端到端）；三轮评审整改记录见 [计划](plans/issue-28.md)。最终验收挂 #25/#7 与 G10；promtool 仅下发/CI 环境强制 |
-| #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |
+| #27 | TESTING | S7-02 候选先行：[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58) 已合入 98d3cf6，主线 CI 通过（run 50469575551）。资源分组/平均响应/P1P2 占比/多维下钻可用（真实 PG 3 用例 + 前端 111 + 浏览器端到端）；三轮评审与终审 approved 记录见 [计划](plans/issue-27.md)。最终验收挂 #25/#7 |
+| #30 | TESTING | S7-05 候选先行：[PR #60](https://github.com/hutong236/OpsPulse_monitor/pull/60) 已合入 984b385，主线 CI 通过（run 50477659472）。业务路由三条核心可用（scope 优先/默认兜底/冲突拒绝，真实 PG 6 用例 + 浏览器端到端）；两轮评审整改记录见 [计划](plans/issue-30.md)。最终验收挂 #25/#7 与 DD-05 |
+| #28 | TESTING | S7-03 候选先行：[PR #62](https://github.com/hutong236/OpsPulse_monitor/pull/62) 已合入 4dc956b，主线 CI 通过（run 50489450689）。COMPOUND 组合条件（and on(instance) 同资源 join）与规则 ID 维度审计筛选可用（真实 PG 用例 + 浏览器端到端）；三轮评审整改记录见 [计划](plans/issue-28.md)。最终验收挂 #25/#7 与 G10；promtool 仅下发/CI 环境强制 |
+| #31 | TESTING | S7-06 候选先行：[PR #55](https://github.com/hutong236/OpsPulse_monitor/pull/55) 已合入 d367f35，主线 CI 通过（run 50453955973）。审计 actor/object 筛选、健康聚合、死信重放与运行日志流可用（后端 admin_ops 3 项 + 全量回归 45 项 + OpenAPI 5 项 + 前端 105 项 + 浏览器复核）；独立复审 changes_requested → 整改后 approved，记录见 [计划](plans/issue-31.md)。最终验收挂 #25/#7 |
+| #32–34 | BACKLOG | #32（依赖 #27、#31）与 #33（依赖 #30）的代码依赖已合入 main，尚无分支与计划，待指示排队；#33 真实外发验收受 DD-05 与供应商审批约束。#34 依赖 #26–#33 与 #7，待前序交付及生产评审 |
 
 ## #19 验证记录
 

@@ -2,7 +2,7 @@
 
 统一监控告警平台（V1.0），基于 Prometheus 与 Alertmanager 的企业内网监控管理平面。
 
-> 当前阶段为 S5。工程进度、审批与验收限制见[项目状态](docs/PROJECT_STATUS.md)。HTML 原型独立于正式应用。
+> S0–S7 的候选实现已合入 main（截至 779196d），处于阶段验收之前：#7、#25 门槛未过，S8 未开始。工程进度、审批与验收限制见[项目状态](docs/PROJECT_STATUS.md)。HTML 原型独立于正式应用。
 
 ## 核心链路
 
@@ -43,7 +43,7 @@ Prometheus 负责采集与规则评估，Alertmanager 负责原生告警分组�
 
 ## 开发状态
 
-main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控，S2 Alertmanager 收件与告警事件化，S3 规则草稿、配置发布、核验和回滚，以及 S4 的告警处置、聚合、源残留和人工登记。参见 [#45](https://github.com/hutong236/OpsPulse_monitor/pull/45)、[#46](https://github.com/hutong236/OpsPulse_monitor/pull/46) 和 [#47](https://github.com/hutong236/OpsPulse_monitor/pull/47)。工程 CI 与原型 CI 分开。真实通知、生产部署和最终验收仍待完成。运行方式见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控，S2 Alertmanager 收件与告警事件化，S3 规则草稿、配置发布、核验和回滚，S4 的告警处置、聚合、源残留和人工登记（[#45](https://github.com/hutong236/OpsPulse_monitor/pull/45)、[#46](https://github.com/hutong236/OpsPulse_monitor/pull/46)、[#47](https://github.com/hutong236/OpsPulse_monitor/pull/47)），S5 通知任务、本人消息中心与升级/静默验证（[#48](https://github.com/hutong236/OpsPulse_monitor/pull/48)、[#49](https://github.com/hutong236/OpsPulse_monitor/pull/49)），S6 工作台、报表统计与应用拓扑（[#50](https://github.com/hutong236/OpsPulse_monitor/pull/50)、[#51](https://github.com/hutong236/OpsPulse_monitor/pull/51)、[#52](https://github.com/hutong236/OpsPulse_monitor/pull/52)），以及 S7 维护窗口、资源分组与报表、增强规则、拓扑分析、通知路由和审计增强（[#54](https://github.com/hutong236/OpsPulse_monitor/pull/54)、[#55](https://github.com/hutong236/OpsPulse_monitor/pull/55)、[#56](https://github.com/hutong236/OpsPulse_monitor/pull/56)、[#58](https://github.com/hutong236/OpsPulse_monitor/pull/58)、[#60](https://github.com/hutong236/OpsPulse_monitor/pull/60)、[#62](https://github.com/hutong236/OpsPulse_monitor/pull/62)）。以上均为阶段交付：对应 Issue 保持开放，最终验收挂 #7 与 #25。工程 CI 与原型 CI 分开。真实通知、生产部署和最终验收仍待完成。运行方式见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 原型可下载 prototype/index.html 后直接在浏览器打开。详细设计文档已在当前 main；真实用户 UAT 和正式需求冻结仍未完成。FR-TECH-01 与 FR-TECH-02 都不能因骨架存在而视为验收通过。
 
@@ -60,4 +60,4 @@ main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控
 | [需求到Issue追溯](docs/ISSUE_MAP.md) | 63项FR唯一映射 |
 | [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策 |
 
-[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；首个工程任务 [#8 S0-01](https://github.com/hutong236/OpsPulse_monitor/issues/8)。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
+[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；待开始任务 [#32 S8-01](https://github.com/hutong236/OpsPulse_monitor/issues/32)、[#33 S8-02](https://github.com/hutong236/OpsPulse_monitor/issues/33) 与 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
