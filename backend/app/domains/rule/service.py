@@ -142,10 +142,7 @@ def create_rule(
                 request_id=request_id,
                 result="SUCCESS",
                 before=None,
-                after=_audit_after(
-                    row,
-                    json.loads(compiled.conditions) if compiled.conditions else None,
-                ),
+                after=_audit_after(row, compiled.conditions),
             )
     except IntegrityError as exc:
         _reraise_integrity(exc)
@@ -508,6 +505,9 @@ def _merged(row: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
     base.update(changes)
     if base["mode"] == "THRESHOLD":
         base["expr"] = None
+    elif base["mode"] == "COMPOUND":
+        # 切换到 COMPOUND 时清除 PROMQL 直编 expr（否则 compile 抛 unexpected）。
+        base["expr"] = None
     else:
         base["metric"] = None
         base["operator"] = None
@@ -679,13 +679,16 @@ def _version_payload(row: dict[str, Any]) -> dict[str, Any]:
 def _version_document(row: dict[str, Any]) -> dict[str, Any]:
     number = row.get("version_number", row.get("number"))
     del number
+    conditions = row.get("conditions")
+    if isinstance(conditions, str):
+        conditions = json.loads(conditions)
     return {
         "aggregation_label": row["aggregation_label"],
         "annotations": dict(row["annotations"]),
         "enabled": bool(row["enabled"]),
         "expr": row["expr"],
         "for_seconds": int(row["for_seconds"]),
-        "conditions": row.get("conditions"),
+        "conditions": conditions,
         "labels": dict(row["labels"]),
         "metric": row["metric"],
         "mode": row["mode"],

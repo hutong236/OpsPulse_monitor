@@ -128,7 +128,7 @@ class CompiledDraft:
     enabled: bool
     resource_ids: tuple[str, ...]
     target_prom_ids: tuple[str, ...]
-    conditions: str | None = None
+    conditions: list[dict[str, str]] | None = None
 
     def document(self) -> dict[str, Any]:
         return {
@@ -191,7 +191,11 @@ def compile_draft(
             raise _invalid("expr", "unexpected")
         if metric is not None or operator is not None or threshold is not None:
             raise _invalid("conditions", "unexpected")
-        raw_conditions = conditions if isinstance(conditions, list) else []
+        # 兼容 dict 与 pydantic 模型两种入参（API 层传模型实例）。
+        raw_conditions = [
+            item if isinstance(item, dict) else vars(item)
+            for item in (conditions if isinstance(conditions, list) else [])
+        ]
         cleaned_conditions = tuple(
             {
                 "metric": _metric(item.get("metric")),

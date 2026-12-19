@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 from tests.test_rules import (
+    _draft,
     _seed,
     _user,
 )
@@ -60,7 +61,7 @@ def test_compound_rule_expr_versions_and_audit(rules) -> None:
         engine,
         username="rule.admin",
         role_code="rule.ops",
-        permissions=["rule.manage", "audit.read"],
+        permissions=["rule.manage", "rule.promql", "audit.read"],
         scope_code="lab",
     )
     prom_id, resource_id = _seed(engine, scope_id, "lab.source")
@@ -112,6 +113,39 @@ def test_compound_rule_expr_versions_and_audit(rules) -> None:
         headers=_headers(csrf),
     )
     assert bad_metric.status_code == 422
+
+    # PATCH：仅改名不断条件（P0-3 回归判别）
+    renamed = client.patch(
+        f"/api/v1/rules/{rule['id']}",
+        json={"name": "cpu-mem-combo-v2"},
+        headers={**_headers(csrf), "If-Match": "1"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "cpu-mem-combo-v2"
+    assert renamed.json()["conditions"] == COMPOUND_CONDITIONS
+
+    # PATCH：PROMQL→COMPOUND 切换（expr 残留清理）
+    promql_body = _draft(
+        scope_id,
+        prom_id,
+        resource_id,
+        name="promql-src",
+        mode="PROMQL",
+        metric=None,
+        operator=None,
+        threshold=None,
+        expr="1>0",
+    )
+    made = client.post("/api/v1/rules", json=promql_body, headers=_headers(csrf))
+    assert made.status_code == 201, made.text
+    switched = client.patch(
+        f"/api/v1/rules/{made.json()['id']}",
+        json={"mode": "COMPOUND", "conditions": COMPOUND_CONDITIONS},
+        headers={**_headers(csrf), "If-Match": "1"},
+    )
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["mode"] == "COMPOUND"
+    assert switched.json()["conditions"] == COMPOUND_CONDITIONS
 
     # 审计 after 含 conditions（rule.create 同事务）
     with engine.connect() as db:

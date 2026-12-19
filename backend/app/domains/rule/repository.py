@@ -73,8 +73,8 @@ def insert_version(conn: Connection, row: dict[str, Any]) -> None:
         ),
         {
             **row,
-            # conditions 由调用方传 list（CompiledDraft.conditions 为 json 字符串时
-            # 先解码）；此处与 labels/annotations 同法单次序列化。
+            # conditions 由调用方传 list（CompiledDraft.conditions）；
+            # 此处与 labels/annotations 同法单次序列化。
             "conditions": json.dumps(row["conditions"], ensure_ascii=False)
             if isinstance(row.get("conditions"), (list, dict))
             else None,
