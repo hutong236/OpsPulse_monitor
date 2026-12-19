@@ -68,3 +68,11 @@ Proposed → Accepted / Rejected / Superseded；接受必须有实际批准角�
 | 日期 | 2026-12-18 |
 | 决定 | `created_severity` 在事件创建时固定，之后不得修改。`current_severity` 取当前 `ACTIVE` 成员的最高级别（P1 > P2 > P3 > P4），成员最新级别驱动运行健康。V1/MVP 禁止把同一告警身份 K 映射到另一个级别：视为冲突并隔离/拒绝，不得不确定地改挂或静默改写。 |
 | 影响 FR | FR-ALERT-01、FR-EVT-01、FR-EVT-02、FR-EVT-04；后续 #18、#21 仍须沿用本决定，不得把其余 ADR 一并视为已批准。 |
+
+## 8. 独立 ADR 文件
+
+按模板以独立文件登记的重大变更（不占 D/DD 编号序列，引用原决策 ID）：
+
+| 文件 | 决策 | 关联 | 状态 |
+|---|---|---|---|
+| [ADR-021 生产部署基线](ADR-021-production-deployment.md) | 计算形态/备份 PITR/独立自监控/配置边界的生产待决项结构化 | D09、D10、DD-07、DD-10；#34 | Proposed |

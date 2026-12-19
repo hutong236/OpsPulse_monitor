@@ -58,6 +58,6 @@ main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控
 | [BACKLOG.md](BACKLOG.md) | 28个实际Issue与依赖 |
 | [实施计划](docs/PLAN.md) | S0～S8及阶段门槛 |
 | [需求到Issue追溯](docs/ISSUE_MAP.md) | 63项FR唯一映射 |
-| [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策 |
+| [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策及独立ADR文件 |
 
-[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务仅 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（#26–#33 候选均已交付合入 main，开工待生产审批：#7 的 ADR 批准、RPO/RTO 数值、供应商/合规与真实用户 UAT）。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
+[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务仅 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（#26–#33 候选均已交付合入 main；Phase 1 并行基线已启动——合成容量基准/运维手册候选骨架/部署 ADR 草案，正式生产发布评审待 #7 批准与 RPO/RTO/供应商/合规/五角色 UAT 输入）。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。

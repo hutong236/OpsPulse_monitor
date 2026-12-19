@@ -148,6 +148,16 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 边界：测试发送仅在合成环境完成（生产 worker 不认领 simulated 任务；verified_epoch 的合成回写与既有 WECOM/SMS/EMAIL 合成语义一致，真实通道 ADR 需重定义 verified 口径）；`classify_feishu` 错误码集为候选，供应商审批阶段须对照飞书官方错误码表复核。
 - 回退：空数据环境可降级到 `0019_system_settings`（有 FEISHU/TEST 行时迁移拒绝 DROP）；adapters 包与 test 路由独立可回退；前端移除渠道选项即回归。
 
+## S8-03 Phase 1 并行基线（#34，不是生产验收）
+
+[计划](docs/plans/issue-34.md) 只启动 #34 中不依赖生产审批的并行部分；全量范围（真实测试、安全评审、自监控、PITR 实际演练、生产审批）仍挂 #7 与生产审批。三项交付均为候选草案：
+
+- 合成容量基准：`backend/scripts/capacity_benchmark.py` 按设计 08 §4 候选曲线合成注入（1000 资源/10 万历史事件/稳态 10 firing/s/突发 100/s 60s/20 并发读），实测 API P95、接收 P95、积压排空、DB 增长并输出 JSON 报告。种子走生产服务函数，负载走真实 webhook 通道（Bearer token），排空内联调用 worker 同款 `process_available/deliver`。两阶段执行（`--stop-after history` → 重启 API → `--resume`），避免 DROP schema 后的失效连接池。单元测试 9 例真实 PG16；CI 不跑全量基准，本机合成基线证据在 `docs/acceptance/`，**不得外推为生产容量结论（D10 未批准）**。
+- 运维手册骨架：`docs/runbooks/production.md` 覆盖设计 08 §5 章节（安装/配置/启动巡检/升级/故障/回退/恢复对账/责任人）与 §3 恢复演练序列；RPO/RTO 数值留空待批准，含实测记录模板。候选草案，责任人任命待 #7。
+- 部署 ADR 草案：[docs/adr/ADR-021-production-deployment.md](docs/adr/ADR-021-production-deployment.md)（Proposed，批准字段留空），结构化 D09/D10/DD-07/DD-10 的生产待决项与所需审批输入；ADR 登记 §8 增独立文件索引。
+
+回退：三项均为新增文件（工具 + 文档），revert 对应提交即回；无迁移、无 API 契约变更。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。
