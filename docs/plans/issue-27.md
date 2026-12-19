@@ -1,0 +1,44 @@
+# S7-02 · #27 资源分组与响应、多维报表增强
+
+基线 main 92da2cc。FR-DASH-04 / FR-RES-05 / FR-RPT-04 / FR-RPT-05（P1）。设计 01 §2（:23 分组表契约、:41 alert_events claimed_at/created_severity、:96 报表口径）、02（:84-85 分组路由、:156-159 工作台/报表契约）、06（:31/:35/:42）、07（:28 聚合授权）；PRD §5.4.8（:340-355 统计口径）；FRS :167/:193-197/:334-335/:364/:398-400。E2E-07/08/09。依赖 #25 按 PLAN §3 候选先行（同 #29/#31/#26 前例）。非目标：不做 P2 恢复时长、健康引导、自研动态基线。
+
+## 需决策项的处理（研究第 9 节）
+
+1. **窗口可配置性**（PRD :389「可配置时间窗默认近 7 日」vs FRS :167「近 7 个自然日」）：实现为 `days` 参数默认 7、范围 1–31，默认满足 FRS 原文，参数满足 PRD 可配置；无 ADR 前不改默认值。
+2. **分组权限**：复用 `resource.read/manage` 成对（设计 02:84-85 原文 + 前端 routes.ts:27 已绑 resource.manage），不新增权限点。
+3. **业务+资源维度**：「业务」即 scope。单 scope 请求下 scope 维恒定；`group_by` 支持组合 `day,severity,resource,group`（business 维度即请求 scope 本身，管理员跨 scope 留待全局报表 S8——设计未细化，不在本 Issue 扩散）。
+4. **分组重叠计数去重**（FRS :197）：group 维度聚合计数一律 `count(DISTINCT resource_id)`。
+
+## 十维审查与步骤
+
+1. 需求。分组 CRUD/同域成员/列表分组过滤；工作台近 7 自然日首次认领均值（认领落窗、未认领排除、无样本 null、业务时区自然日）；报表 P1/P2 创建占比（created_severity 口径、分母 0 null）；多维下钻至少「时间+级别」「业务+资源（组）」两维；授权聚合（scope 求交、越权 403+审计）。
+2. 架构。迁移 0016 两新表（expand-only）；新域 backend/app/domains/resource/groups.py；dashboard/report 扩展现有 summary.py/alerts.py 单语句模式；不新建 dashboard 域目录（现状即 report/summary.py）。
+3. 模块。0016：resource_groups(id,scope_id,name,created_at,deleted_at?)+resource_group_members(group_id,resource_id)；U(scope_id,name)、PK(group_id,resource_id) 双复合 FK 同域校验；backend/app/api/v1/resource_groups.py+schemas；reports.py 加 group_by/resource_id/group_id 参数；dashboards.py summary 加 avg_response；前端 ResourceGroupEditor 挂 settings-resources、ResourcesView 分组过滤、SummaryCards 平均响应卡、ReportsView/ReportDrillDown 占比与下钻。
+4. 数据。0016 expand-only；降级带数据保护（有行拒绝）；六处清单：ci_migrate_cycle HEAD、test_migrations 版本+表清单、test_rules 两处白名单、reset_identity TRUNCATE、全仓 grep 兜底、make lint。
+5. API。GET/POST /resource-groups（Q scope_id,search；I scope_id,name,resource_ids[]）；GET/PATCH/DELETE /resource-groups/{id}（V name,resource_ids[]；引用未清 409）；GET /resources 加 group_id 过滤；GET /dashboard/summary 加 days；GET /reports/alerts 加 group_by/severity 已有/resource_id/group_id；drilldown 同谓词同口径。
+6. 安全。resource.read/manage (permission,scope) 成对覆盖全部路由；成员资源必须同域（复合 FK+服务端校验）；聚合 SQL 强制 scope 谓词（含 COUNT）；越权 403+DENIED 审计（沿用 _audit_denied 模式）；下钻 report.read+alert.read 成对。
+7. 并发。组名唯一冲突 409 NAME_CONFLICT；成员写走单事务全量替换（PATCH resource_ids[] 全量语义）；同事务审计。
+8. 性能。单语句聚合（复用 _ratio NULLIF 模式）；avg_response 走 ix_alert_events_claimed + created 索引；下钻复用现有预算与 LIMIT。
+9. 测试。先写测试。真实 PG：分组 CRUD/搜索/成员同域校验/越权 403+审计/引用 409/列表分组过滤；avg_response 认领样本均值、未认领排除、无样本 null、7 日落窗边界、days 参数；占比 created_severity 口径、零分母 null；group_by 两维聚合、分组重叠去重、授权拒绝；跨午夜半开区间（复用 test_report_alerts 模式）。前端 vitest：分组编辑器、平均响应卡、占比与下钻。
+10. 回退。0016 降级有数据拒绝；前端移除视图注册即占位；/resources group 参数缺省不影响既有调用。
+
+## 证据化审查
+
+- 表契约：docs/design/01-数据库详细设计.md:23（resource_groups/members）；口径 :96；alert_events claimed_at :41。
+- 路由契约：docs/design/02-API接口详细设计.md:84-85（分组）、:156-159（工作台/报表/drilldown）。
+- 统计口径：docs/PRD-统一监控告警平台-V1.0.md:340-355（:342/:347/:352/:355）。
+- 权限：docs/design/07-权限与安全详细设计.md:28（聚合授权）；catalog.py:40-55。
+- FRS：功能需求 :167/:193-197/:334-335/:364/:398-400/:430。
+- 代码现状：report/summary.py:103-160、report/alerts.py:127-243、resource/service.py:111、dashboards.py:23-37、reports.py:28-78、0006_alert_eventization.py:115/245-255。
+- 测试参照：test_report_alerts.py:280-345（null/403/审计/422 模式）、test_dashboard_summary.py、test_openapi.py:25-111（path 集合锁定）。
+
+## 验收
+
+- [ ] E2E-07/08 相关：快照一致性、跨午夜、零分母 null、跨域隔离、分组 S7 扩展。
+- [ ] 四个 FR 与设计逐项核对，测试证据完整。
+- [ ] OpenAPI/TS 同步、CI 通过；DEVELOPMENT/README 迁移与回退说明。
+- [ ] 阶段合入申请获批后合并；Issue 保持开放，最终验收待 #25/#7 门槛。
+
+## 复核记录
+
+（实现与独立审查后填写）
