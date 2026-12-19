@@ -5231,9 +5231,11 @@ export interface operations {
             readonly query?: {
                 readonly component?: string | null;
                 readonly cursor?: string | null;
+                readonly end?: string | null;
                 readonly level?: string | null;
                 readonly limit?: number;
                 readonly request_id?: string | null;
+                readonly start?: string | null;
             };
             readonly header?: never;
             readonly path?: never;

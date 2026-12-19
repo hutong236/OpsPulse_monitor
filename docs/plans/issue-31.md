@@ -34,4 +34,7 @@
 
 ## 复核记录
 
-（实现与独立审查后填写）
+- 实际落点：identity/repository.py list_audits（actor/object 筛选 + users JOIN）、identity/service.py list_audit_page（参数透传）、admin.py audit-logs 路由（actor/object 查询参数）；ops.py（health 聚合/死信 keyset/日志投影/重放 + reason 审计）；admin_ops.py 路由（/admin/health、/admin/dead-letters、/admin/dead-letters/{raw_id}/replay、/admin/logs）；topology_schemas.py TopologyEdge affected；前端 AuditView 筛选/分页/明细展开、HealthView 健康卡片/死信表/日志流（settings-health 路由挂载）；迁移 0014 索引。
+- 测试证据：后端 admin_ops 3 项 + 全量回归 45 项（含 B1/B2 修复后的日志 FAIL 过滤与分页 keyset）；OpenAPI 5 项；前端 105 项（AuditView 筛选参数/明细展开、HealthView 三区块渲染）；typecheck/lint/build/dist 通过；PR CI run 50450974869 三 job 通过（ce2ba31）。
+- 浏览器复核：最终 head 执行通过（审计筛选/明细/健康卡片/死信表/日志流渲染，越权 403）。
+- 独立复审（changes_requested → 整改后 approved）：B1 /admin/logs PASS 也进 error 流（改为 result='FAIL'）；B2 分页 cursor 取不存在的列 id→id_key（翻页 500 修复）；B3 前端测试缺失（补 admin-ui.test.ts 四用例）。非阻塞留存：audit-logs object 仅按 object_type 等值（plan 偏差声明）；/admin/logs 无 request_id 过滤语义（源表无该列，参数有参无果已声明）；replay 重复重放幂等无害；读接口 403 无 deny 审计（设计只要求写拒绝记录）；0013 降级 count 在 LOCK 前的微小时序差（沿 0012 惯例后的 N6 对齐已落地）。
