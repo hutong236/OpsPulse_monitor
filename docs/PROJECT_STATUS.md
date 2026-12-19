@@ -27,7 +27,8 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #29 | TESTING | S7-04 候选先行：[计划](plans/issue-29.md) 评审落地，分支 issue/29-topology-analysis。affected/上下游/建议已实现并通过 PG16+前端测试；待 PR 复审与阶段合入。最终验收挂 #25/#7 |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
 | #26 | TESTING | S7-01 候选先行：[PR #56](https://github.com/hutong236/OpsPulse_monitor/pull/56) 已合入 36de9ef，主线 CI 三 job 通过（run 50461108732）。维护窗口/逐目标 Silence/对账可用（真实 AM v0.28.1 沙箱 10 用例 + 浏览器端到端）；两轮独立评审整改、复审终修与终审 approved 记录见 [计划](plans/issue-26.md)。最终验收挂 #25/#7 |
-| #27–28、#30–31 | BACKLOG | S7 其余任务，等待 #25 验收门槛（按 PLAN §3 逐项候选先行） |
+| #27 | TESTING | S7-02 候选先行：[PR #58](https://github.com/hutong236/OpsPulse_monitor/pull/58) 已合入 98d3cf6，主线 CI 待复验（main-run 本表发出后更新）。资源分组/平均响应/P1P2 占比/多维下钻可用（真实 PG 3 用例 + 前端 111 + 浏览器端到端）；三轮评审与终审 approved 记录见 [计划](plans/issue-27.md)。最终验收挂 #25/#7 |
+| #28、#30 | BACKLOG | S7 其余任务（S7-03/S7-05），等待 #25 验收门槛（按 PLAN §3 逐项候选先行） |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |
 
 ## #19 验证记录
