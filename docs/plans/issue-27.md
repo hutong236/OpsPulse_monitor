@@ -54,3 +54,14 @@
 - **P2-8**（前端裸 UUID 输入）与 **P2-4 部分**（部分唯一索引需契约变更）：记录为后续迭代，不在本 Issue 扩散。
 
 整改后验证：真实 PG 3/3（含新增 FK 兜底/越权 403 审计/卡片口径/自然日边界断言）；回归 migrations/openapi/identity/dashboard/report 37 通过；ci_migrate_cycle ok；make lint 通过。
+
+### 复审整改（2026-12-19，复审结论 changes_requested → 已整改）
+
+复审核验三项 P1 落地成立、无新 FR 缺口；阻塞项与 P2 口径残留处置：
+
+- **阻塞项**（复审指出整改引入的回归）：列表侧 LIKE 转义只改了 `_LIST_SQL`，`_COUNT_SQL` 仍收原始输入 → 通配符搜索下 total 与 items 口径分裂。已提取共用 `escaped_search` 两处同源，补 `search="50%"` 字面搜索 total==0/items==[] 断言。
+- **P2**（severity+group 组合卡片未过滤）：`_filtered_event_counts` 补 rid/gid 谓词（与 _CARDS_SQL 同口径），补 severity=P1+group 组合 created_count==1 断言。
+- **P2**（raw 家族口径）：产品口径决策——raw 指标恒为 scope 级，DEVELOPMENT.md 口径声明已限定（raw 不随 group/resource 过滤变化），完整 raw 维过滤留待口径确认后另立任务。
+- 复审 risk 观察（DENIED 断言计数精度、审计嵌套连接池）记录知悉，≥ 方向断言安全。
+
+整改后验证：真实 PG 3/3；make lint 通过。

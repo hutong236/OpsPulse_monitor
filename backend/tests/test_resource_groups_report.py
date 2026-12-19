@@ -130,6 +130,16 @@ def test_resource_group_crud_and_members(notify) -> None:
     assert listed.json()["total"] == 1
     assert listed.json()["business_timezone"]
 
+    # 通配符字面搜索：count 与 list 同口径（转义一致），匹配 0 行
+    wildcard = client.get(
+        "/api/v1/resource-groups",
+        params={"scope_id": scope_id, "search": "50%"},
+        headers=_headers(csrf),
+    )
+    assert wildcard.status_code == 200
+    assert wildcard.json()["total"] == 0
+    assert wildcard.json()["items"] == []
+
     patched = client.patch(
         f"/api/v1/resource-groups/{group_id}",
         json={"name": "核心库组", "resource_ids": [res_a]},
@@ -428,6 +438,16 @@ def test_report_high_ratio_and_breakdown(notify) -> None:
     # 组含 res_a/res_b：P1+P2 计入，无资源 P3 排除
     assert filtered.json()["created_count"] == 2
     assert filtered.json()["high_created_count"] == 2
+
+    # severity + group 组合：卡片仍应用组过滤（同口径同谓词）
+    combo = client.get(
+        "/api/v1/reports/alerts",
+        params={**win, "group_id": groups[0]["id"], "severity": "P1"},
+        headers=_headers(csrf),
+    )
+    assert combo.status_code == 200
+    assert combo.json()["created_count"] == 1
+    assert combo.json()["high_created_count"] == 1
 
     bad = client.get(
         "/api/v1/reports/alerts",

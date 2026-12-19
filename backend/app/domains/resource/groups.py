@@ -211,17 +211,19 @@ def list_groups(
     request_id: UUID,
 ) -> dict[str, Any]:
     _require(engine, caller, "resource.read", scope_id, request_id, "resource_group.list")
+    # count 与 list 必须共用同一转义口径，否则通配符搜索下 total 与分页不一致。
+    escaped_search = _escape_like(search.strip()) if search and search.strip() else None
     with engine.connect() as conn:
         total = conn.execute(
             _COUNT_SQL,
-            {"scope": str(scope_id), "search": (search or None) or None},
+            {"scope": str(scope_id), "search": escaped_search},
         ).scalar_one()
         rows = (
             conn.execute(
                 _LIST_SQL,
                 {
                     "scope": str(scope_id),
-                    "search": _escape_like(search.strip()) if search and search.strip() else None,
+                    "search": escaped_search,
                     "limit": page_size,
                     "offset": (page - 1) * page_size,
                 },

@@ -92,7 +92,8 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 
 - 分组五路由复用 `resource.read/manage` 成对权限：写路径先可见性（404 掩码）后动作（403 + DENIED 审计）。成员必须同域未删除；组内仍有成员时删除返回 409，需先清空。软删组占用组名（契约 U(scope_id,name) 为全表约束），重名重建 409。
 - 工作台 `avg_response_seconds`：近 N 自然日首次认领落窗（业务时区日界、[start,end) 半开）、未认领排除、无样本 null；`days` 默认 7、范围 1–31。
-- 报表 `group_by` 多维聚合（day/severity/resource/group 组合 ≤3 维）：group 维逐组 `count(DISTINCT 事件)`，重叠分组各行不可跨组相加；`group_id/resource_id` 过滤同时作用于卡片计数、breakdown 与下钻（同口径同谓词）。
+- 报表 `group_by` 多维聚合（day/severity/resource/group 组合 ≤3 维）：group 维逐组 `count(DISTINCT 事件)`，重叠分组各行不可跨组相加；
+  `group_id/resource_id` 过滤同时作用于事件卡片计数、breakdown 与下钻（同口径同谓词）；raw 家族指标（投递分桶、压缩率）恒为 scope 级口径，不随 group/resource 过滤变化。
 - 回退：仅空数据环境可降级到 `0015_maintenance_windows`（有分组历史时迁移拒绝 DROP）；前端移除 `settings-resources` 视图注册即回归占位。
 
 ## S7-01 AM 维护窗口、逐目标 Silence 与对账（#26）

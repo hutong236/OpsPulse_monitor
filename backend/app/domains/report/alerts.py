@@ -177,7 +177,13 @@ def alerts_report(
         # severity 过滤按对象各自列应用：事件按 created_severity，raw 按接收快照级别。
         if severity is not None:
             created, closed, cohort, high_created = _filtered_event_counts(
-                conn, scope_id, start, end, severity
+                conn,
+                scope_id,
+                start,
+                end,
+                severity,
+                group_id=group_id,
+                resource_id=resource_id,
             )
             firing, new_event, buckets = _filtered_raw_counts(conn, scope_id, start, end, severity)
         else:
@@ -356,7 +362,14 @@ def raw_deliveries(
 
 
 def _filtered_event_counts(
-    conn: Connection, scope_id: UUID, start: datetime, end: datetime, severity: str
+    conn: Connection,
+    scope_id: UUID,
+    start: datetime,
+    end: datetime,
+    severity: str,
+    *,
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
 ) -> tuple[int, int, int, int]:
     row = (
         conn.execute(
@@ -373,9 +386,21 @@ def _filtered_event_counts(
                     AND created_severity IN ('P1','P2')) AS high_created
             FROM alert_events
             WHERE scope_id = CAST(:scope AS uuid) AND created_severity = :severity
+              AND (CAST(:rid AS uuid) IS NULL OR resource_id = CAST(:rid AS uuid))
+              AND (CAST(:gid AS uuid) IS NULL OR EXISTS (
+                  SELECT 1 FROM resource_group_members mx
+                  WHERE mx.resource_id = alert_events.resource_id
+                    AND mx.group_id = CAST(:gid AS uuid)))
             """
             ),
-            {"scope": scope_id, "start": start, "end": end, "severity": severity},
+            {
+                "scope": scope_id,
+                "start": start,
+                "end": end,
+                "severity": severity,
+                "rid": resource_id,
+                "gid": group_id,
+            },
         )
         .mappings()
         .one()
