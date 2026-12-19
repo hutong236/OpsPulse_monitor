@@ -6,12 +6,10 @@
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime
-
 import pytest
 from scripts.capacity_benchmark import (
     TABLES_FOR_GROWTH,
+    ReadSampler,
     _StubProbe,
     alert_payload,
     batch_schedule,
@@ -98,7 +96,6 @@ def test_prepare_ingest_drain_growth_smoke(migrate_database_url: str, bench_sett
         batch_size=4,
     )
     assert history["raw_rows_ingested"] == 4
-    assert history["raw_rows_ingested"] > 0
 
     drain_report = drain(migrate_database_url, bench_settings, timeout_seconds=120)
     assert drain_report["initial_pending"] == 4
@@ -112,11 +109,17 @@ def test_prepare_ingest_drain_growth_smoke(migrate_database_url: str, bench_sett
     assert growth["total_bytes"] > 0
 
 
-def test_report_json_shape() -> None:
-    """报告序列化键齐全（供 docs/acceptance 证据模板引用）。"""
-    sample = {
-        "generated_at": datetime.now(UTC).isoformat(),
-        "steady": {"ingest_p95_ms": 1.0},
-        "reads": {"p95_ms": 2.0},
-    }
-    assert json.dumps(sample, ensure_ascii=False)
+def test_read_sampler_summary_shape_and_error_path() -> None:
+    """ReadSampler.summary() 键结构与错误计数（acceptance 证据表 reads 段口径）。"""
+
+    class _FailingClient:
+        def get(self, url: str):  # noqa: ARG002 - 模拟 403/网络失败路径
+            raise RuntimeError("403 FORBIDDEN")
+
+    sampler = ReadSampler(_FailingClient(), "00000000-0000-4000-8000-000000000001", 1)
+    sampler.sample_once("2026-12-20T00:00:00Z", "2026-12-20T01:00:00Z")
+    summary = sampler.summary()
+    assert set(summary) == {"count", "errors", "p50_ms", "p95_ms", "p99_ms"}
+    assert summary["count"] == 0
+    assert summary["errors"] == 1
+    assert summary["p95_ms"] is None

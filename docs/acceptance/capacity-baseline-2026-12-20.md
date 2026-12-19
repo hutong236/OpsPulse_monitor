@@ -7,12 +7,12 @@
 - 硬件：本机 Apple Silicon（macOS 25.6.0，arm64），Docker PG16 经 kiri 代理 127.0.0.1:5432；API 为 uvicorn 单进程；排空为基准进程内联 worker 同款函数（`process_available/deliver`），**非独立 worker 进程**——调度差异已声明，测得为 DB 侧吞吐口径。
 - 数据库：`opspulse_bench`（专用基准库，与 opspulse/opspulse_test 隔离；可 DROP 重建）。
 - 数据：全部合成（`bench-*` 指纹、`secret://bench/…` 引用），不含真实 IP/凭证/联系人。
-- 版本：分支 `issue/34-prod-review-phase1`，工具提交 c6a431b。
+- 版本：分支 `issue/34-prod-review-phase1`，工具提交 23566ee（含成功轮所依赖的全部修复：两阶段执行 2c191db、resume 不触发 bootstrap bc37d8c、读权限 23566ee；c6a431b 单独不构成可复现轮次）。
 - 命令：
   1. `uv run python scripts/capacity_benchmark.py --stop-after history`（种子 1000 资源 + 10 万 raw 历史并排空事件化）
   2. 重启 uvicorn（清池）
   3. `uv run python scripts/capacity_benchmark.py --resume /tmp/capacity-state.json --output /tmp/capacity-report.json`（稳态/突发/读负载/排空/增长）
-  - 原始输出：`/tmp/bench-phase1.log`、`/tmp/bench-phase2.log`、报告 `/tmp/capacity-report.json`（本机留存；摘要数字誊录如下）
+  - 原始输出：`/tmp/bench-phase1.log`、`/tmp/bench-phase2.log`（首轮）、`/tmp/bench-phase2b.log`（成功轮）、报告 `/tmp/capacity-report.json`（本机留存；摘要数字誊录如下）
 
 ## 结果（2026-12-20 实测誊录）
 
@@ -28,7 +28,14 @@
 | 突发后排空 | 实测（内联口径） | 22,100 条 → 0，426.6s，51.8 raw/s，未超时 | 完整排空 |
 | DB 增长 | 实测 | raw 113,200 / identities 56,600 / events 56,600 / 批次 740；四表合计 ≈170.9 MB | 记录值 |
 
-运行上下文（诚实记录）：本轮负载阶段启动时库内尚有上一轮超时残留积压 15,500 条与已膨胀索引；读负载含 10 万历史事件与 2 万级积压的最重场景。首轮对照（库内无未处理积压时）：稳态接收 P95 20.4 ms、突发 P95 75.3 ms——接收延迟对未处理积压规模敏感，该现象本身是候选基线的有价值发现。首轮读负载 39,309 次 403 全失败（角色缺读权限，已修复重跑）；首轮排空 900s 超时（窗口不足，已扩至 2400s）。
+运行上下文（诚实记录，两轮并列，不做单因素归因）：
+
+| 轮次 | 启动时未处理积压 | 稳态接收 P95 | 突发接收 P95 | 读负载 | 排空 |
+|---|---|---|---|---|---|
+| 首轮（phase2，读 403 全失败作废） | ≈52,260（58,860 − 本轮 6,600；阶段 1 排空 900s 超时残留） | 20.4 ms | 75.3 ms | 39,309 次 403 | 58,860 条 900s 超时，余 15,500 |
+| 成功轮（phase2b，本文数字来源） | 15,500 残留 + 本轮注入 | 1,438.5 ms | 1,180.9 ms | 1,607 样本/11 错误 | 22,100 条 426.6s 清零（51.8 raw/s） |
+
+两轮接收 P95 相差约一个数量级，且积压更大的一轮反而更快——差异不能归因于积压规模单一因素；成功轮经历了前两轮注入/排空的 DB 翻搅与索引膨胀，且其身份去重更新路径（既有指纹代次水位更新）与首轮的纯新指纹插入路径成本不同。在 D10 批准的目标环境按同一方法学复测前，本表仅作方法学记录，不支撑任何容量结论。首轮排空 900s 超时（窗口不足，已扩至 2400s）。
 
 ## 限制与声明
 

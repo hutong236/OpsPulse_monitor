@@ -423,7 +423,8 @@ def run_phase(
     elapsed = time.monotonic() - started
     if stop is not None:
         stop.set()
-        time.sleep(0.2)
+        # 静默窗口覆盖读 P99（候选门 3s，实测 3.7s），避免在途样本漏计。
+        time.sleep(5.0)
     return {
         "phase": label,
         "rate_target_per_second": rate_per_second,
@@ -603,14 +604,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         started = time.monotonic()
         seeded = prepare(database_url, settings, args.resources)
-        report["setup"] = {**seeded, "total_seconds": round(time.monotonic() - started, 3)}
-        token = report["setup"]["webhook_token"]
+        # 报告不含 webhook_token（--output 用户可控）；token 仅入本机状态文件。
+        token = seeded["webhook_token"]
+        report["setup"] = {key: value for key, value in seeded.items() if key != "webhook_token"}
+        report["setup"]["total_seconds"] = round(time.monotonic() - started, 3)
         am_id = report["setup"]["am_id"]
         scope_id = report["setup"]["scope_id"]
         Path(args.state).write_text(
             json.dumps(
                 {
-                    "setup": report["setup"],
+                    "setup": seeded,
                     "candidate": {
                         "resources": args.resources,
                         "history_pairs": args.history_pairs,
