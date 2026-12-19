@@ -59,11 +59,12 @@ def insert_version(conn: Connection, row: dict[str, Any]) -> None:
             """
             INSERT INTO rule_versions (
                 id, rule_id, scope_id, number, name, mode, metric, operator, threshold,
+                conditions,
                 expr, for_seconds, severity, labels, annotations, aggregation_label,
                 enabled, resource_ids, target_prom_ids, content_hash, author_id
             ) VALUES (
                 :id, :rule_id, :scope_id, :number, :name, :mode, :metric, :operator,
-                :threshold, :expr, :for_seconds, :severity,
+                :threshold, CAST(:conditions AS jsonb), :expr, :for_seconds, :severity,
                 CAST(:labels AS jsonb), CAST(:annotations AS jsonb), :aggregation_label,
                 :enabled, CAST(:resource_ids AS jsonb), CAST(:target_prom_ids AS jsonb),
                 :content_hash, :author_id
@@ -72,6 +73,9 @@ def insert_version(conn: Connection, row: dict[str, Any]) -> None:
         ),
         {
             **row,
+            "conditions": json.dumps(row["conditions"], ensure_ascii=False)
+            if row.get("conditions")
+            else None,
             "labels": json.dumps(row["labels"], ensure_ascii=False, sort_keys=True),
             "annotations": json.dumps(row["annotations"], ensure_ascii=False, sort_keys=True),
             "resource_ids": json.dumps(row["resource_ids"]),

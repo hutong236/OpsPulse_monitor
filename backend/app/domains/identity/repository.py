@@ -827,6 +827,8 @@ def list_audits(
     request_id: UUID | None,
     actor: str | None,
     object: str | None,
+    object_id: UUID | None = None,
+    action_prefix: str | None = None,
     start: datetime | None,
     end: datetime | None,
     limit: int,
@@ -850,6 +852,14 @@ def list_audits(
     if object:
         clauses.append("a.object_type = :object_type")
         params["object_type"] = object
+    # FR-RULE-06：按规则 ID 维度筛选 + 动作族前缀（如 rule.%）。
+    if object_id:
+        clauses.append("a.object_id = :object_id")
+        params["object_id"] = object_id
+    if action_prefix:
+        escaped = action_prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses.append("a.action LIKE :action_prefix ESCAPE '\\'")
+        params["action_prefix"] = escaped + "%"
     if start:
         clauses.append("a.occurred_at >= :start")
         params["start"] = start

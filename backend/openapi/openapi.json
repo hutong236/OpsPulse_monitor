@@ -2492,6 +2492,42 @@
         "title": "CheckResultModel",
         "type": "object"
       },
+      "CompoundCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "enum": [
+              "cpu",
+              "memory"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              ">",
+              ">=",
+              "<",
+              "<=",
+              "=="
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "pattern": "^(100(\\.0{1,4})?|[0-9]{1,2}(\\.[0-9]{1,4})?)$",
+            "title": "Threshold",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "operator",
+          "threshold"
+        ],
+        "title": "CompoundCondition",
+        "type": "object"
+      },
       "ConfigRevisionModel": {
         "additionalProperties": false,
         "properties": {
@@ -7267,6 +7303,20 @@
             "title": "Annotations",
             "type": "object"
           },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompoundCondition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -7312,7 +7362,8 @@
           "mode": {
             "enum": [
               "THRESHOLD",
-              "PROMQL"
+              "PROMQL",
+              "COMPOUND"
             ],
             "title": "Mode",
             "type": "string"
@@ -7433,6 +7484,20 @@
             "title": "Applied Versions",
             "type": "array"
           },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompoundCondition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
           "desired_version_id": {
             "anyOf": [
               {
@@ -7492,7 +7557,8 @@
           "mode": {
             "enum": [
               "THRESHOLD",
-              "PROMQL"
+              "PROMQL",
+              "COMPOUND"
             ],
             "title": "Mode",
             "type": "string"
@@ -7751,7 +7817,8 @@
               {
                 "enum": [
                   "THRESHOLD",
-                  "PROMQL"
+                  "PROMQL",
+                  "COMPOUND"
                 ],
                 "type": "string"
               },
@@ -7963,6 +8030,20 @@
             "title": "Annotations",
             "type": "object"
           },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompoundCondition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -8008,7 +8089,8 @@
           "mode": {
             "enum": [
               "THRESHOLD",
-              "PROMQL"
+              "PROMQL",
+              "COMPOUND"
             ],
             "title": "Mode",
             "type": "string"
@@ -8314,6 +8396,20 @@
             "title": "Author Id",
             "type": "string"
           },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompoundCondition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
           "content_hash": {
             "title": "Content Hash",
             "type": "string"
@@ -8361,7 +8457,8 @@
           "mode": {
             "enum": [
               "THRESHOLD",
-              "PROMQL"
+              "PROMQL",
+              "COMPOUND"
             ],
             "title": "Mode",
             "type": "string"
@@ -9887,6 +9984,40 @@
                 }
               ],
               "title": "Object"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Object Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action_prefix",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action Prefix"
             }
           },
           {

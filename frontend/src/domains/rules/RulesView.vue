@@ -32,7 +32,7 @@ const rightVersion = ref("");
 
 const scopeId = ref("");
 const name = ref("");
-const mode = ref<"THRESHOLD" | "PROMQL">("THRESHOLD");
+const mode = ref<"THRESHOLD" | "PROMQL" | "COMPOUND">("THRESHOLD");
 const metric = ref("cpu");
 const operator = ref(">");
 const threshold = ref("90");
