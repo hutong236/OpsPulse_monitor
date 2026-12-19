@@ -93,6 +93,7 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 五路由均要求 (maintenance.manage, scope) 成对权限：`GET/POST /api/v1/maintenance-windows`、`POST /api/v1/maintenance-windows/preview`、`GET .../{id}`、`POST .../{id}/retry`、`POST .../{id}/end`。创建/重试/结束携带 Idempotency-Key，重试/结束还需 If-Match 当前版本（缺失 428，不匹配 409）。
 - preview 哈希绑定资源 matcher 与提交的 AM 目标集合；创建后收窄目标或过期哈希会 422。超时/歧义按唯一管理 comment（`opspulse-maintenance:{window}:{target}`）对账采纳，不盲目重建。结束需各目标 DELETE 并由 AM 确认 expired；自然到期由 Worker 按 AM 实际状态核验，不以平台时钟宣布结束。
 - AM 手工 silence 不自动同步。已有/在途事件保留，不保证补齐未投递，未知恢复不伪造。
+- end 提交后在 confirm 完成前中断的窗口停在 ENDING：同键重放直接返回当前状态，实际收敛由 Worker 对账的 ENDING 分支补确认，不以平台时钟宣布结束。
 - 回退：仅空数据环境可降级到 `0014_audit_query_indexes`（有维护历史时迁移拒绝 DROP）；前端移除 `settings-maintenance` 视图注册即回归占位。
 
 ## 前端骨架（S0-02，不是生产完成）

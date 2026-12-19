@@ -700,6 +700,18 @@ def test_forbidden_creates_denied_audit(migrated_database_url, tmp_path) -> None
     try:
         reader_client = _fresh_client(env.settings)
         reader_session = _login(reader_client, "mw.reader")
+
+        def denied_count():
+            with env.engine.connect() as db:
+                return int(
+                    db.execute(
+                        text(
+                            """SELECT count(*) FROM audit_logs
+                WHERE action = 'maintenance.manage' AND result = 'DENIED'"""
+                        )
+                    ).scalar_one()
+                )
+
         response = reader_client.get(
             "/api/v1/maintenance-windows", params={"scope_id": env.scope_id}
         )
@@ -715,19 +727,22 @@ def test_forbidden_creates_denied_audit(migrated_database_url, tmp_path) -> None
             headers=_headers(reader_session["csrf_token"]),
         )
         assert create.status_code == 403
-        # 404 掩码：越权 GET 不得泄露窗口存在性（DENIED 审计保留）
+        assert denied_count() >= 2
+        # 404 掩码：越权 GET/retry 不得泄露窗口存在性，DENIED 审计保留
         ops_client, ops = _operator(env)
         created, _ = _create_window(env, ops_client, ops["csrf_token"], str(uuid4()))
         assert created.status_code == 202
         window_id = created.json()["id"]
         masked = reader_client.get(f"/api/v1/maintenance-windows/{window_id}")
         assert masked.status_code == 404, masked.text
+        assert denied_count() >= 3
         masked_retry = reader_client.post(
             f"/api/v1/maintenance-windows/{window_id}/retry",
             json={"am_ids": [], "reason": "越权重试"},
             headers=_headers(reader_session["csrf_token"], version=1, key=str(uuid4())),
         )
         assert masked_retry.status_code == 404
+        assert denied_count() >= 4
         ops_client.__exit__(None, None, None)
         reader_client.__exit__(None, None, None)
     finally:

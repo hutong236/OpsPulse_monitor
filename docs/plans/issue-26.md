@@ -61,3 +61,12 @@
 - **P2-11**：BAD_RESPONSE（200 但 body 解析失败）也走 find_by_marker 对账。
 
 整改后验证：维护套件 10/10（原 6 + 新 4）；test_migrations/test_rules 白名单/test_openapi/test_identity_security 28 通过；ci_migrate_cycle ok；make lint 通过；前端 vitest 109/109、vue-tsc 通过；OpenAPI/TS 重生成（business_timezone）。评审未覆盖的运行时证据以 CI 与本记录为准。
+
+### 复审终修（2026-12-19，复审结论 changes_requested → 已终修）
+
+复审核验 13 项整改全部落地、无状态机/事务回归；唯一阻塞项与处置：
+
+- **阻塞项**（复审指出）：整改 P2-3 时把 `test_forbidden_creates_denied_audit` 原有的 DENIED 审计计数断言删除，属测试证据回退。已恢复并扩展：403 list/preview 后 `denied >= 2`；404 masked GET 后 `>= 3`；404 masked retry 后 `>= 4`。
+- **非阻塞项同步处置**：retry/end 幂等重放查询上移到版本/状态校验之前（重放只读、状态离开白名单后同键仍可重放）；`_audit_denied` 对不存在的 scope 记 `scope_id=NULL`（防 audit_logs FK → 500）；reconcile 隔离分支补 `maintenance_reconcile_*_failed` 日志；前端 create/retry/end 幂等键改为按「一次提交意图」生成并复用（超时重试走服务端重放）；DEVELOPMENT.md 补 ENDING 中断收敛路径说明。
+- 复审的既有观察项（list/preview 对无效 scope 的语义、前端键复用、reconcile 可观测性）中后两者已在本轮修掉；无效 scope 项已通过 NULL 审计防御消除 500 陷阱。
+- 终修后验证：维护套件 10/10（含扩展 DENIED 断言）；前端 vitest 109/109、vue-tsc、eslint；`make lint` 通过。

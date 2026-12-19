@@ -36,6 +36,11 @@ const creating = ref(false);
 const detail = ref<MaintenanceWindow | null>(null);
 const detailFailure = ref("");
 
+// 幂等键按「一次提交意图」生成：网络失败后重试复用同键，服务端按键重放而非重复执行。
+const createKey = ref("");
+const retryKey = ref("");
+const endKey = ref("");
+
 const stateLabel: Record<string, string> = {
   PENDING: "待生效",
   ACTIVE: "生效中",
@@ -100,6 +105,7 @@ async function runPreview(): Promise<void> {
         },
       },
     );
+    createKey.value = crypto.randomUUID();
   } catch (error) {
     notice.value = error instanceof ApiError ? `预览失败：${error.message}` : "预览失败";
   }
@@ -112,7 +118,7 @@ async function confirmCreate(): Promise<void> {
     const range = preview.value;
     await api.request("/api/v1/maintenance-windows", {
       method: "POST",
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: createKey.value,
       body: {
         preview_hash: range.preview_hash,
         scope_id: scopeId.value.trim(),
@@ -139,6 +145,8 @@ async function loadDetail(windowId: string): Promise<void> {
     detail.value = await api.request<MaintenanceWindow>(
       `/api/v1/maintenance-windows/${windowId}`,
     );
+    retryKey.value = crypto.randomUUID();
+    endKey.value = crypto.randomUUID();
   } catch (error) {
     detailFailure.value = error instanceof ApiError ? error.message : "查询失败";
   }
@@ -157,7 +165,7 @@ async function retryWindow(): Promise<void> {
       `/api/v1/maintenance-windows/${windowId}/retry`,
       {
         method: "POST",
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: retryKey.value,
         headers: { "If-Match": String(detail.value.version) },
         body: { am_ids: [], reason: "运维重试失败目标" },
       },
@@ -178,7 +186,7 @@ async function endWindow(): Promise<void> {
       `/api/v1/maintenance-windows/${windowId}/end`,
       {
         method: "POST",
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: endKey.value,
         headers: { "If-Match": String(detail.value.version) },
         body: { reason: "运维提前结束维护" },
       },

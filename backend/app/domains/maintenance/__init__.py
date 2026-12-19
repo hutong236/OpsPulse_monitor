@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -76,9 +77,16 @@ def _require_masked(engine: Engine, caller: Principal, scope_id: UUID, request_i
 
 def _audit_denied(engine: Engine, caller: Principal, scope_id: UUID, request_id: UUID) -> None:
     with engine.begin() as conn:
+        # 不存在的 scope 无法引用（audit_logs.scope_id FK）：记 NULL 仍保留 DENIED 证据。
+        scope_exists = bool(
+            conn.execute(
+                text("SELECT EXISTS(SELECT 1 FROM scopes WHERE id = CAST(:id AS uuid))"),
+                {"id": str(scope_id)},
+            ).scalar_one()
+        )
         insert_audit(
             conn,
-            scope_id=scope_id,
+            scope_id=scope_id if scope_exists else None,
             actor_id=caller.user_id,
             actor_type="USER",
             action="maintenance.manage",
@@ -476,6 +484,13 @@ def _normalize_matcher(matcher: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
+class _Replayed(Exception):
+    """幂等重放哨兵：同窗口同键已执行过，事务内只读退出。"""
+
+
+logger = logging.getLogger("opspulse.maintenance")
+
+
 def _load_window(conn: Connection, window_id: UUID) -> dict[str, Any] | None:
     row = (
         conn.execute(
@@ -608,45 +623,48 @@ def retry_window(
 ) -> dict[str, Any]:
     if not reason.strip():
         raise AppError(422, "VALIDATION_ERROR", details={"field": "reason", "reason": "invalid"})
-    replayed = False
-    with engine.begin() as conn:
-        window = _load_window(conn, window_id)
-        if window is None:
-            raise AppError(404, "NOT_FOUND")
-        _require_masked(engine, caller, window["scope_id"], request_id)
-        if int(window["version"]) != expected_version:
-            raise AppError(409, "VERSION_CONFLICT")
-        if window["state"] not in ("PARTIAL", "FAILED", "ENDING"):
-            raise AppError(409, "INVALID_STATE")
-        if am_ids:
-            bound = {
-                UUID(str(row[0]))
-                for row in conn.execute(
+    try:
+        with engine.begin() as conn:
+            window = _load_window(conn, window_id)
+            if window is None:
+                raise AppError(404, "NOT_FOUND")
+            _require_masked(engine, caller, window["scope_id"], request_id)
+            # 幂等重放先行：同窗口同键已执行过则只读返回，不受状态离开白名单影响。
+            replayed = bool(
+                conn.execute(
                     text(
-                        "SELECT am_id FROM maintenance_silences WHERE window_id = CAST(:id AS uuid)"
+                        """SELECT EXISTS(
+                    SELECT 1 FROM audit_logs
+                    WHERE action = 'maintenance.retry'
+                      AND object_id = CAST(:id AS uuid)
+                      AND after ->> 'idempotency_key' = CAST(:key AS text))"""
                     ),
-                    {"id": str(window_id)},
-                ).all()
-            }
-            unknown = [str(a) for a in am_ids if _as_uuid(a) not in bound]
-            if unknown:
-                raise AppError(
-                    422, "VALIDATION_ERROR", details={"field": "am_ids", "reason": "unknown"}
-                )
-        # 幂等：同窗口同键的 retry 已执行过则直接重放当前状态，不重复驱动外呼。
-        replayed = bool(
-            conn.execute(
-                text(
-                    """SELECT EXISTS(
-                SELECT 1 FROM audit_logs
-                WHERE action = 'maintenance.retry'
-                  AND object_id = CAST(:id AS uuid)
-                  AND after ->> 'idempotency_key' = CAST(:key AS text))"""
-                ),
-                {"id": str(window_id), "key": idempotency_key.strip()},
-            ).scalar_one()
-        )
-    if replayed:
+                    {"id": str(window_id), "key": idempotency_key.strip()},
+                ).scalar_one()
+            )
+            if replayed:
+                raise _Replayed()
+            if int(window["version"]) != expected_version:
+                raise AppError(409, "VERSION_CONFLICT")
+            if window["state"] not in ("PARTIAL", "FAILED", "ENDING"):
+                raise AppError(409, "INVALID_STATE")
+            if am_ids:
+                bound = {
+                    UUID(str(row[0]))
+                    for row in conn.execute(
+                        text(
+                            "SELECT am_id FROM maintenance_silences "
+                            "WHERE window_id = CAST(:id AS uuid)"
+                        ),
+                        {"id": str(window_id)},
+                    ).all()
+                }
+                unknown = [str(a) for a in am_ids if _as_uuid(a) not in bound]
+                if unknown:
+                    raise AppError(
+                        422, "VALIDATION_ERROR", details={"field": "am_ids", "reason": "unknown"}
+                    )
+    except _Replayed:
         return get_window(engine, caller, window_id, request_id)
     if window["state"] == "ENDING":
         _confirm_ending(engine, settings, probe, window_id)
@@ -755,39 +773,40 @@ def end_window(
 ) -> dict[str, Any]:
     if not reason.strip():
         raise AppError(422, "VALIDATION_ERROR", details={"field": "reason", "reason": "invalid"})
-    replayed = False
-    with engine.begin() as conn:
-        window = _load_window(conn, window_id)
-        if window is None:
-            raise AppError(404, "NOT_FOUND")
-        _require_masked(engine, caller, window["scope_id"], request_id)
-        if int(window["version"]) != expected_version:
-            raise AppError(409, "VERSION_CONFLICT")
-        # PENDING/FAILED 也允许终止：崩溃遗留与全失败窗口需要有出口。
-        if window["state"] not in ("PENDING", "ACTIVE", "PARTIAL", "FAILED", "ENDING"):
-            raise AppError(409, "INVALID_STATE")
-        # 幂等：同窗口同键的 end 已执行过则直接重放当前状态，不重复驱动外呼。
-        replayed = bool(
-            conn.execute(
-                text(
-                    """SELECT EXISTS(
-                SELECT 1 FROM audit_logs
-                WHERE action = 'maintenance.end'
-                  AND object_id = CAST(:id AS uuid)
-                  AND after ->> 'idempotency_key' = CAST(:key AS text))"""
-                ),
-                {"id": str(window_id), "key": idempotency_key.strip()},
-            ).scalar_one()
-        )
-        if not replayed and window["state"] != "ENDING":
-            conn.execute(
-                text(
-                    """UPDATE maintenance_windows SET state = 'ENDING',
-                version = version + 1 WHERE id = CAST(:id AS uuid)"""
-                ),
-                {"id": str(window_id)},
+    try:
+        with engine.begin() as conn:
+            window = _load_window(conn, window_id)
+            if window is None:
+                raise AppError(404, "NOT_FOUND")
+            _require_masked(engine, caller, window["scope_id"], request_id)
+            # 幂等重放先行（只读无副作用，不受状态离开白名单影响）。
+            replayed = bool(
+                conn.execute(
+                    text(
+                        """SELECT EXISTS(
+                    SELECT 1 FROM audit_logs
+                    WHERE action = 'maintenance.end'
+                      AND object_id = CAST(:id AS uuid)
+                      AND after ->> 'idempotency_key' = CAST(:key AS text))"""
+                    ),
+                    {"id": str(window_id), "key": idempotency_key.strip()},
+                ).scalar_one()
             )
-        if not replayed:
+            if replayed:
+                raise _Replayed()
+            if int(window["version"]) != expected_version:
+                raise AppError(409, "VERSION_CONFLICT")
+            # PENDING/FAILED 也允许终止：崩溃遗留与全失败窗口需要有出口。
+            if window["state"] not in ("PENDING", "ACTIVE", "PARTIAL", "FAILED", "ENDING"):
+                raise AppError(409, "INVALID_STATE")
+            if window["state"] != "ENDING":
+                conn.execute(
+                    text(
+                        """UPDATE maintenance_windows SET state = 'ENDING',
+                    version = version + 1 WHERE id = CAST(:id AS uuid)"""
+                    ),
+                    {"id": str(window_id)},
+                )
             insert_audit(
                 conn,
                 scope_id=window["scope_id"],
@@ -801,7 +820,7 @@ def end_window(
                 before={"state": window["state"]},
                 after={"reason": reason.strip(), "idempotency_key": idempotency_key.strip()},
             )
-    if replayed:
+    except _Replayed:
         return get_window(engine, caller, window_id, request_id)
     _confirm_ending(engine, settings, probe, window_id)
     return get_window(engine, caller, window_id, request_id)
@@ -952,13 +971,23 @@ def reconcile(engine: Engine, settings: Any, probe: Any) -> int:
                     },
                 )
                 _rollup(conn, UUID(str(row["window_id"])))
-        except (AppError, OSError):
+        except (AppError, OSError) as exc:
+            logger.warning(
+                "maintenance_reconcile_target_failed target=%s error_type=%s",
+                row["target_id"],
+                type(exc).__name__,
+            )
             continue
     for window_id in expiry_rows:
         processed += 1
         try:
             _confirm_by_am_state(engine, settings, probe, UUID(str(window_id)))
-        except (AppError, OSError):
+        except (AppError, OSError) as exc:
+            logger.warning(
+                "maintenance_reconcile_window_failed window=%s error_type=%s",
+                window_id,
+                type(exc).__name__,
+            )
             continue
     return processed
 
