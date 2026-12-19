@@ -1147,7 +1147,8 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly get?: never;
+        /** List Scoped Policies */
+        readonly get: operations["notification_policy_list_scoped"];
         readonly put?: never;
         /** Draft */
         readonly post: operations["notification_policy_draft"];
@@ -3693,18 +3694,6 @@ export type components = {
             /** Scope Id */
             readonly scope_id?: string | null;
             readonly stage_routes: components["schemas"]["StageRoutes"];
-        };
-        /** NotificationPolicyEnable */
-        readonly NotificationPolicyEnable: {
-            /** Active Version Id */
-            readonly active_version_id?: string | null;
-            /** Enabled */
-            readonly enabled: boolean;
-            /**
-             * Policy Id
-             * Format: uuid
-             */
-            readonly policy_id: string;
         };
         /** NotificationPolicyState */
         readonly NotificationPolicyState: {
@@ -10781,6 +10770,73 @@ export interface operations {
             };
         };
     };
+    readonly notification_policy_list_scoped: {
+        readonly parameters: {
+            readonly query?: {
+                readonly scope_id?: string | null;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": readonly components["schemas"]["NotificationPolicyState"][];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     readonly notification_policy_draft: {
         readonly parameters: {
             readonly query?: never;
@@ -10945,7 +11001,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["NotificationPolicyEnable"];
+                    readonly "application/json": components["schemas"]["NotificationPolicyState"];
                 };
             };
             /** @description Unauthorized */
@@ -11012,7 +11068,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["NotificationPolicyEnable"];
+                    readonly "application/json": components["schemas"]["NotificationPolicyState"];
                 };
             };
             /** @description Unauthorized */

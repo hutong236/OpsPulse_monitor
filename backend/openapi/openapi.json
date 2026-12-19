@@ -5026,38 +5026,6 @@
         "title": "NotificationPolicyDraft",
         "type": "object"
       },
-      "NotificationPolicyEnable": {
-        "additionalProperties": false,
-        "properties": {
-          "active_version_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active Version Id"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "policy_id": {
-            "format": "uuid",
-            "title": "Policy Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "policy_id",
-          "enabled"
-        ],
-        "title": "NotificationPolicyEnable",
-        "type": "object"
-      },
       "NotificationPolicyState": {
         "additionalProperties": false,
         "properties": {
@@ -17582,6 +17550,98 @@
       }
     },
     "/api/v1/notification-policies": {
+      "get": {
+        "operationId": "notification_policy_list_scoped",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationPolicyState"
+                  },
+                  "title": "Response Notification Policy List Scoped",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Scoped Policies",
+        "tags": [
+          "notifications"
+        ]
+      },
       "post": {
         "operationId": "notification_policy_draft",
         "parameters": [
@@ -17955,7 +18015,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationPolicyEnable"
+                  "$ref": "#/components/schemas/NotificationPolicyState"
                 }
               }
             },
@@ -18038,7 +18098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationPolicyEnable"
+                  "$ref": "#/components/schemas/NotificationPolicyState"
                 }
               }
             },
