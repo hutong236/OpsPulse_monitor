@@ -2747,6 +2747,15 @@ export type components = {
              */
             readonly kind: "WECOM" | "SMS" | "EMAIL" | "FEISHU";
         };
+        /** ChannelSecretRef */
+        readonly ChannelSecretRef: {
+            /** Credential Ref Masked */
+            readonly credential_ref_masked: string | null;
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Kind */
+            readonly kind: string;
+        };
         /** ChannelTestAccepted */
         readonly ChannelTestAccepted: {
             /**
@@ -2767,15 +2776,6 @@ export type components = {
              * Format: uuid
              */
             readonly test_contact_id: string;
-        };
-        /** ChannelSecretRef */
-        readonly ChannelSecretRef: {
-            /** Credential Ref Masked */
-            readonly credential_ref_masked: string | null;
-            /** Enabled */
-            readonly enabled: boolean;
-            /** Kind */
-            readonly kind: string;
         };
         /** CheckRequest */
         readonly CheckRequest: {

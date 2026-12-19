@@ -7,7 +7,7 @@ from __future__ import annotations
 from alembic import op
 
 revision = "0020_feishu_channel"
-down_revision = "0018_compound_rules"
+down_revision = "0019_system_settings"
 branch_labels = None
 depends_on = None
 
