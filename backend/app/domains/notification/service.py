@@ -207,6 +207,16 @@ def change_job(
             raise AppError(409, "VERSION_CONFLICT")
         if row.status != ("FAILED" if retry else "UNKNOWN"):
             raise AppError(409, "INVALID_STATE")
+        # 策略版本失效标注（FR-NOTIFY-05）：显式重解记录所用版本是否已非当前启用版本。
+        policy_stale = False
+        if row.policy_version_id is not None:
+            active = db.execute(
+                text("""SELECT id FROM notification_policies
+                WHERE enabled AND active_version_id = :vid"""),
+                {"vid": row.policy_version_id},
+            ).scalar_one_or_none()
+            policy_stale = active is None
+        changes["policy_version_stale"] = policy_stale
         status = "PENDING" if retry else body["outcome"]
         updated = dict(
             db.execute(

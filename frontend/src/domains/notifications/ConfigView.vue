@@ -9,6 +9,56 @@ import { useSessionStore } from "../../stores/session";
 type Schema = components["schemas"];
 type Channel = Schema["ChannelInfo"];
 type Contact = Schema["ContactInfo"];
+const policy = ref<{
+  id: string;
+  enabled: boolean;
+  active_number: number | null;
+  latest_number: number | null;
+  issues?: string[];
+  can_enable?: boolean;
+} | null>(null);
+const policyNotice = ref("");
+
+async function loadPolicy(): Promise<void> {
+  if (!api || !scope.value) return;
+  try {
+    const created = await api.request<{ policy_id: string }>("/api/v1/notification-policies/scoped", {
+      method: "POST",
+      body: {
+        scope_id: scope.value,
+        stage_routes: {},
+        recovery_enabled: true,
+      },
+    });
+    policy.value = await api.request(`/api/v1/notification-policies/${created.policy_id}`);
+  } catch (error) {
+    policyNotice.value = error instanceof Error ? error.message : "策略加载失败";
+  }
+}
+
+async function policyAction(action: "validate" | "enable" | "disable"): Promise<void> {
+  if (!api || !policy.value) return;
+  policyNotice.value = "";
+  try {
+    if (action === "validate") {
+      const result = await api.request<{ issues: string[]; can_enable: boolean }>(
+        `/api/v1/notification-policies/${policy.value.id}/validate`,
+        { method: "POST" },
+      );
+      policy.value.issues = result.issues;
+      policy.value.can_enable = result.can_enable;
+      policyNotice.value = result.can_enable ? "可启用。" : "存在未决问题，暂不能启用。";
+      return;
+    }
+    policy.value = await api.request(`/api/v1/notification-policies/${policy.value.id}/${action}`, {
+      method: "POST",
+    });
+    policyNotice.value = action === "enable" ? "策略已启用。" : "策略已停用。";
+  } catch (error) {
+    policyNotice.value = error instanceof Error ? error.message : "操作失败";
+  }
+}
+
 const kinds = ["WECOM","SMS","EMAIL"] as const;
 const roles = ["FIRST_ONCALL","SECOND_OWNER","MANAGER","APP_OWNER"] as const;
 const api = inject(apiClientKey, null);
@@ -179,6 +229,74 @@ async function save(){
         :key="scope"
         :scope="scope"
       />
+      <section
+        v-if="scope"
+        data-section="policy-routing"
+      >
+        <h2>业务路由策略</h2>
+        <button
+          type="button"
+          data-action="load-policy"
+          :disabled="busy"
+          @click="loadPolicy"
+        >
+          加载/创建策略
+        </button>
+        <p
+          v-if="policy"
+          data-field="policy-state"
+        >
+          策略 {{ policy.id.slice(0, 8) }} ·
+          {{ policy.enabled ? `已启用（v${policy.active_number}）` : "未启用" }} ·
+          最新草稿 v{{ policy.latest_number ?? "—" }}
+        </p>
+        <div
+          v-if="policy"
+          style="display:flex; gap:8px;"
+        >
+          <button
+            type="button"
+            data-action="policy-validate"
+            @click="policyAction('validate')"
+          >
+            预检
+          </button>
+          <button
+            v-if="policy && !policy.enabled"
+            type="button"
+            data-action="policy-enable"
+            :disabled="policy.can_enable === false"
+            @click="policyAction('enable')"
+          >
+            启用
+          </button>
+          <button
+            v-if="policy && policy.enabled"
+            type="button"
+            data-action="policy-disable"
+            @click="policyAction('disable')"
+          >
+            停用
+          </button>
+        </div>
+        <ul
+          v-if="policy && policy.issues && policy.issues.length"
+          data-field="policy-issues"
+        >
+          <li
+            v-for="issue in policy.issues"
+            :key="issue"
+          >
+            {{ issue }}
+          </li>
+        </ul>
+        <p
+          v-if="policyNotice"
+          data-field="policy-notice"
+        >
+          {{ policyNotice }}
+        </p>
+      </section>
       <div v-if="report">
         <p
           v-for="(values,level) in report.routes"

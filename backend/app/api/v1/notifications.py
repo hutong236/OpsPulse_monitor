@@ -7,7 +7,7 @@ from app.api.deps import current_engine, current_settings, request_uuid, require
 from app.api.preconditions import parse_if_match
 from app.api.v1 import notification_schemas as schemas
 from app.api.v1.schemas import ErrorBody
-from app.domains.notification import config, escalation, service, windows
+from app.domains.notification import config, escalation, policy, service, windows
 
 router = APIRouter(
     tags=["notifications"],
@@ -109,6 +109,81 @@ def reconcile(
         body.model_dump(),
         app_env=current_settings(request).app_env,
         retry=False,
+    )
+
+
+@router.post(
+    # 设计 02:134 的 POST 同路径已被 #21 epoch 草稿占用（API 兼容），scoped
+    # 创建走子路径（计划复核记录声明偏离）。
+    "/notification-policies/scoped",
+    response_model=schemas.NotificationPolicyCreated,
+    status_code=201,
+    operation_id="notification_policy_draft_scoped",
+)
+def draft_scoped_policy(request: Request, body: schemas.NotificationPolicyDraft) -> Any:
+    return policy.create_or_draft(
+        current_engine(request),
+        require_user(request, write=True),
+        scope_id=body.scope_id,
+        stage_routes=body.stage_routes.model_dump(exclude_none=True),
+        recovery_enabled=body.recovery_enabled,
+        request_id=request_uuid(request),
+    )
+
+
+@router.get(
+    "/notification-policies/{policy_id}",
+    response_model=schemas.NotificationPolicyState,
+    operation_id="notification_policy_get_scoped",
+)
+def get_scoped_policy(request: Request, policy_id: UUID) -> Any:
+    return policy.get_policy(
+        current_engine(request),
+        require_user(request, write=False),
+        policy_id,
+        request_uuid(request),
+    )
+
+
+@router.post(
+    "/notification-policies/{policy_id}/validate",
+    response_model=schemas.NotificationPolicyValidate,
+    operation_id="notification_policy_validate",
+)
+def validate_scoped_policy(request: Request, policy_id: UUID) -> Any:
+    return policy.validate_policy(
+        current_engine(request),
+        require_user(request, write=True),
+        policy_id,
+        request_uuid(request),
+    )
+
+
+@router.post(
+    "/notification-policies/{policy_id}/enable",
+    response_model=schemas.NotificationPolicyEnable,
+    operation_id="notification_policy_enable",
+)
+def enable_scoped_policy(request: Request, policy_id: UUID) -> Any:
+    return policy.enable_policy(
+        current_engine(request),
+        require_user(request, write=True),
+        policy_id,
+        request_uuid(request),
+    )
+
+
+@router.post(
+    "/notification-policies/{policy_id}/disable",
+    response_model=schemas.NotificationPolicyEnable,
+    operation_id="notification_policy_disable",
+)
+def disable_scoped_policy(request: Request, policy_id: UUID) -> Any:
+    return policy.disable_policy(
+        current_engine(request),
+        require_user(request, write=True),
+        policy_id,
+        request_uuid(request),
     )
 
 

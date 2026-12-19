@@ -149,9 +149,17 @@ def preview(
                     notification_observations.observed_end,EXCLUDED.observed_end)"""),
                 dict(params, lo=anchor, hi=current.hi),
             )
+        # 路由决策（FR-NOTIFY-05）：策略启用优先，键缺失回退常量 ROLES。
+        from app.domains.notification.policy import resolve_stage
+
         for stage, when in due.items():
             muted = stage != "MUTE_END" and any(i.lo <= when < i.hi for i in intervals)
-            roles = ROLES.get(stage, {})
+            resolved_stage = resolve_stage(db, scope_id, stage)
+            if resolved_stage is not None:
+                resolved_roles, _stage_version_id = resolved_stage
+                roles = resolved_roles
+            else:
+                roles = ROLES.get(stage, {})
             channels = list(ROUTES[severity])
             if stage == "P1_ARCHIVE_30":
                 channels = ["INBOX"]
