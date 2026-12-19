@@ -116,6 +116,11 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/admin/dead-letters",
         "/api/v1/admin/dead-letters/{raw_id}/replay",
         "/api/v1/admin/logs",
+        "/api/v1/maintenance-windows",
+        "/api/v1/maintenance-windows/preview",
+        "/api/v1/maintenance-windows/{window_id}",
+        "/api/v1/maintenance-windows/{window_id}/retry",
+        "/api/v1/maintenance-windows/{window_id}/end",
     }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]

@@ -26,6 +26,8 @@ class Probe:
         *,
         ca_file: str | None,
         timeout: float,
+        body: bytes | None = None,
+        content_type: str | None = None,
     ) -> ProbeResponse:
         raise NotImplementedError
 
@@ -39,6 +41,8 @@ class RealTlsProbe(Probe):
         *,
         ca_file: str | None,
         timeout: float,
+        body: bytes | None = None,
+        content_type: str | None = None,
     ) -> ProbeResponse:
         if endpoint.url.startswith("http://"):
             return ProbeResponse(None, b"", "ENDPOINT_REJECTED", False)
@@ -52,7 +56,7 @@ class RealTlsProbe(Probe):
             raw = socket.create_connection((endpoint.pinned_ip, endpoint.port), timeout=timeout)
             ssock = context.wrap_socket(raw, server_hostname=endpoint.host)
             raw = ssock
-            payload = _request_bytes(method, path, endpoint)
+            payload = _request_bytes(method, path, endpoint, body=body, content_type=content_type)
             ssock.sendall(payload)
             sent = True
             ssock.settimeout(timeout)
@@ -71,7 +75,14 @@ class RealTlsProbe(Probe):
                 raw.close()
 
 
-def _request_bytes(method: str, path: str, endpoint: Endpoint) -> bytes:
+def _request_bytes(
+    method: str,
+    path: str,
+    endpoint: Endpoint,
+    *,
+    body: bytes | None = None,
+    content_type: str | None = None,
+) -> bytes:
     target = path if path.startswith("/") else f"/{path}"
     host = endpoint.host if ":" not in endpoint.host else f"[{endpoint.host}]"
     lines = [
@@ -80,10 +91,14 @@ def _request_bytes(method: str, path: str, endpoint: Endpoint) -> bytes:
         "User-Agent: opspulse-prom-adapter",
         "Accept: application/json, */*",
         "Connection: close",
-        "",
-        "",
     ]
-    return "\r\n".join(lines).encode("ascii")
+    if body:
+        lines.append(f"Content-Type: {content_type or 'application/json'}")
+        lines.append(f"Content-Length: {len(body)}")
+    lines.append("")
+    lines.append("")
+    head = "\r\n".join(lines).encode("ascii")
+    return head + (body or b"")
 
 
 def _read_response(sock: ssl.SSLSocket) -> tuple[int, bytes, str | None]:

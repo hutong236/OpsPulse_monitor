@@ -86,6 +86,16 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 仅本地和测试环境可调用 `POST /api/v1/alerts/{event_id}/notification-preview`。操作会保存验证记录，需要 CSRF、事件读取权限与同域策略权限。指定 P1/P2 合成事件，检查认领前后到期阶段、静默降级和关闭终止。验证记录不代表任何消息已发送。
 - 不接入真实渠道、不自动重放停机期间的通知。默认收件人、跨窗口追赶与恢复关闭竞态仍待批准。停用预览时保留记录，禁止通过删除历史强制降级。
 
+## S7-01 AM 维护窗口、逐目标 Silence 与对账（#26）
+
+[计划](docs/plans/issue-26.md) 对应 FR-GLOBAL-08。迁移 `0015_maintenance_windows` 依赖 `0014_audit_query_indexes`，expand-only：`maintenance_windows` + `maintenance_silences`。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_maintenance_windows.py backend/tests/test_migrations.py backend/tests/test_rules.py`（含真实 Alertmanager v0.28.1 Silence API；CI 提供沙箱，本机可用 docker `opspulse-am-sandbox`）。
+
+- 五路由均要求 (maintenance.manage, scope) 成对权限：`GET/POST /api/v1/maintenance-windows`、`POST /api/v1/maintenance-windows/preview`、`GET .../{id}`、`POST .../{id}/retry`、`POST .../{id}/end`。创建/重试/结束携带 Idempotency-Key，重试/结束还需 If-Match 当前版本（缺失 428，不匹配 409）。
+- preview 哈希绑定资源 matcher 与提交的 AM 目标集合；创建后收窄目标或过期哈希会 422。超时/歧义按唯一管理 comment（`opspulse-maintenance:{window}:{target}`）对账采纳，不盲目重建。结束需各目标 DELETE 并由 AM 确认 expired；自然到期由 Worker 按 AM 实际状态核验，不以平台时钟宣布结束。
+- AM 手工 silence 不自动同步。已有/在途事件保留，不保证补齐未投递，未知恢复不伪造。
+- end 提交后在 confirm 完成前中断的窗口停在 ENDING：同键重放直接返回当前状态，实际收敛由 Worker 对账的 ENDING 分支补确认，不以平台时钟宣布结束。
+- 回退：仅空数据环境可降级到 `0014_audit_query_indexes`（有维护历史时迁移拒绝 DROP）；前端移除 `settings-maintenance` 视图注册即回归占位。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。
