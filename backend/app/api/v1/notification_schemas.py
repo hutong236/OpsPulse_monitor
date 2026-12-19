@@ -37,7 +37,8 @@ class ReadReceipt(ApiModel):
 class NotificationJob(ApiModel):
     id: UUID
     scope_id: UUID
-    event_id: UUID
+    # TEST 测试任务（stage='TEST'）event_id 为 NULL（0020），可空对齐。
+    event_id: UUID | None = None
     channel_kind: str
     status: str
     attempt_count: int
@@ -80,8 +81,24 @@ class CheckResult(ApiModel):
     delivery_enabled: Literal[False]
 
 
-Kind = Literal["WECOM", "SMS", "EMAIL"]
-Reference = Annotated[str, Field(pattern=r"^secret://[a-z0-9][a-z0-9_-]{0,79}$")]
+Kind = Literal["WECOM", "SMS", "EMAIL", "FEISHU"]
+# 掩码回写：GET 返回 ****尾4位；PUT 收到掩码形态时由服务层替换为已存原文（防覆盖）。
+# 掩码分支只用于渠道输入；contacts 引用走严格 SecretRef（无掩码回写路径，防止字面掩码落库）。
+_MASKED = r"|\*\*\*\*[^*]{0,120}"
+SecretRef = Annotated[str, Field(pattern=r"^secret://[a-z0-9][a-z0-9_-]{0,79}$")]
+Reference = Annotated[str, Field(pattern=r"^(secret://[a-z0-9][a-z0-9_-]{0,79}" + _MASKED + r")$")]
+# FEISHU 的 endpoint_ref 是内嵌 token 的自定义机器人 webhook；其余渠道沿用 secret:// 引用。
+EndpointRef = Annotated[
+    str,
+    Field(
+        pattern=(
+            r"^(secret://[a-z0-9][a-z0-9_-]{0,79}"
+            r"|https://open\.feishu\.cn/open-apis/bot/v2/hook/[0-9a-f][0-9a-f-]{35}"
+            + _MASKED
+            + r")$"
+        )
+    ),
+]
 Role = Literal["FIRST_ONCALL", "SECOND_OWNER", "MANAGER", "APP_OWNER"]
 
 
@@ -90,7 +107,7 @@ class ContactInput(ApiModel):
     user_id: UUID
     enabled: bool
     roles: list[Role] = Field(max_length=4)
-    endpoint_refs: dict[Kind, Reference]
+    endpoint_refs: dict[Kind, SecretRef]
 
 
 class ContactInfo(ContactInput):
@@ -101,12 +118,29 @@ class ChannelInput(ApiModel):
     kind: Kind
     enabled: bool
     credential_ref: Reference
-    endpoint_ref: Reference
+    endpoint_ref: EndpointRef
 
 
-class ChannelInfo(ChannelInput):
+class ChannelInfo(ApiModel):
+    """渠道输出：引用为掩码（设计 02 credential_ref_masked），不套输入 pattern。"""
+
+    kind: Kind
+    enabled: bool
+    credential_ref: str | None = None
+    endpoint_ref: str | None = None
     config_epoch: int
-    verified_epoch: int | None
+    verified_epoch: int | None = None
+
+
+class ChannelTestInput(ApiModel):
+    """测试发送：显式联系人与渠道 epoch 前置（设计 02：标TEST，独立任务）。"""
+
+    expected_epoch: int = Field(ge=0)
+    test_contact_id: UUID
+
+
+class ChannelTestAccepted(ApiModel):
+    job_id: UUID
 
 
 class ContactsPage(ApiModel):

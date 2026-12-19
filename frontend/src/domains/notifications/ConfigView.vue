@@ -56,7 +56,7 @@ async function policyAction(action: "validate" | "enable" | "disable"): Promise<
   }
 }
 
-const kinds = ["WECOM","SMS","EMAIL"] as const;
+const kinds = ["WECOM","SMS","EMAIL","FEISHU"] as const;
 const roles = ["FIRST_ONCALL","SECOND_OWNER","MANAGER","APP_OWNER"] as const;
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
@@ -77,6 +77,8 @@ const busy=ref(false);
 const error=ref("");
 const success=ref("");
 const kind=ref<Channel["kind"]>("SMS");
+const testContact=ref("");
+const testResult=ref("");
 const user=ref("");
 const credential=ref("");
 const endpoint=ref("");
@@ -134,7 +136,29 @@ watch([mode,()=>session.snapshot],()=>{
   success.value="";
   void load();
 },{immediate:true});
-watch(kind,selectChannel);
+watch(kind,()=>{
+  testResult.value="";
+  selectChannel();
+});
+// FR-NOTIFY-06 测试发送（设计 02:133）：显式联系人 + 当前 epoch；Idempotency-Key 显式传入。
+async function sendTest(){
+  if (!api || busy.value || !testContact.value.trim()) return;
+  busy.value=true;
+  error.value="";
+  testResult.value="";
+  try {
+    const body=await api.request<{job_id:string}>(`/api/v1/channels/${kind.value}/test`,{
+      method:"POST",
+      body:{expected_epoch:epoch.value,test_contact_id:testContact.value.trim()},
+      idempotencyKey:crypto.randomUUID(),
+    });
+    testResult.value=body.job_id;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "测试发送失败。";
+  } finally {
+    busy.value=false;
+  }
+}
 async function draft(){
   if (!api || busy.value || !report.value) return;
   const run=sequence;
@@ -338,6 +362,25 @@ async function save(){
             v-model="endpoint"
             required
           ></label>
+          <label>测试发送联系人 user_id<input
+            v-model="testContact"
+            data-field="test-contact"
+            placeholder="联系人 user uuid"
+          ></label>
+          <button
+            type="button"
+            data-action="test-send"
+            :disabled="busy||!testContact.trim()"
+            @click="sendTest"
+          >
+            测试发送
+          </button>
+          <p
+            v-if="testResult"
+            data-field="test-result"
+          >
+            测试任务已创建：{{ testResult }}
+          </p>
         </template>
         <template v-else>
           <div v-if="contacts">

@@ -137,6 +137,17 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 幂等重放语义：同窗口同 Idempotency-Key 的 retry/end 已执行过时，重放直接返回当前状态（不因 If-Match 版本差异返回 409）；权限校验先于重放，越权仍为 404。
 - 测试前置：维护套件依赖真实 AM v0.28.1 与 loopback 别名（CI Linux 提供 `ip` 工具；本机 macOS 需 docker 沙箱 `opspulse-am-sandbox` 加 `OPSPULSE_MAINTENANCE_AM_EXTERNAL=1` 与非 loopback `OPSPULSE_MAINTENANCE_AM_HOST`），完整套件以 CI 为准。
 
+## S8-02 飞书通知渠道插件（#33）
+
+[计划](docs/plans/issue-33.md) 对应 FR-NOTIFY-06。迁移 `0020_feishu_channel` 依赖 `0019_system_settings`，expand-only：放宽 `channels.kind` 与 `notification_jobs.channel_kind` 枚举（+FEISHU），`notification_jobs.event_id` 可空并加 CHECK（stage='TEST' ⇔ event_id IS NULL）；降级要求无 FEISHU 渠道行与 TEST 任务行。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_feishu_channel.py backend/tests/test_notifications.py backend/tests/test_migrations.py`。
+
+- `adapters/` 包落地设计 05 §4 的 ChannelAdapter 协议：`validate/send/lookup`；飞书 `classify_feishu` 把供应商响应映射为四类结果（0=ACCEPTED、限流=RETRYABLE 附 retry_after、凭据/参数=PERMANENT、其余含超时=AMBIGUOUS）；`lookup` 无可靠幂等查询一律 AMBIGUOUS（UNKNOWN，禁止盲目重发）。合成环境不触网；真实外发待供应商审批。
+- `POST /channels/{kind}/test`（设计 02:133）：channel.manage 全局权限 + Idempotency-Key（同键回放原 202）+ 显式联系人（contacts 按 user_id 解析，须恰一条启用记录）；独立 TEST 任务（stage='TEST'、event_id NULL），不产生真实告警事件；TEST 任务发送成功即回写 `channels.verified_epoch=config_epoch`（E2E-13 预检闭环）；禁用渠道 INVALID_STATE 拒绝（禁用无发送）。
+- 渠道引用脱敏（设计 02:51 credential_ref_masked）：`GET/PUT /channels` 响应只回 `****`+末 4 位，审计 changes 仅 kind/enabled/epoch；PUT 收到掩码形态引用时服务层沿用已存原文（防止重新保存覆盖真实 webhook），无已存原文时 422。FEISHU webhook 形态在 schema 与适配器双层校验。
+- 默认 ROUTES 不变（P1=企微+短信、P2=企微+邮件、P3/P4=站内）；scoped 策略 `_CHANNELS` 加 FEISHU，启用预检沿用渠道 verified 口径。
+- 边界：测试发送仅在合成环境完成（生产 worker 不认领 simulated 任务；verified_epoch 的合成回写与既有 WECOM/SMS/EMAIL 合成语义一致，真实通道 ADR 需重定义 verified 口径）；`classify_feishu` 错误码集为候选，供应商审批阶段须对照飞书官方错误码表复核。
+- 回退：空数据环境可降级到 `0019_system_settings`（有 FEISHU/TEST 行时迁移拒绝 DROP）；adapters 包与 test 路由独立可回退；前端移除渠道选项即回归。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。

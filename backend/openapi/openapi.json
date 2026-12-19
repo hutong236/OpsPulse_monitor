@@ -2332,30 +2332,44 @@
       },
       "ChannelInfo": {
         "additionalProperties": false,
+        "description": "渠道输出：引用为掩码（设计 02 credential_ref_masked），不套输入 pattern。",
         "properties": {
           "config_epoch": {
             "title": "Config Epoch",
             "type": "integer"
           },
           "credential_ref": {
-            "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
-            "title": "Credential Ref",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref"
           },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
           },
           "endpoint_ref": {
-            "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
-            "title": "Endpoint Ref",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Ref"
           },
           "kind": {
             "enum": [
               "WECOM",
               "SMS",
-              "EMAIL"
+              "EMAIL",
+              "FEISHU"
             ],
             "title": "Kind",
             "type": "string"
@@ -2375,10 +2389,7 @@
         "required": [
           "kind",
           "enabled",
-          "credential_ref",
-          "endpoint_ref",
-          "config_epoch",
-          "verified_epoch"
+          "config_epoch"
         ],
         "title": "ChannelInfo",
         "type": "object"
@@ -2387,7 +2398,7 @@
         "additionalProperties": false,
         "properties": {
           "credential_ref": {
-            "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
+            "pattern": "^(secret://[a-z0-9][a-z0-9_-]{0,79}|\\*\\*\\*\\*[^*]{0,120})$",
             "title": "Credential Ref",
             "type": "string"
           },
@@ -2396,7 +2407,7 @@
             "type": "boolean"
           },
           "endpoint_ref": {
-            "pattern": "^secret://[a-z0-9][a-z0-9_-]{0,79}$",
+            "pattern": "^(secret://[a-z0-9][a-z0-9_-]{0,79}|https://open\\.feishu\\.cn/open-apis/bot/v2/hook/[0-9a-f][0-9a-f-]{35}|\\*\\*\\*\\*[^*]{0,120})$",
             "title": "Endpoint Ref",
             "type": "string"
           },
@@ -2404,7 +2415,8 @@
             "enum": [
               "WECOM",
               "SMS",
-              "EMAIL"
+              "EMAIL",
+              "FEISHU"
             ],
             "title": "Kind",
             "type": "string"
@@ -2448,6 +2460,43 @@
           "credential_ref_masked"
         ],
         "title": "ChannelSecretRef",
+        "type": "object"
+      },
+      "ChannelTestAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "ChannelTestAccepted",
+        "type": "object"
+      },
+      "ChannelTestInput": {
+        "additionalProperties": false,
+        "description": "测试发送：显式联系人与渠道 epoch 前置（设计 02：标TEST，独立任务）。",
+        "properties": {
+          "expected_epoch": {
+            "minimum": 0.0,
+            "title": "Expected Epoch",
+            "type": "integer"
+          },
+          "test_contact_id": {
+            "format": "uuid",
+            "title": "Test Contact Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_epoch",
+          "test_contact_id"
+        ],
+        "title": "ChannelTestInput",
         "type": "object"
       },
       "CheckRequest": {
@@ -2736,7 +2785,8 @@
               "enum": [
                 "WECOM",
                 "SMS",
-                "EMAIL"
+                "EMAIL",
+                "FEISHU"
               ]
             },
             "title": "Endpoint Refs",
@@ -2794,7 +2844,8 @@
               "enum": [
                 "WECOM",
                 "SMS",
-                "EMAIL"
+                "EMAIL",
+                "FEISHU"
               ]
             },
             "title": "Endpoint Refs",
@@ -5105,9 +5156,16 @@
             "type": "string"
           },
           "event_id": {
-            "format": "uuid",
-            "title": "Event Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
           },
           "id": {
             "format": "uuid",
@@ -5146,7 +5204,6 @@
         "required": [
           "id",
           "scope_id",
-          "event_id",
           "channel_kind",
           "status",
           "attempt_count",
@@ -14978,6 +15035,109 @@
           }
         },
         "summary": "Put Channel",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/channels/{kind}/test": {
+      "post": {
+        "operationId": "channel_test_send",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelTestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelTestAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Test Channel",
         "tags": [
           "notifications"
         ]

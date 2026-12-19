@@ -1,6 +1,7 @@
 import json
+from hashlib import sha256
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -8,11 +9,20 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.failures import AppError
 from app.domains.identity.authz import Principal, allows
-from app.domains.identity.repository import load_principal
+from app.domains.identity.repository import idempotency_finish, load_principal
+from app.domains.identity.service import canonical_hash, idempotency_enter
+from app.domains.notification.adapters import adapter_for
 from app.domains.notification.delivery import ROUTES
 from app.domains.notification.service import write
 
 ROLES = {"FIRST_ONCALL", "SECOND_OWNER", "MANAGER", "APP_OWNER"}
+
+
+def mask_ref(ref: str | None) -> str | None:
+    """渠道凭据/webhook 引用只保留末 4 位（设计 02：credential_ref_masked）。"""
+    if not ref:
+        return None
+    return f"****{ref[-4:]}"
 
 
 def check(engine: Engine, caller: Principal, scope: UUID) -> dict[str, Any]:
@@ -113,13 +123,56 @@ def channels(engine: Engine, caller: Principal) -> list[dict[str, Any]]:
     if not allows(caller, "channel.manage"):
         raise AppError(403, "FORBIDDEN")
     with engine.connect() as conn:
-        return [
+        rows = [
             dict(r)
             for r in conn.execute(
                 text("""SELECT kind,enabled,credential_ref,
             endpoint_ref,config_epoch,verified_epoch FROM channels ORDER BY kind""")
             ).mappings()
         ]
+    # 设计 02：credential_ref_masked——webhook/凭据引用只回掩码，明文不出领域层。
+    for row in rows:
+        row["credential_ref"] = mask_ref(row.get("credential_ref"))
+        row["endpoint_ref"] = mask_ref(row.get("endpoint_ref"))
+    return rows
+
+
+_MASKED_SHAPE = "****"
+
+
+def _resolve_refs(conn: Connection, kind: str, data: dict[str, Any]) -> dict[str, Any]:
+    """掩码回写保护：请求引用为掩码形态时沿用已存原文（防止重新保存覆盖真实 webhook）。
+
+    掩码值且无已存行 → 422（必须提供真实引用）。FEISHU 额外做 webhook 形态校验。
+    """
+    existing = (
+        conn.execute(
+            text("SELECT credential_ref,endpoint_ref FROM channels WHERE kind = :kind"),
+            {"kind": kind},
+        )
+        .mappings()
+        .first()
+    )
+    for field in ("credential_ref", "endpoint_ref"):
+        value = data.get(field)
+        if isinstance(value, str) and value.startswith(_MASKED_SHAPE):
+            if existing is None or not existing.get(field):
+                raise AppError(
+                    422,
+                    "VALIDATION_ERROR",
+                    details={"field": field, "reason": "masked_without_source"},
+                )
+            data[field] = existing[field]
+    if kind == "FEISHU":
+        adapter = adapter_for("FEISHU")
+        validation = adapter.validate(data.get("endpoint_ref") or "")
+        if not validation.ok:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                details={"field": "endpoint_ref", "reason": validation.reason},
+            )
+    return data
 
 
 def configure_channel(
@@ -136,11 +189,123 @@ def configure_channel(
             statement = """UPDATE channels SET enabled=:enabled,credential_ref=:credential_ref,
                 endpoint_ref=:endpoint_ref,config_epoch=config_epoch+1,verified_epoch=NULL
                 WHERE kind=:kind AND config_epoch=:epoch RETURNING *"""
-        row = db.execute(text(statement), dict(data, epoch=epoch)).mappings().first()
+        payload = _resolve_refs(db, data.get("kind", ""), dict(data))
+        row = db.execute(text(statement), dict(payload, epoch=epoch)).mappings().first()
         if not row:
             raise AppError(409, "VERSION_CONFLICT")
         changes.update(kind=row["kind"], enabled=row["enabled"], epoch=row["config_epoch"])
-        return dict(row)
+        result = dict(row)
+        result["credential_ref"] = mask_ref(result.get("credential_ref"))
+        result["endpoint_ref"] = mask_ref(result.get("endpoint_ref"))
+        return result
+
+
+_CHANNEL_KINDS = frozenset({"WECOM", "SMS", "EMAIL", "FEISHU"})
+
+
+def test_channel(
+    engine: Engine,
+    caller: Principal,
+    request: UUID,
+    *,
+    kind: str,
+    expected_epoch: int,
+    test_contact_id: UUID,
+    key: str,
+    ttl: int,
+) -> dict[str, Any]:
+    """独立 TEST 测试发送（设计 02：POST /channels/{id}/test）：不产生真实告警事件。
+
+    - channel.manage 全局权限；未知渠道/越权 → DENIED 审计 + 403/404。
+    - epoch 前置（不符 409）；禁用渠道 INVALID_STATE（禁用无发送）。
+    - 收件人必须是显式启用的联系人（不做任何默认收件人推断，DD-05 未决）。
+    - Idempotency-Key：同键同请求回放原 202 结果；异摘要 409。
+    """
+    with write(engine, caller, request, "channel.test", None) as (db, changes):
+        if not allows(caller, "channel.manage"):
+            raise AppError(403, "FORBIDDEN")
+        if kind not in _CHANNEL_KINDS:
+            raise AppError(404, "NOT_FOUND")
+        channel = (
+            db.execute(
+                text("SELECT enabled, config_epoch FROM channels WHERE kind = :kind"),
+                {"kind": kind},
+            )
+            .mappings()
+            .first()
+        )
+        if channel is None:
+            raise AppError(404, "NOT_FOUND")
+        # 幂等重放先于版本前置（同 DEVELOPMENT 既有重放原则：权限之后、重放直接返回
+        # 原结果，不因渠道重配置 epoch 前进而 409）。
+        actor = str(caller.user_id)
+        digest = canonical_hash(
+            {
+                "kind": kind,
+                "expected_epoch": expected_epoch,
+                "test_contact_id": str(test_contact_id),
+            }
+        )
+        replay = idempotency_enter(
+            db,
+            actor_key=actor,
+            operation="channel.test",
+            key=key,
+            request_hash=digest,
+            ttl_seconds=ttl,
+        )
+        if replay:
+            return {"job_id": replay["response"]["job_id"]}
+        if channel["config_epoch"] != expected_epoch:
+            raise AppError(409, "VERSION_CONFLICT")
+        if not channel["enabled"]:
+            raise AppError(409, "INVALID_STATE")
+        # contacts 复合主键 (scope_id,user_id)：test_contact_id 为联系人的 user_id，
+        # 须恰有一条启用记录，避免跨范围歧义（不做默认收件人推断）。
+        contact_rows = (
+            db.execute(
+                text(
+                    "SELECT scope_id, user_id FROM contacts "
+                    "WHERE user_id = CAST(:id AS uuid) AND enabled"
+                ),
+                {"id": str(test_contact_id)},
+            )
+            .mappings()
+            .all()
+        )
+        if len(contact_rows) != 1:
+            raise AppError(
+                422, "VALIDATION_ERROR", details={"field": "test_contact_id", "reason": "invalid"}
+            )
+        contact = contact_rows[0]
+        job = uuid4()
+        db.execute(
+            text(
+                """INSERT INTO notification_jobs
+                (id,scope_id,event_id,recipient_user_id,stage,channel_kind,simulated,
+                 provider_key,interval_key)
+                VALUES (CAST(:id AS uuid),CAST(:scope AS uuid),NULL,CAST(:user AS uuid),
+                 'TEST',:kind,true,:key,'-')"""
+            ),
+            {
+                "id": str(job),
+                "scope": str(contact["scope_id"]),
+                "user": str(contact["user_id"]),
+                "kind": kind,
+                "key": sha256(f"{job}{kind}".encode()).hexdigest(),
+            },
+        )
+        response = {"job_id": str(job)}
+        idempotency_finish(
+            db,
+            actor_key=actor,
+            operation="channel.test",
+            key=key,
+            status_code=202,
+            response=response,
+        )
+        changes.update(kind=kind, job_id=str(job), stage="TEST")
+        return {"job_id": str(job)}
 
 
 def contacts(

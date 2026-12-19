@@ -64,6 +64,7 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/resources/{resource_id}/refresh",
         "/api/v1/contacts",
         "/api/v1/channels",
+        "/api/v1/channels/{kind}/test",
         "/api/v1/notification-windows",
         "/api/v1/notification-windows/{window_id}",
         "/api/v1/alerts/{event_id}/notification-preview",
