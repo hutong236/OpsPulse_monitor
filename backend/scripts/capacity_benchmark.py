@@ -265,7 +265,7 @@ def prepare(
     engine.dispose()
     return {
         "scope_id": str(scope_id),
-        "am_id": am["id"],
+        "am_id": str(am["id"]),
         "webhook_token": am["token_once"],
         "resource_seed_seconds": round(time.monotonic() - started, 3),
     }
