@@ -715,6 +715,8 @@ def _rendered_annotations(row: dict[str, Any]) -> dict[str, str]:
 
 
 def _audit_after(row: dict[str, Any], conditions: Any = None) -> dict[str, Any]:
+    # conditions 优先取调用方（CompiledDraft），否则回退行内值（rules 行含该列）。
+    resolved = conditions if conditions is not None else row.get("conditions")
     return {
         "name": row["name"],
         "mode": row["mode"],
@@ -722,7 +724,7 @@ def _audit_after(row: dict[str, Any], conditions: Any = None) -> dict[str, Any]:
         "for_seconds": int(row["for_seconds"]),
         "enabled": bool(row["enabled"]),
         "expr": row["expr"],
-        "conditions": conditions,
+        "conditions": resolved,
         "content_hash": row["content_hash"],
         "latest_version": int(row.get("latest_version") or row.get("version_number") or 0),
     }

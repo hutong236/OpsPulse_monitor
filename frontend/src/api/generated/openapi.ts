@@ -4706,6 +4706,8 @@ export type components = {
             readonly annotations?: {
                 readonly [key: string]: string;
             } | null;
+            /** Conditions */
+            readonly conditions?: readonly components["schemas"]["CompoundCondition"][] | null;
             /** Enabled */
             readonly enabled?: boolean | null;
             /** Expr */

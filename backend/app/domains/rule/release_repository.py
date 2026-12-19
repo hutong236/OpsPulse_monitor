@@ -53,7 +53,7 @@ def load_version(conn: Connection, version_id: UUID) -> dict[str, Any] | None:
                 SELECT v.id, v.rule_id, v.scope_id, v.number, v.name, v.mode, v.metric,
                        v.operator, v.threshold, v.expr, v.for_seconds, v.severity,
                        v.labels, v.annotations, v.aggregation_label, v.enabled,
-                       v.resource_ids, v.target_prom_ids, v.content_hash,
+                       v.resource_ids, v.target_prom_ids, v.content_hash, v.conditions,
                        r.stable_alertname
                 FROM rule_versions v
                 JOIN rules r ON r.id = v.rule_id

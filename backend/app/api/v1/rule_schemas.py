@@ -101,6 +101,7 @@ class RulePatch(ApiModel):
     annotations: dict[str, str] | None = None
     aggregation_label: str | None = Field(default=None, max_length=64)
     enabled: bool | None = None
+    conditions: list[CompoundCondition] | None = None
 
 
 class RuleVersionModel(ApiModel):

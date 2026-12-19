@@ -134,7 +134,7 @@ class CompiledDraft:
         return {
             "aggregation_label": self.aggregation_label,
             "annotations": self.annotations,
-            "conditions": json.loads(self.conditions) if self.conditions else None,
+            "conditions": self.conditions,
             "enabled": self.enabled,
             "expr": self.expr,
             "for_seconds": self.for_seconds,
@@ -219,9 +219,7 @@ def compile_draft(
             cleaned_enabled,
             resources,
             proms,
-            conditions=json.dumps(cleaned_conditions, ensure_ascii=False)
-            if cleaned_conditions
-            else None,
+            conditions=list(cleaned_conditions) if cleaned_conditions else None,
         )
     if cleaned_mode == "THRESHOLD":
         if expr not in (None, ""):

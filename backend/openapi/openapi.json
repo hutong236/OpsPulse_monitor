@@ -7750,6 +7750,20 @@
             ],
             "title": "Annotations"
           },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompoundCondition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
           "enabled": {
             "anyOf": [
               {

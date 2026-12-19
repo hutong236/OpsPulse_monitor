@@ -86,6 +86,14 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 - 仅本地和测试环境可调用 `POST /api/v1/alerts/{event_id}/notification-preview`。操作会保存验证记录，需要 CSRF、事件读取权限与同域策略权限。指定 P1/P2 合成事件，检查认领前后到期阶段、静默降级和关闭终止。验证记录不代表任何消息已发送。
 - 不接入真实渠道、不自动重放停机期间的通知。默认收件人、跨窗口追赶与恢复关闭竞态仍待批准。停用预览时保留记录，禁止通过删除历史强制降级。
 
+## S7-03 增强规则与完整规则变更审计（#28）
+
+[计划](docs/plans/issue-28.md) 对应 FR-RULE-05/06。迁移 `0018_compound_rules` 依赖 `0017_notification_routing`，expand-only：`rule_versions` 加 `conditions` JSONB 列并放行 `COMPOUND` 模式（mode/template CHECK 重建）。降级在 `COMPOUND` 行存在时拒绝（历史不可变）。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_rule_compound.py backend/tests/test_rules.py backend/tests/test_migrations.py`。
+
+- COMPOUND 组合条件：`conditions` 2–4 个子句（cpu/memory + 比较符 + 阈值），AND 组合、同资源 join key=instance（`and on(instance)`），多资源子句 or。expr 由模板白名单生成，不可直编；promtool 校验仅在装有 promtool 的下发/CI 环境强制（本地 macOS 无 linux-amd64 二进制，走结构校验降级）。
+- FR-RULE-06：审计查询支持 `object_id` 精确与 `action_prefix` 动作族筛选（`GET /api/v1/admin/audit-logs?object_id=&action_prefix=rule.`，ESCAPE 转义）；`rule.create/update` 审计 after/before 含 conditions。动态基线属 V1.1，界面无相关开关。
+- 回退：仅无 COMPOUND 历史环境可降级到 `0017_notification_routing`；前端 mode 移除 COMPOUND 选项即回归。
+
 ## S7-05 业务级通知路由与策略增强（#30）
 
 [计划](docs/plans/issue-30.md) 对应 FR-NOTIFY-05。迁移 `0017_notification_routing` 依赖 `0016_resource_groups`，expand-only：`notification_policies`（默认策略 scope_id NULL）+ `policy_scope_versions`（不可变版本：数据库 trigger 拒绝 UPDATE/DELETE）+ `notification_jobs.policy_version_id`。部分唯一索引保证每 scope 至多一个启用、默认至多一个启用。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_notification_routing.py backend/tests/test_notifications.py backend/tests/test_migrations.py`。

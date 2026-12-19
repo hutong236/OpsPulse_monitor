@@ -42,3 +42,19 @@
 ## 复核记录
 
 （实现与独立审查后填写）
+
+### 独立评审整改（2026-12-19，评审结论 changes_requested → 已整改）
+
+评审对象 999c95c（首轮 CI run 50485517162 三 job 绿）。三 P0 + 五 P1/P2 处置：
+
+- **P0-1**（preview_hash 口径分裂）：release_repository.load_version SELECT 补 `v.conditions`；CompiledDraft.conditions 改存 list、document 直读，`_version_document` 同口径——preview→publish 两端逐键等值。
+- **P0-2**（conditions 双重 JSON 编码）：CompiledDraft.conditions 改存 list，insert_version 对 list 单次 json.dumps（与 labels 同法）；str 解包保留为存量防御。
+- **P0-3**（PATCH 必败）：_RULE_COLUMNS 补 `v.conditions`（psycopg jsonb 自动反序列化）；RulePatch 声明 conditions；PATCH conditions 产生新版本。
+- **P1-1**（规则主体回显恒 null）：同 _RULE_COLUMNS 修复，RuleModel 加 conditions。
+- **P1-2**（前端交付缺失）：RulesView 加 COMPOUND 模式与 2–4 条件编辑 UI（fieldBody/selectRule 接线，含"动态基线属 V1.1"提示）；AuditView 加 object_id/action_prefix 筛选输入。
+- **P1-3**（rule.update/rollback 审计 conditions）：_audit_after 回退读行内 conditions，update before/after 均含。
+- **P1-4**（promtool 声明不成立）：CI 无 promtool 属实——DEVELOPMENT 与计划如实改为"promtool 仅在装有二进制的下发/CI 环境强制；本地走结构校验降级"，不虚称 CI 断言。
+- **P1-5**（preview 伪变更 diff）：_RULE_COLUMNS 补列后 `_version_document` 读到 conditions，恒报伪变更消除。
+- **P2**：P2-3 object_id 风格统一为显式参数；P2-6 本记录回填；P2-1 DEVELOPMENT 登记；P2-2 迁移级 CHECK/守卫测试、P2-5 OpenAPI 边界（min/maxItems）记录为后续迭代；P2-4 expr 长度上限记录为与 THRESHOLD 同源既有候选。
+
+整改后验证：真实 PG 用例（COMPOUND 全流程 + PATCH + 审计筛选）通过；rules 回归除 promtool 既有 2 失败外全过；rule_release 失败集经 stash 基线复验为环境限制（本机无 linux-amd64 prometheus/promtool 二进制，CI 可运行）。
