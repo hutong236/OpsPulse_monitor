@@ -351,7 +351,9 @@ def patch_scope_route(scope_id: UUID, body: ScopePatch, request: Request) -> Any
 def list_audit_logs(
     request: Request,
     scope_id: UUID | None = None,
+    actor: str | None = Query(default=None, max_length=64),
     action: str | None = Query(default=None, max_length=128),
+    object: str | None = Query(default=None, max_length=128),
     result: str | None = Query(default=None, max_length=32),
     request_id: UUID | None = None,
     start: datetime | None = None,
@@ -368,6 +370,8 @@ def list_audit_logs(
         action=action,
         result=result,
         request_filter=request_id,
+        actor=actor,
+        object=object,
         start=start,
         end=end,
         page=page,
