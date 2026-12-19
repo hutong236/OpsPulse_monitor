@@ -22,10 +22,11 @@ GitHub #7–34 均 open。DONE 为零。以下按可联调和最终验收分开�
 | #24 | BACKLOG | 已有 #13/#19 联调基础，S6 补齐节点联动；依赖已满足，可与 #22 并行 |
 | #21 | TESTING | PR #49 已合入 d0048b3，主线 CI 通过。仅验证窗口与阶段，不自动投递。D07、DD-05 保持未决 |
 | #22 | TESTING | [PR #50](https://github.com/hutong236/OpsPulse_monitor/pull/50) 已合入 0adccde，主线 CI 通过。工作台/下钻/静默口径可用；跨阶段联验与最终验收保持开放 |
-| #23 | TESTING | [计划](plans/issue-23.md)已评审落地，分支 issue/23-reports-statistics。报表/下钻/raw 明细已实现，PG16 通过；待 PR 复审与阶段合入。D03 保持 Proposed |
-| #24 | READY | 依赖 #19/#13 已满足，S6 补齐节点联动，可与 #23 并行 |
+| #23 | TESTING | PR #51 已合入 830b455，主线 CI 通过。报表/下钻/raw 明细可用。D03 保持 Proposed，settled 暂定值重算机制留待对账任务 |
+| #24 | TESTING | [PR #52](https://github.com/hutong236/OpsPulse_monitor/pull/52) 已合入 67daaaba，主线 CI 通过。图 CRUD/状态高亮/节点抽屉可用；非阻塞留存见 [计划](plans/issue-24.md) 复核记录，随 Issue 跟进 |
+| #29 | TESTING | S7-04 候选先行：[计划](plans/issue-29.md) 评审落地，分支 issue/29-topology-analysis。affected/上下游/建议已实现并通过 PG16+前端测试；待 PR 复审与阶段合入。最终验收挂 #25/#7 |
 | #25 | BLOCKED | 等待 #7、#22–24、41 项 P0 和前置 P1 实际验收 |
-| #26–31 | BACKLOG | 等待 #25 |
+| #26–28、#30–31 | BACKLOG | S7 其余任务，等待 #25 验收门槛（按 PLAN §3 逐项候选先行） |
 | #32–34 | BACKLOG | #32 依赖 #27/#31，#33 依赖 #30，#34 等待前序交付及生产评审 |
 
 ## #19 验证记录

@@ -487,6 +487,105 @@ def test_cycles_allowed_and_snapshot_shape(notify):
     assert {e["from_node_id"] for e in snap["edges"]} == {a["id"], b["id"]}
 
 
+def test_affected_edges_propagation_and_cycles(notify):
+    grant_manage(notify)
+    graph = make_graph(notify, "影响链")
+    db_node = make_node(notify, graph["id"], "DB", type_name="database")
+    app_node = make_node(notify, graph["id"], "APP")
+    gw_node = make_node(notify, graph["id"], "GW")
+    make_edge(notify, graph["id"], db_node["id"], app_node["id"])
+    make_edge(notify, graph["id"], app_node["id"], gw_node["id"])
+    # 源：DB 直接 P1 → CRITICAL
+    node_alert(notify, db_node["id"], "P1")
+
+    snap = snapshot(notify, graph["id"])
+    edges = {(e["from_node_id"], e["to_node_id"]): e for e in snap["edges"]}
+    assert edges[(db_node["id"], app_node["id"])]["affected"] is True
+    assert edges[(app_node["id"], gw_node["id"])]["affected"] is True
+    health = {n["name"]: n["health"] for n in snap["nodes"]}
+    # 受影响≠自身故障：APP/GW 仍 UNKNOWN
+    assert health["APP"] == "UNKNOWN"
+    assert health["GW"] == "UNKNOWN"
+
+
+def test_affected_edges_requires_abnormal_source(notify):
+    grant_manage(notify)
+    graph = make_graph(notify, "无异常链")
+    a = make_node(notify, graph["id"], "A")
+    b = make_node(notify, graph["id"], "B")
+    normal_resource = make_resource(notify, "正常链资源")
+    with notify["engine"].begin() as db:
+        db.execute(
+            text("""UPDATE resource_health SET status='NORMAL', freshness='FRESH',
+            metrics_observed_at=now(),
+            metrics=CAST(:m AS jsonb), active_source_evidence='[]'::jsonb
+            WHERE resource_id=:r"""),
+            {
+                "m": json.dumps(
+                    {
+                        "cpu": {"observed_at": FRESH, "value": 10.0},
+                        "memory": {"observed_at": FRESH, "value": 20.0},
+                        "up": {"observed_at": FRESH, "value": 1.0},
+                    }
+                ),
+                "r": normal_resource,
+            },
+        )
+    bind(notify, graph["id"], a["id"], [normal_resource])
+    make_edge(notify, graph["id"], a["id"], b["id"])
+
+    snap = snapshot(notify, graph["id"])
+    for edge in snap["edges"]:
+        assert edge["affected"] is False
+
+
+def test_affected_edges_cycle_converges(notify):
+    grant_manage(notify)
+    graph = make_graph(notify, "环形影响")
+    a = make_node(notify, graph["id"], "RA")
+    b = make_node(notify, graph["id"], "RB")
+    make_edge(notify, graph["id"], a["id"], b["id"])
+    make_edge(notify, graph["id"], b["id"], a["id"])
+    node_alert(notify, a["id"], "P2")
+
+    snap = snapshot(notify, graph["id"])
+    edges = {(e["from_node_id"], e["to_node_id"]): e for e in snap["edges"]}
+    # a 异常：a→b 受影响；b 被波及后 b→a 也标记（环内传播），有限步收敛
+    assert edges[(a["id"], b["id"])]["affected"] is True
+    assert edges[(b["id"], a["id"])]["affected"] is True
+
+
+def test_isolated_graphs_unaffected(notify):
+    grant_manage(notify)
+    graph_a = make_graph(notify, "隔离图A")
+    graph_b = make_graph(notify, "隔离图B")
+    a_node = make_node(notify, graph_a["id"], "A源")
+    a_down = make_node(notify, graph_a["id"], "A下游")
+    b_from = make_node(notify, graph_b["id"], "B起")
+    b_to = make_node(notify, graph_b["id"], "B终")
+    make_edge(notify, graph_a["id"], a_node["id"], a_down["id"])
+    make_edge(notify, graph_b["id"], b_from["id"], b_to["id"])
+    node_alert(notify, a_node["id"], "P1")
+
+    snap_a = snapshot(notify, graph_a["id"])
+    snap_b = snapshot(notify, graph_b["id"])
+    # A 图异常源波及 A 图内边
+    assert any(e["affected"] for e in snap_a["edges"])
+    # B 图完全不受 A 图影响
+    assert all(not e["affected"] for e in snap_b["edges"])
+
+
+def test_suggestion_templates_by_type(notify):
+    from app.domains.topology.graphs import suggestion_for
+
+    assert "慢 SQL" in suggestion_for("database")
+    assert "网关错误率" in suggestion_for("gateway")
+    assert "消费者" in suggestion_for("mq")
+    assert "认证" in suggestion_for("auth-service")
+    assert "不代表根因" in suggestion_for("service")
+    assert "不代表根因" in suggestion_for("database")
+
+
 def test_downgrade_history_protection(migrate_database_url):
     from tests.conftest import run_alembic
 

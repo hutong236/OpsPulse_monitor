@@ -4,8 +4,14 @@ import { computed } from "vue";
 import type { components } from "../../api/generated/openapi";
 
 type TopologyNode = components["schemas"]["TopologyNode"];
+type TopologyEdge = components["schemas"]["TopologyEdge"];
 
-const props = defineProps<{ node: TopologyNode; scopeId: string }>();
+const props = defineProps<{
+  node: TopologyNode;
+  scopeId: string;
+  edges: readonly TopologyEdge[];
+  nodes: readonly TopologyNode[];
+}>();
 const emit = defineEmits<{ close: [] }>();
 
 const HEALTH_LABEL: Record<TopologyNode["health"], string> = {
@@ -14,6 +20,38 @@ const HEALTH_LABEL: Record<TopologyNode["health"], string> = {
   UNKNOWN: "未知",
   NORMAL: "正常",
 };
+
+function nodeDisplayName(id: string): string {
+  return props.nodes.find((node) => node.id === id)?.name ?? id;
+}
+
+const upstream = computed(() =>
+  props.edges.filter((edge) => edge.to_node_id === props.node.id).map((edge) => edge.from_node_id),
+);
+const downstream = computed(() =>
+  props.edges.filter((edge) => edge.from_node_id === props.node.id).map((edge) => edge.to_node_id),
+);
+
+const SUGGESTION_KEYWORDS: Array<[string[], string]> = [
+  [["database", "db", "mysql"], "检查连接数、慢 SQL、连接池和 CPU 负载。"],
+  [["gateway", "auth", "认证"], "检查认证服务超时、网关错误率与所依赖 DB 的连接。"],
+  [["mq", "queue", "kafka"], "检查消费者组状态与消息延迟。"],
+];
+const SUGGESTION_FALLBACK = "检查本节点运行指标、关联依赖与近期变更。";
+
+const suggestion = computed(() => {
+  const cleaned = (props.node.type || "").toLowerCase();
+  let body = SUGGESTION_FALLBACK;
+  for (const [keywords, textValue] of SUGGESTION_KEYWORDS) {
+    if (keywords.some((keyword) => cleaned.includes(keyword))) {
+      body = textValue;
+      break;
+    }
+  }
+  return `${body}（示例，不代表根因）`;
+});
+
+
 
 const alertsHref = computed(
   () =>
@@ -65,6 +103,48 @@ const alertsHref = computed(
           </router-link>
         </li>
       </ul>
+      <h3>上游依赖</h3>
+      <p
+        v-if="upstream.length === 0"
+        data-field="no-upstream"
+      >
+        无
+      </p>
+      <ul
+        v-else
+        data-list="upstream"
+      >
+        <li
+          v-for="id in upstream"
+          :key="id"
+        >
+          {{ nodeDisplayName(id) }}
+        </li>
+      </ul>
+      <h3>下游影响</h3>
+      <p
+        v-if="downstream.length === 0"
+        data-field="no-downstream"
+      >
+        无
+      </p>
+      <ul
+        v-else
+        data-list="downstream"
+      >
+        <li
+          v-for="id in downstream"
+          :key="id"
+        >
+          {{ nodeDisplayName(id) }}
+        </li>
+      </ul>
+      <h3>定位建议</h3>
+      <p
+        data-field="suggestion"
+      >
+        {{ suggestion }}
+      </p>
       <h3>关联告警</h3>
       <router-link
         data-action="open-node-alerts"

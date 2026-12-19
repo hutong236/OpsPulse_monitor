@@ -159,6 +159,7 @@ function onPointerUp(): void {
         <span :style="{ color: HEALTH_COLOR.WARNING }">预警</span>
         <span :style="{ color: HEALTH_COLOR.UNKNOWN }">未知</span>
         <span :style="{ color: HEALTH_COLOR.NORMAL }">正常</span>
+        <span class="affected-hint">虚线：可能受影响</span>
       </span>
     </div>
     <div
@@ -199,8 +200,10 @@ function onPointerUp(): void {
           <path
             :data-from="edge.from_node_id"
             :data-to="edge.to_node_id"
+            :data-affected="edge.affected"
             :d="edgePath(edge.from_node_id, edge.to_node_id)"
-            stroke="#8193a9"
+            :stroke="edge.affected ? '#d09028' : '#8193a9'"
+            :stroke-dasharray="edge.affected ? '6 4' : '0'"
             stroke-width="2"
             marker-end="url(#topo-arrow)"
             fill="none"
@@ -266,6 +269,10 @@ function onPointerUp(): void {
   display: flex;
   gap: 12px;
   font-size: 12px;
+}
+
+.affected-hint {
+  color: #d09028;
 }
 
 .legend-hint {

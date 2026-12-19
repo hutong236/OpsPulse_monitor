@@ -4416,6 +4416,8 @@ export type components = {
         };
         /** TopologyEdge */
         readonly TopologyEdge: {
+            /** Affected */
+            readonly affected: boolean;
             /**
              * From Node Id
              * Format: uuid
