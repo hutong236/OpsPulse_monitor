@@ -15,7 +15,7 @@ DEFAULT_ADMIN = "postgresql+psycopg://opspulse:opspulse_dev_only@127.0.0.1:5432"
 MAINTENANCE_DBS = ("postgres", "opspulse")
 READY_DBS = ("opspulse_test", "opspulse_migrate")
 CYCLE_DB = "opspulse_ci_cycle"
-HEAD = "0018_compound_rules"
+HEAD = "0019_system_settings"
 
 
 def _admin_base() -> str:
@@ -169,6 +169,7 @@ def _expect_head(database: str) -> None:
         "aggregation_locks",
         "alert_notes",
         "alert_notification_intents",
+        "system_settings",
     } - tables
     if missing:
         raise RuntimeError(f"upgrade head 后缺少表：{sorted(missing)}")

@@ -145,6 +145,7 @@ def test_rule_migration_downgrades_to_eventization(migrate_database_url: str) ->
         "0016_resource_groups",
         "0017_notification_routing",
         "0018_compound_rules",
+        "0019_system_settings",
     )
     assert permission == 1
     assert granted == 1

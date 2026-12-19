@@ -4,6 +4,7 @@
 - 活动口径 FIRING/PROCESSING；待归档=RECOVERED；残留=CLOSED 且存在活动成员。
 - 静默判定复用 notification.windows 的读取时评估（候选口径，见 windows.muted_match）。
 - 资源健康复用 resource.repository 的有效状态 SQL：未知计入非健康，无资源返回 null。
+- 低健康引导（FR-DASH-08）：阈值取自系统配置，健康率严格低于阈值时触发；无资源不引导。
 - D03/D04/DD-08 仍 Proposed：此处只实现候选口径，不改变健康投影与事件状态。
 """
 
@@ -21,6 +22,7 @@ from app.core.failures import AppError
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
 from app.domains.notification.windows import muted_match
+from app.domains.platform import settings as platform_settings
 from app.domains.resource.repository import _EFFECTIVE_STATUS, _RESOURCE_FROM, _STATUS_RANK
 
 _RISK_LIMIT = 5
@@ -143,15 +145,23 @@ def dashboard_summary(
         latest_rows = conn.execute(
             _LATEST_SQL, {"scope": scope_id, "limit": _LATEST_LIMIT}
         ).mappings()
+        # FR-DASH-08：阈值取自系统配置（主键点查），与卡片同一连接快照。
+        threshold = platform_settings.low_health_threshold(conn)
     total = int(cards["resource_total"])
     healthy = int(cards["healthy_total"])
     muted_active = int(cards["muted_active"])
     active_total = int(cards["active_total"])
+    health_rate = None if total == 0 else round(healthy / total, 4)
     return {
         "as_of": cards["as_of"],
         "business_timezone": settings.business_tz,
         "resource_total": total,
-        "health_rate": None if total == 0 else round(healthy / total, 4),
+        "health_rate": health_rate,
+        "low_health": (
+            None
+            if health_rate is None
+            else {"threshold": threshold, "triggered": health_rate < threshold}
+        ),
         "active_total": active_total,
         "muted_active": muted_active,
         "actionable_active": active_total - muted_active,

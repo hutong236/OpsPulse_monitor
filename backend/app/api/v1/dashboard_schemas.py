@@ -27,6 +27,13 @@ class RiskObject(ApiModel):
     active_alerts: int
 
 
+class LowHealthGuidance(ApiModel):
+    """FR-DASH-08：阈值来自系统配置；健康率严格低于阈值时触发引导。无资源时整体为 null。"""
+
+    threshold: float = Field(ge=0, le=1)
+    triggered: bool
+
+
 class LatestAlertItem(ApiModel):
     id: UUID
     title: str
@@ -43,6 +50,7 @@ class DashboardSummary(ApiModel):
     business_timezone: str
     resource_total: int
     health_rate: float | None = Field(default=None, ge=0, le=1)
+    low_health: LowHealthGuidance | None = None
     active_total: int
     muted_active: int
     actionable_active: int

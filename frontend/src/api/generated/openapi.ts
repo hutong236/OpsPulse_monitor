@@ -194,6 +194,41 @@ export type paths = {
         readonly patch: operations["admin_patch_scope"];
         readonly trace?: never;
     };
+    readonly "/api/v1/admin/settings": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Settings */
+        readonly get: operations["admin_settings_get"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /** Update Settings */
+        readonly patch: operations["admin_settings_update"];
+        readonly trace?: never;
+    };
+    readonly "/api/v1/admin/settings/impact": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get Settings Impact */
+        readonly get: operations["admin_settings_impact"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/admin/users": {
         readonly parameters: {
             readonly query?: never;
@@ -1843,6 +1878,16 @@ export type components = {
             /** Worker Heartbeat */
             readonly worker_heartbeat: string | null;
         };
+        /** AdminSettingsView */
+        readonly AdminSettingsView: {
+            /** Channel Secrets */
+            readonly channel_secrets: readonly components["schemas"]["ChannelSecretRef"][];
+            readonly evaluation: components["schemas"]["EvaluationNote"];
+            readonly retention: components["schemas"]["RetentionPolicyState"];
+            readonly settings: components["schemas"]["PlatformSettings"];
+            /** Version */
+            readonly version: number;
+        };
         /** AlertAnnotationModel */
         readonly AlertAnnotationModel: {
             /** Annotations */
@@ -2443,6 +2488,8 @@ export type components = {
             readonly buckets: components["schemas"]["ReportBuckets"];
             /** Business Timezone */
             readonly business_timezone: string;
+            /** Close Reasons */
+            readonly close_reasons?: readonly components["schemas"]["CloseReasonCount"][];
             /** Closed Throughput */
             readonly closed_throughput: number;
             /** Cohort Closed */
@@ -2469,6 +2516,7 @@ export type components = {
             readonly new_event_raw_count: number;
             /** Raw Firing Count */
             readonly raw_firing_count: number;
+            readonly recovery: components["schemas"]["RecoveryStats"];
             /**
              * Scope Id
              * Format: uuid
@@ -2679,6 +2727,15 @@ export type components = {
              */
             readonly kind: "WECOM" | "SMS" | "EMAIL";
         };
+        /** ChannelSecretRef */
+        readonly ChannelSecretRef: {
+            /** Credential Ref Masked */
+            readonly credential_ref_masked: string | null;
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Kind */
+            readonly kind: string;
+        };
         /** CheckRequest */
         readonly CheckRequest: {
             /** Expected Epoch */
@@ -2726,6 +2783,19 @@ export type components = {
             readonly ok: boolean;
             /** Step */
             readonly step: string;
+        };
+        /**
+         * CloseReasonCount
+         * @description 关闭原因分布（按 closed_at 落入窗口）；UNKNOWN 表示未记录结构化原因。
+         */
+        readonly CloseReasonCount: {
+            /** Count */
+            readonly count: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            readonly reason: "RESOLVED_CONFIRMED" | "FALSE_POSITIVE" | "DUPLICATE" | "KNOWN_ISSUE" | "OTHER" | "UNKNOWN";
         };
         /** CompoundCondition */
         readonly CompoundCondition: {
@@ -2860,6 +2930,7 @@ export type components = {
             readonly health_rate?: number | null;
             /** Latest Alerts */
             readonly latest_alerts: readonly components["schemas"]["LatestAlertItem"][];
+            readonly low_health?: components["schemas"]["LowHealthGuidance"] | null;
             /** Muted Active */
             readonly muted_active: number;
             /** Pending Archive */
@@ -2986,6 +3057,13 @@ export type components = {
             readonly message: string;
             /** Request Id */
             readonly request_id: string;
+        };
+        /** EvaluationNote */
+        readonly EvaluationNote: {
+            /** Note */
+            readonly note: string;
+            /** Stale After Cycles */
+            readonly stale_after_cycles: number;
         };
         /** GrantModel */
         readonly GrantModel: {
@@ -3274,6 +3352,25 @@ export type components = {
             readonly password: string;
             /** Username */
             readonly username: string;
+        };
+        /**
+         * LowHealthGuidance
+         * @description FR-DASH-08：阈值来自系统配置；健康率严格低于阈值时触发引导。无资源时整体为 null。
+         */
+        readonly LowHealthGuidance: {
+            /** Threshold */
+            readonly threshold: number;
+            /** Triggered */
+            readonly triggered: boolean;
+        };
+        /** LowHealthImpact */
+        readonly LowHealthImpact: {
+            /** Scope Total */
+            readonly scope_total: number;
+            /** Scopes Below */
+            readonly scopes_below: readonly components["schemas"]["ScopeHealth"][];
+            /** Threshold */
+            readonly threshold: number;
         };
         /** MaintenanceAccepted */
         readonly MaintenanceAccepted: {
@@ -3766,6 +3863,19 @@ export type components = {
             /** Password */
             readonly password: string;
         };
+        /** PlatformSettings */
+        readonly PlatformSettings: {
+            /**
+             * Low Health Threshold
+             * @default 0.8
+             */
+            readonly low_health_threshold: number;
+            /**
+             * Retention Days
+             * @default 90
+             */
+            readonly retention_days: number;
+        };
         /** PolicyDraft */
         readonly PolicyDraft: {
             /**
@@ -4049,6 +4159,16 @@ export type components = {
             /** Prom Ids */
             readonly prom_ids?: readonly string[] | null;
         };
+        /**
+         * RecoveryStats
+         * @description FR-RPT-06：窗口内首次恢复事件的平均恢复时长；零样本为 null。
+         */
+        readonly RecoveryStats: {
+            /** Avg Seconds */
+            readonly avg_seconds?: number | null;
+            /** Sample Count */
+            readonly sample_count: number;
+        };
         /** RefreshFailureModel */
         readonly RefreshFailureModel: {
             /** Error Code */
@@ -4200,6 +4320,8 @@ export type components = {
         };
         /** ReportDrillItem */
         readonly ReportDrillItem: {
+            /** Close Reason */
+            readonly close_reason?: string | null;
             /** Closed At */
             readonly closed_at: string | null;
             /**
@@ -4222,6 +4344,8 @@ export type components = {
              * @enum {string}
              */
             readonly lifecycle_status: "FIRING" | "PROCESSING" | "RECOVERED" | "CLOSED";
+            /** Resolved At */
+            readonly resolved_at?: string | null;
             /** Resource Id */
             readonly resource_id: string | null;
             /**
@@ -4430,6 +4554,35 @@ export type components = {
             readonly target_id?: string | null;
             /** Type */
             readonly type: string;
+        };
+        /** RetentionImpact */
+        readonly RetentionImpact: {
+            /** Active Events In Range */
+            readonly active_events_in_range: number;
+            /** Closed Events Older */
+            readonly closed_events_older: number;
+            /**
+             * Cutoff
+             * Format: date-time
+             */
+            readonly cutoff: string;
+            /** Effective */
+            readonly effective: boolean;
+            /** Proposed Days */
+            readonly proposed_days: number;
+            /** Raw Received Older */
+            readonly raw_received_older: number;
+        };
+        /** RetentionPolicyState */
+        readonly RetentionPolicyState: {
+            /** Effective */
+            readonly effective: boolean;
+            /** Note */
+            readonly note: string;
+            /** Proposed Days */
+            readonly proposed_days: number;
+            /** Status */
+            readonly status: string;
         };
         /** Retry */
         readonly Retry: {
@@ -4980,6 +5133,18 @@ export type components = {
             /** Name */
             readonly name: string;
         };
+        /** ScopeHealth */
+        readonly ScopeHealth: {
+            /** Health Rate */
+            readonly health_rate?: number | null;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            readonly scope_id: string;
+            /** Scope Name */
+            readonly scope_name: string;
+        };
         /** ScopeModel */
         readonly ScopeModel: {
             /** Code */
@@ -5022,6 +5187,21 @@ export type components = {
             readonly enabled?: boolean | null;
             /** Name */
             readonly name?: string | null;
+        };
+        /** SettingsImpact */
+        readonly SettingsImpact: {
+            readonly low_health: components["schemas"]["LowHealthImpact"];
+            readonly retention: components["schemas"]["RetentionImpact"];
+        };
+        /**
+         * SettingsPatch
+         * @description 部分更新；没有任何密钥字段，未知字段（含明文秘密）一律 422。
+         */
+        readonly SettingsPatch: {
+            /** Low Health Threshold */
+            readonly low_health_threshold?: number | null;
+            /** Retention Days */
+            readonly retention_days?: number | null;
         };
         /** StagePreview */
         readonly StagePreview: {
@@ -6363,6 +6543,210 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readonly admin_settings_get: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AdminSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly admin_settings_update: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                readonly "If-Match"?: string | null;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AdminSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly admin_settings_impact: {
+        readonly parameters: {
+            readonly query?: {
+                readonly low_health_threshold?: number | null;
+                readonly retention_days?: number | null;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful Response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SettingsImpact"];
+                };
+            };
+            /** @description Unauthorized */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            readonly 428: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -11971,6 +12355,7 @@ export interface operations {
                 readonly metric: string;
                 readonly page?: number;
                 readonly page_size?: number;
+                readonly reason?: string | null;
                 readonly resource_id?: string | null;
                 readonly scope_id: string;
                 readonly severity?: string | null;

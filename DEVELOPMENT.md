@@ -114,6 +114,17 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
   `group_id/resource_id` 过滤同时作用于事件卡片计数、breakdown 与下钻（同口径同谓词）；raw 家族指标（投递分桶、压缩率）恒为 scope 级口径，不随 group/resource 过滤变化。
 - 回退：仅空数据环境可降级到 `0015_maintenance_windows`（有分组历史时迁移拒绝 DROP）；前端移除 `settings-resources` 视图注册即回归占位。
 
+## S8-01 系统配置、低健康引导与恢复/原因复盘（#32）
+
+[计划](docs/plans/issue-32.md) 对应 FR-ADMIN-03/FR-DASH-08/FR-RPT-06。迁移 `0019_system_settings` 依赖 `0018_compound_rules`，expand-only：`system_settings(key,value,updated_by,version)` 单表，降级 DROP（只丢已记录的配置建议值，无业务数据）。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_system_settings.py backend/tests/test_report_recovery.py backend/tests/test_dashboard_summary.py`。
+
+- `GET/PATCH /admin/settings`、`GET /admin/settings/impact` 均为全局 `settings.manage`：未授权 403 并写 DENIED 审计；PATCH 走 If-Match（缺失 428、不匹配 409 附 current_version），写入与审计同事务（before/after 仅两个配置字段）。值 schema 拒绝未知字段：任何密钥形态字段（api_token/credential_ref/password 等）422 且不落库。
+- 保留策略（FR-ADMIN-03）：`retention_days` 只记录建议值（`retention.effective=false`、状态 PENDING_APPROVAL），保存不删除任何数据、不派发清理任务；影响预览只读统计未来生效将触及的已关闭事件/raw 数与不受影响的活动事件数。指标过期周期为平台常量（2 个 scrape 周期），设置页只读说明，不提供配置入口（设计 06 §2：不展示假开关）。D10/DD-10 仍 Proposed，保留生效需单独审批。
+- 渠道密钥引用脱敏（FR-ADMIN-03）：`channel_secrets[].credential_ref_masked` 仅保留末 4 位，明文不出领域层、不入响应/审计。
+- 低健康引导（FR-DASH-08）：阈值 `low_health_threshold` 可配（候选默认 0.8，待 #7 产品确认）；`/dashboard/summary` 返回 `low_health{threshold,triggered}`（健康率严格低于阈值触发，无资源为 null），工作台引导两条快捷链路参数与卡片下钻一致（资源列表 status=CRITICAL、告警列表 FIRING,PROCESSING）。
+- 恢复与原因复盘（FR-RPT-06，PRD §5.4.8）：`/reports/alerts` 返回 `recovery{avg_seconds,sample_count}`（窗口内首次恢复事件 `resolved_at−created_at` 均值，未恢复排除，零样本 null）与 `close_reasons[]`（按 `closed_at` 落窗统计，`close_reason IS NULL` 单列 UNKNOWN）。下钻新增 `metric=close_reason&reason=…`（必带合法 reason），与分布同口径同谓词；severity 过滤按 `created_severity` 与卡片一致。
+- 回退：空数据环境可降级到 `0018_compound_rules`；前端移除 `settings-system` 视图注册即回归占位；工作台/报表新增响应字段均可空，旧前端忽略。
+
 ## S7-01 AM 维护窗口、逐目标 Silence 与对账（#26）
 
 [计划](docs/plans/issue-26.md) 对应 FR-GLOBAL-08。迁移 `0015_maintenance_windows` 依赖 `0014_audit_query_indexes`，expand-only：`maintenance_windows` + `maintenance_silences`。在专用 PG16 测试库运行 `backend/.venv/bin/pytest backend/tests/test_maintenance_windows.py backend/tests/test_migrations.py backend/tests/test_rules.py`（含真实 Alertmanager v0.28.1 Silence API；CI 提供沙箱，本机可用 docker `opspulse-am-sandbox`）。

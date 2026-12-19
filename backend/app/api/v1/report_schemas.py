@@ -37,6 +37,30 @@ class BreakdownRow(ApiModel):
     created: int
 
 
+class RecoveryStats(ApiModel):
+    """FR-RPT-06：窗口内首次恢复事件的平均恢复时长；零样本为 null。"""
+
+    avg_seconds: float | None = None
+    sample_count: int
+
+
+CloseReason = Literal[
+    "RESOLVED_CONFIRMED",
+    "FALSE_POSITIVE",
+    "DUPLICATE",
+    "KNOWN_ISSUE",
+    "OTHER",
+    "UNKNOWN",
+]
+
+
+class CloseReasonCount(ApiModel):
+    """关闭原因分布（按 closed_at 落入窗口）；UNKNOWN 表示未记录结构化原因。"""
+
+    reason: CloseReason
+    count: int
+
+
 class AlertReport(ApiModel):
     as_of: datetime
     business_timezone: str
@@ -50,6 +74,8 @@ class AlertReport(ApiModel):
     high_created_count: int = 0
     high_created_ratio: float | None = Field(default=None, ge=0, le=1)
     breakdown: list[BreakdownRow] = Field(default_factory=list)
+    recovery: RecoveryStats
+    close_reasons: list[CloseReasonCount] = Field(default_factory=list)
     raw_firing_count: int
     new_event_raw_count: int
     compression_rate: float | None = Field(default=None, ge=0, le=1)
@@ -66,6 +92,8 @@ class ReportDrillItem(ApiModel):
     resource_id: UUID | None
     created_at: datetime
     closed_at: datetime | None
+    close_reason: str | None = None
+    resolved_at: datetime | None = None
 
 
 class ReportDrillPage(ApiModel):

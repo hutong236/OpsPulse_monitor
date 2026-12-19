@@ -257,4 +257,100 @@ describe("reports ui", () => {
     expect(wrapper.find('[data-section="raw-deliveries"]').exists()).toBe(true);
     expect(wrapper.find('[data-badge="bucket"]').text()).toBe("NEW_EVENT");
   });
+
+  it("renders recovery stats and close reason distribution with drill links", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/reports/alerts?") && !url.includes("drilldown")) {
+        return json({
+          ...reportBody(),
+          recovery: { avg_seconds: 5400, sample_count: 2 },
+          close_reasons: [
+            { reason: "DUPLICATE", count: 2 },
+            { reason: "FALSE_POSITIVE", count: 1 },
+            { reason: "UNKNOWN", count: 1 },
+          ],
+        });
+      }
+      if (url.includes("drilldown")) {
+        return json({ items: [], total: 0, page: 1, page_size: 20, as_of: "2026-12-18T02:11:00Z" });
+      }
+      return json({}, 404);
+    });
+    const { wrapper } = await mountReports(fetchMock as unknown as typeof fetch);
+
+    // 恢复时长：5400 秒 = 1.5 小时；无下钻口径
+    const recoveryCard = wrapper.find('[data-card="avg_recovery_seconds"]');
+    expect(recoveryCard.text()).toContain("平均恢复时长");
+    expect(recoveryCard.text()).toContain("1.5 小时");
+    expect(recoveryCard.text()).toContain("首次恢复 2 例");
+    expect(recoveryCard.find("a").exists()).toBe(false);
+
+    // 原因分布：UNKNOWN 显示为「原因未知」，链接带 metric=close_reason&reason=…
+    const reasons = wrapper.findAll('[data-section="close-reasons"] li');
+    expect(reasons.length).toBe(3);
+    expect(reasons[0]?.text()).toContain("重复");
+    expect(wrapper.find('[data-reason="UNKNOWN"]').text()).toContain("原因未知");
+    const unknownLink = wrapper.find('[data-reason="UNKNOWN"] a[data-action="reason-drill"]');
+    expect(unknownLink.attributes("href")).toContain("metric=close_reason");
+    expect(unknownLink.attributes("href")).toContain("reason=UNKNOWN");
+  });
+
+  it("drills down by close reason and keeps UNKNOWN as a labelled column", async () => {
+    const drillCalls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/reports/alerts?") && !url.includes("drilldown")) {
+        return json(reportBody());
+      }
+      if (url.includes("drilldown")) {
+        drillCalls.push(url);
+        return json({
+          items: [drillItem({ close_reason: null, resolved_at: "2026-12-18T01:30:00Z" })],
+          total: 1,
+          page: 1,
+          page_size: 20,
+          as_of: "2026-12-18T02:11:00Z",
+        });
+      }
+      return json({}, 404);
+    });
+    await mountReports(fetchMock as unknown as typeof fetch, [
+      "report.read",
+      "alert.read",
+    ]);
+
+    // 直接以带 query 的路由进入原因下钻（从原因分布链接点击进入的等价路径）
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "值班甲",
+      grants: [
+        { permission: "report.read", scope: SCOPE },
+        { permission: "alert.read", scope: SCOPE },
+      ],
+      globalPermissions: [],
+      csrfToken: "csrf-token",
+    };
+    const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl: fetchMock as unknown as typeof fetch });
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      getSession: () => session.snapshot,
+    });
+    await router.push(
+      `/reports?scope_id=${SCOPE}&metric=close_reason&reason=UNKNOWN`,
+    );
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+
+    const reasonCall = drillCalls.find((url) => url.includes("metric=close_reason"));
+    expect(reasonCall).toBeTruthy();
+    expect(reasonCall).toContain("reason=UNKNOWN");
+    expect(wrapper.find('[data-field="reason"]').exists()).toBe(true);
+    expect(wrapper.find('[data-field="close-reason"]').text()).toContain("原因未知");
+  });
 });

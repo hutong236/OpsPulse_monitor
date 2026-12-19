@@ -11,6 +11,7 @@ defineProps<{
   <section
     class="state"
     role="alert"
+    data-state="conflict"
   >
     <h2>资源版本冲突</h2>
     <p>{{ message }}</p>

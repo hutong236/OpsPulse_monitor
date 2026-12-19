@@ -58,6 +58,40 @@
         "title": "AdminHealth",
         "type": "object"
       },
+      "AdminSettingsView": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_secrets": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelSecretRef"
+            },
+            "title": "Channel Secrets",
+            "type": "array"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/EvaluationNote"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionPolicyState"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PlatformSettings"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "settings",
+          "version",
+          "evaluation",
+          "retention",
+          "channel_secrets"
+        ],
+        "title": "AdminSettingsView",
+        "type": "object"
+      },
       "AlertAnnotationModel": {
         "additionalProperties": false,
         "properties": {
@@ -1385,6 +1419,13 @@
             "title": "Business Timezone",
             "type": "string"
           },
+          "close_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/CloseReasonCount"
+            },
+            "title": "Close Reasons",
+            "type": "array"
+          },
           "closed_throughput": {
             "title": "Closed Throughput",
             "type": "integer"
@@ -1454,6 +1495,9 @@
             "title": "Raw Firing Count",
             "type": "integer"
           },
+          "recovery": {
+            "$ref": "#/components/schemas/RecoveryStats"
+          },
           "scope_id": {
             "format": "uuid",
             "title": "Scope Id",
@@ -1478,6 +1522,7 @@
           "created_count",
           "closed_throughput",
           "cohort_closed",
+          "recovery",
           "raw_firing_count",
           "new_event_raw_count",
           "settled",
@@ -2374,6 +2419,37 @@
         "title": "ChannelInput",
         "type": "object"
       },
+      "ChannelSecretRef": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_ref_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Ref Masked"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled",
+          "credential_ref_masked"
+        ],
+        "title": "ChannelSecretRef",
+        "type": "object"
+      },
       "CheckRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2490,6 +2566,34 @@
           "checked_at"
         ],
         "title": "CheckResultModel",
+        "type": "object"
+      },
+      "CloseReasonCount": {
+        "additionalProperties": false,
+        "description": "关闭原因分布（按 closed_at 落入窗口）；UNKNOWN 表示未记录结构化原因。",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "RESOLVED_CONFIRMED",
+              "FALSE_POSITIVE",
+              "DUPLICATE",
+              "KNOWN_ISSUE",
+              "OTHER",
+              "UNKNOWN"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "count"
+        ],
+        "title": "CloseReasonCount",
         "type": "object"
       },
       "CompoundCondition": {
@@ -2837,6 +2941,16 @@
             "title": "Latest Alerts",
             "type": "array"
           },
+          "low_health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LowHealthGuidance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "muted_active": {
             "title": "Muted Active",
             "type": "integer"
@@ -3172,6 +3286,25 @@
           "request_id"
         ],
         "title": "ErrorBody",
+        "type": "object"
+      },
+      "EvaluationNote": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "stale_after_cycles": {
+            "title": "Stale After Cycles",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stale_after_cycles",
+          "note"
+        ],
+        "title": "EvaluationNote",
         "type": "object"
       },
       "GrantModel": {
@@ -3949,6 +4082,55 @@
           "password"
         ],
         "title": "LoginBody",
+        "type": "object"
+      },
+      "LowHealthGuidance": {
+        "additionalProperties": false,
+        "description": "FR-DASH-08：阈值来自系统配置；健康率严格低于阈值时触发引导。无资源时整体为 null。",
+        "properties": {
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "triggered": {
+            "title": "Triggered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "threshold",
+          "triggered"
+        ],
+        "title": "LowHealthGuidance",
+        "type": "object"
+      },
+      "LowHealthImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "scope_total": {
+            "title": "Scope Total",
+            "type": "integer"
+          },
+          "scopes_below": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeHealth"
+            },
+            "title": "Scopes Below",
+            "type": "array"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "scope_total",
+          "scopes_below"
+        ],
+        "title": "LowHealthImpact",
         "type": "object"
       },
       "MaintenanceAccepted": {
@@ -5262,6 +5444,27 @@
         "title": "PasswordBody",
         "type": "object"
       },
+      "PlatformSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "low_health_threshold": {
+            "default": 0.8,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Low Health Threshold",
+            "type": "number"
+          },
+          "retention_days": {
+            "default": 90,
+            "maximum": 3650.0,
+            "minimum": 90.0,
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "title": "PlatformSettings",
+        "type": "object"
+      },
       "PolicyDraft": {
         "additionalProperties": false,
         "properties": {
@@ -5924,6 +6127,32 @@
         "title": "ReconcileRequest",
         "type": "object"
       },
+      "RecoveryStats": {
+        "additionalProperties": false,
+        "description": "FR-RPT-06：窗口内首次恢复事件的平均恢复时长；零样本为 null。",
+        "properties": {
+          "avg_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Seconds"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sample_count"
+        ],
+        "title": "RecoveryStats",
+        "type": "object"
+      },
       "RefreshFailureModel": {
         "additionalProperties": false,
         "properties": {
@@ -6312,6 +6541,17 @@
       "ReportDrillItem": {
         "additionalProperties": false,
         "properties": {
+          "close_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Reason"
+          },
           "closed_at": {
             "anyOf": [
               {
@@ -6353,6 +6593,18 @@
             ],
             "title": "Lifecycle Status",
             "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
           },
           "resource_id": {
             "anyOf": [
@@ -6947,6 +7199,75 @@
           "environment"
         ],
         "title": "ResourceWrite",
+        "type": "object"
+      },
+      "RetentionImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "active_events_in_range": {
+            "title": "Active Events In Range",
+            "type": "integer"
+          },
+          "closed_events_older": {
+            "title": "Closed Events Older",
+            "type": "integer"
+          },
+          "cutoff": {
+            "format": "date-time",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "effective": {
+            "title": "Effective",
+            "type": "boolean"
+          },
+          "proposed_days": {
+            "title": "Proposed Days",
+            "type": "integer"
+          },
+          "raw_received_older": {
+            "title": "Raw Received Older",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proposed_days",
+          "cutoff",
+          "closed_events_older",
+          "raw_received_older",
+          "active_events_in_range",
+          "effective"
+        ],
+        "title": "RetentionImpact",
+        "type": "object"
+      },
+      "RetentionPolicyState": {
+        "additionalProperties": false,
+        "properties": {
+          "effective": {
+            "title": "Effective",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "proposed_days": {
+            "title": "Proposed Days",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposed_days",
+          "effective",
+          "status",
+          "note"
+        ],
+        "title": "RetentionPolicyState",
         "type": "object"
       },
       "Retry": {
@@ -8670,6 +8991,39 @@
         "title": "ScopeCreate",
         "type": "object"
       },
+      "ScopeHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "health_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Rate"
+          },
+          "scope_id": {
+            "format": "uuid",
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "scope_name": {
+            "title": "Scope Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_id",
+          "scope_name"
+        ],
+        "title": "ScopeHealth",
+        "type": "object"
+      },
       "ScopeModel": {
         "additionalProperties": false,
         "properties": {
@@ -8780,6 +9134,57 @@
           }
         },
         "title": "ScopePatch",
+        "type": "object"
+      },
+      "SettingsImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "low_health": {
+            "$ref": "#/components/schemas/LowHealthImpact"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionImpact"
+          }
+        },
+        "required": [
+          "low_health",
+          "retention"
+        ],
+        "title": "SettingsImpact",
+        "type": "object"
+      },
+      "SettingsPatch": {
+        "additionalProperties": false,
+        "description": "部分更新；没有任何密钥字段，未知字段（含明文秘密）一律 422。",
+        "properties": {
+          "low_health_threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Health Threshold"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 90.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
+          }
+        },
+        "title": "SettingsPatch",
         "type": "object"
       },
       "StagePreview": {
@@ -11346,6 +11751,283 @@
           }
         },
         "summary": "Patch Scope Route",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "operationId": "admin_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "admin_settings_update",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Update Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/impact": {
+      "get": {
+        "operationId": "admin_settings_impact",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "low_health_threshold",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Low Health Threshold"
+            }
+          },
+          {
+            "in": "query",
+            "name": "retention_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 90,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Retention Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsImpact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "summary": "Get Settings Impact",
         "tags": [
           "admin"
         ]
@@ -19407,6 +20089,23 @@
                 }
               ],
               "title": "Resource Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 24,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
             }
           }
         ],
