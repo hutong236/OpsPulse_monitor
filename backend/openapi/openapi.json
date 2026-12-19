@@ -7746,6 +7746,10 @@
       "TopologyEdge": {
         "additionalProperties": false,
         "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "boolean"
+          },
           "from_node_id": {
             "format": "uuid",
             "title": "From Node Id",
@@ -7770,6 +7774,7 @@
           "id",
           "from_node_id",
           "to_node_id",
+          "affected",
           "version"
         ],
         "title": "TopologyEdge",

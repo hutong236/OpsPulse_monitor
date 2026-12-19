@@ -274,6 +274,8 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
         v-if="selectedNode"
         :node="selectedNode"
         :scope-id="scopeId"
+        :edges="snapshot.edges"
+        :nodes="snapshot.nodes"
         @close="selected = null"
       />
       <p data-field="as-of">

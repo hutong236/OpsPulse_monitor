@@ -46,7 +46,15 @@ function topology(manageNode = false) {
         version: 1,
       },
     ],
-    edges: [{ id: EDGE, from_node_id: NODE_A, to_node_id: NODE_B, version: 1 }],
+    edges: [
+        {
+          id: EDGE,
+          from_node_id: NODE_A,
+          to_node_id: NODE_B,
+          version: 1,
+          affected: true,
+        },
+      ],
   } as const;
 }
 
@@ -105,12 +113,15 @@ describe("topology ui", () => {
     expect(nodeA.text()).toContain("未知");
     const edgePath = wrapper.find(`[data-from="${NODE_A}"]`);
     expect(edgePath.exists()).toBe(true);
+    expect(edgePath.attributes("data-affected")).toBe("true");
+    expect(edgePath.attributes("stroke-dasharray")).toBe("6 4");
     expect(wrapper.find('[data-action="add-node"]').exists()).toBe(false);
 
     await nodeA.trigger("click");
     await flushPromises();
     expect(wrapper.find('[data-section="node-drawer"]').exists()).toBe(true);
     expect(wrapper.find('[data-section="node-drawer"]').text()).toContain("db-01");
+    expect(wrapper.find('[data-field="suggestion"]').text()).toContain("不代表根因");
     const alertsLink = wrapper.find('a[data-action="open-node-alerts"]');
     expect(alertsLink.attributes("href")).toContain(`node_id=${NODE_A}`);
     expect(alertsLink.attributes("href")).toContain(`scope_id=${SCOPE}`);

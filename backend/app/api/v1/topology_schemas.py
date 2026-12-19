@@ -77,6 +77,7 @@ class TopologyEdge(ApiModel):
     id: UUID
     from_node_id: UUID
     to_node_id: UUID
+    affected: bool
     version: int
 
 

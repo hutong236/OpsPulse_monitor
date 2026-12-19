@@ -98,7 +98,8 @@ _SNAPSHOT_SQL = text(
                 SELECT jsonb_agg(br.resource_name ORDER BY br.resource_name)
                 FROM bindings br WHERE br.node_id = rk.id
             ), '[]'::jsonb),
-            'version', rk.version
+            'version', rk.version,
+            'best_rank', rk.best_rank
         ) ORDER BY rk.name, rk.id)
         FROM ranked rk) AS nodes,
         (SELECT jsonb_agg(jsonb_build_object(
@@ -682,6 +683,49 @@ def _authorize_graph(
         raise AppError(404, "NOT_FOUND")
 
 
+def _affected_edge_ids(edges: list[dict[str, Any]], node_ranks: dict[str, int]) -> set[str]:
+    """异常源（CRITICAL/WARNING）下游边的 BFS 标记，seen 防循环（总体设计 §9）。
+
+    边 affected = 起点已被波及（异常或位于异常下游）；波及 ≠ 自身故障，
+    不改写任何资源/节点状态（PRD §5.4.7）。
+    """
+    seen = {nid for nid, rank in node_ranks.items() if rank in (1, 2)}
+    affected: set[str] = set()
+    frontier = list(seen)
+    while frontier:
+        downstream = []
+        for edge in edges:
+            from_id = str(edge["from_node_id"])
+            to_id = str(edge["to_node_id"])
+            if from_id in seen:
+                affected.add(str(edge["id"]))
+                if to_id not in seen:
+                    seen.add(to_id)
+                    downstream.append(to_id)
+        frontier = downstream
+    return affected
+
+
+_SUGGESTION_TEXTS = (
+    (("database", "db", "mysql"), "检查连接数、慢 SQL、连接池和 CPU 负载。"),
+    (("gateway", "auth", "认证"), "检查认证服务超时、网关错误率与所依赖 DB 的连接。"),
+    (("mq", "queue", "kafka"), "检查消费者组状态与消息延迟。"),
+)
+_SUGGESTION_FALLBACK = "检查本节点运行指标、关联依赖与近期变更。"
+_SUGGESTION_NOTE = "（示例，不代表根因）"
+
+
+def suggestion_for(type_name: str) -> str:
+    """FR-NODE-03：内置定位建议模板（文案来源 PRD:452），静态不含敏感数据。"""
+    cleaned = (type_name or "").lower()
+    body = _SUGGESTION_FALLBACK
+    for keywords, text_value in _SUGGESTION_TEXTS:
+        if any(keyword in cleaned for keyword in keywords):
+            body = text_value
+            break
+    return f"{body}{_SUGGESTION_NOTE}"
+
+
 def _graph_item(source: Engine | Connection, graph_id: UUID) -> dict[str, Any]:
     if isinstance(source, Engine):
         with source.connect() as conn:
@@ -694,6 +738,12 @@ def _graph_item(source: Engine | Connection, graph_id: UUID) -> dict[str, Any]:
             item[key] = json.loads(value) if value else []
         else:
             item[key] = value or []
+    node_ranks = {
+        str(node["id"]): int(node.pop("best_rank")) for node in item["nodes"] if "best_rank" in node
+    }
+    affected = _affected_edge_ids(item["edges"], node_ranks)
+    for edge in item["edges"]:
+        edge["affected"] = str(edge["id"]) in affected
     return item
 
 
@@ -706,17 +756,23 @@ def _node_item(engine: Engine, graph_id: UUID, node_id: UUID, caller: Principal)
 
 
 def _edge_item(engine: Engine, edge_id: UUID) -> dict[str, Any]:
+    row = None
     with engine.connect() as conn:
         row = (
             conn.execute(
-                text("""SELECT id, from_node_id, to_node_id, version
+                text("""SELECT id, topology_id, from_node_id, to_node_id, version
             FROM topo_edges WHERE id = CAST(:edge AS uuid)"""),
                 {"edge": edge_id},
             )
             .mappings()
             .one()
         )
-    return dict(row)
+        graph_id = row["topology_id"]
+    snapshot = _graph_item(engine, graph_id)
+    for edge in snapshot["edges"]:
+        if str(edge["id"]) == str(edge_id):
+            return edge
+    raise AppError(404, "NOT_FOUND")
 
 
 def _clean_name(name: str) -> str:
