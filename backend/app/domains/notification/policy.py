@@ -301,7 +301,7 @@ def list_policies(
                 "latest_number": int(row["latest_number"]) if row["latest_number"] else None,
             }
         )
-    return {"items": items}
+    return items
 
 
 def get_policy(

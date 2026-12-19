@@ -210,9 +210,3 @@ class NotificationPolicyState(ApiModel):
     latest_stage_routes: StageRoutes | None = None
     latest_recovery_enabled: bool | None = None
     latest_content_hash: str | None = None
-
-
-class NotificationPolicyEnable(ApiModel):
-    policy_id: UUID
-    enabled: bool
-    active_version_id: UUID | None = None

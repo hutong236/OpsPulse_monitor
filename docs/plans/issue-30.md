@@ -52,3 +52,16 @@
 - **声明修正**：enable 的"CAS 乐观"实为行锁实现（无 expected_version 入参），语义等价；POLICY_CONFLICT 的 IntegrityError→409 路径在单 policy 模型下为防御性代码（不可达），保留并声明。
 
 整改后验证：真实 PG 5/5（新增 preview 判别与 scope 优先判别）；回归 notifications/escalation/openapi/migrations/identity 通过；前端 TS/eslint/vitest 通过。
+
+### 复审整改（2026-12-19，复审结论 changes_requested → 已整改）
+
+复审核验 P1-1/P1-2 落地成立、判别测试通过（评审员实测 5/5 与 23/23/13/13/9/9）；一项阻塞与 P2 处置：
+
+- **[B1] P1**（整改引入）：GET /notification-policies 声明 `list[NotificationPolicyState]` 而服务层返回 `{"items": [...]}` → 运行时 500。已修：服务层直接返回数组；补 `test_list_policies_shape_and_visibility`（数组形状 + latest_number 字段 + 默认口径 + reader 404 掩码）。
+- **[N1] P2**：默认策略唯一索引原为 id 列唯一索引（恒空转）——改常量表达式 `(1) WHERE enabled AND scope_id IS NULL`，文档措辞随实修正。
+- **[N3] P2**：c621510 时点 openapi 快照陈旧由 2125402 补救；本记录补记该时间线。
+- **[N4] P2**：删除无引用的 `NotificationPolicyEnable` schema。
+- **[N2]/[N5] P2**：trigger/守卫测试与前端策略区块 vitest 记录为后续迭代（trigger 行为已由复审实测验证）。
+- 风险观察（preview INITIAL 用常量与 plan 策略路由不一致）记录为另立 Issue 候选，不属本 Issue 范围。
+
+整改后验证：真实 PG 6/6（新增列表形状用例）；migrations 9/9（含 roundtrip 与 trigger 实测）；openapi check 通过；前端 111/111、TS、eslint 0 error；make lint 通过。

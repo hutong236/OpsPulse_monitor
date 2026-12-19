@@ -44,10 +44,11 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("enabled AND scope_id IS NOT NULL"),
     )
+    # 默认策略至多一个启用：常量表达式索引（id 列唯一索引恒空转，N1 修正）。
     op.create_index(
         "uq_notification_policies_enabled_default",
         "notification_policies",
-        ["id"],
+        [sa.text("(1)")],
         unique=True,
         postgresql_where=sa.text("enabled AND scope_id IS NULL"),
     )

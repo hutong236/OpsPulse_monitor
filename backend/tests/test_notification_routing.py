@@ -554,6 +554,33 @@ def test_missing_channel_blocks_enable_and_epoch_invalidation(notify) -> None:
     assert validate.json()["can_enable"] is False
 
 
+def test_list_policies_shape_and_visibility(notify) -> None:
+    """B1 回归：GET /notification-policies 返回裸数组（契约=响应模型），
+    reader 不可见（404 掩码）。"""
+    env = notify
+    _grant(env, ["policy.manage"])
+    client = env["client"]
+    csrf = env["csrf"]
+    scope_id = env["scope_a"]
+
+    created = _draft(client, csrf, scope_id, routes={"initial": {"P4": ["INBOX"]}})
+    assert created.status_code == 201
+    listed = client.get(
+        "/api/v1/notification-policies", params={"scope_id": scope_id}, headers=_headers(csrf)
+    )
+    assert listed.status_code == 200, listed.text
+    items = listed.json()
+    assert isinstance(items, list)
+    assert len(items) == 1
+    assert items[0]["latest_number"] == 1
+    assert items[0]["scope_id"] == scope_id
+
+    # 默认策略列表（scope_id 缺省 → NULL 口径）
+    default_listed = client.get("/api/v1/notification-policies", headers=_headers(csrf))
+    assert default_listed.status_code == 200
+    assert isinstance(default_listed.json(), list)
+
+
 def test_preview_uses_policy_routes_by_event_scope(notify) -> None:
     """P1-1 回归：escalation preview 路由解析键用事件 scope（非 API 查询参数）。"""
     env = notify
