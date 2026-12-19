@@ -202,7 +202,10 @@ def update_settings(
             conn, expected_version=expected_version, value=merged, user_id=caller.user_id
         )
         if saved is None:
-            raise AppError(409, "VERSION_CONFLICT", details={"current_version": version})
+            # 并发首次写入竞态：本事务读到的 version 已过期（如双方都持 expected=0），
+            # 按设计 02 409 须附真实最新版本，重读后再抛。
+            _, actual = load_settings(conn)
+            raise AppError(409, "VERSION_CONFLICT", details={"current_version": actual})
         insert_audit(
             conn,
             scope_id=None,

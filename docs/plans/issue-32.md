@@ -45,4 +45,8 @@
 
 ## 复核记录
 
-（评审后补充）
+- 独立评审（针对 aef66fe）结论 **approved**，无 P0/P1。红线逐项验证：settings.manage 全局默认拒绝（三端点 DENIED 审计、表零写入）；写审同事务；密钥仅掩码（响应/审计无明文，api_token/credential_ref/password 形态字段 422 不落库）；保留建议值无任何删除路径（五表计数零变化含 notification_jobs/alert_notification_intents 清理落点）；报表新聚合 scope 全过滤、SQL 全参数化；恢复口径经真实 AM webhook 代次用例证明首次 resolved_at 不被改写；CAS 并发首次写入双线程仅一方成功；迁移六处同步无残留 0018 引用；OpenAPI/TS/路径集/boundaries 门禁通过。
+- P2 整改（本次提交）：①并发首次写入竞态输家的 409 改为事务内重读真实版本（设计 02:12）；②设置页补通用失败提示分支（对齐 MaintenanceView/AuditView 先例，含 422 可见反馈），并补前端用例；③补 reason 不属于 close_reason 口径的 422 负面用例（created/closed/cohort_closed × reason）。
+- P2 记录不改动：设计 02:57 Report 契约与 /admin/settings 增量字段的设计文档回写，随合并后 docs PR 对齐（计划 §5 已声明形状，OpenAPI/TS 为机器契约已同步）；计划 §3 列出的 `domains/reports/RecoveryReview.vue` 实际并入 ReportCards.vue（功能等价、范围更小，清单偏差声明）。
+- 测试证据（整改后复跑）：后端 test_system_settings 7 + test_report_recovery 2 + test_dashboard_summary 6 全绿（真实 PG16）；test_openapi 路径集含 /admin/settings 两路由；前端 121/121（settings-ui 6、dashboard 5、reports 6 等），typecheck 通过、lint 0 error（warnings 均为既有文件遗留）；本机全量回归 26 个失败与 main 基线逐条一致（promtool/真实 AM/Prom 缺失），零回归。
+- 最终验收保持挂 #25/#7 门槛，Issue 保持开放；保留策略生效待 D10/DD-10 单独审批（#7）。

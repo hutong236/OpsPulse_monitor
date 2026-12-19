@@ -148,6 +148,30 @@ describe("system settings ui", () => {
     expect(conflict.text()).toContain("3");
   });
 
+  it("shows the generic failure message when a save fails with a non-conflict error", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "PATCH") {
+        return json(
+          {
+            code: "VALIDATION_ERROR",
+            message: "保留天数不能低于 90",
+            request_id: REQUEST_ID,
+            details: { field: "retention_days", reason: "out_of_range" },
+          },
+          422,
+        );
+      }
+      return json(settingsView(0));
+    });
+    const { wrapper } = await mountSettings(fetchMock as unknown as typeof fetch);
+    await wrapper.find('[data-action="save-settings"]').trigger("submit");
+    await flushPromises();
+    expect(wrapper.find('[data-field="page-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-field="page-error"]').text()).toContain("保留天数不能低于 90");
+    // 表单仍在，可修正后重试
+    expect(wrapper.find('[data-section="settings-form"]').exists()).toBe(true);
+  });
+
   it("loads the read-only impact preview without deleting anything", async () => {
     const methods: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

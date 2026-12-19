@@ -98,6 +98,13 @@ onMounted(() => {
       :request-id="failure.requestId"
       :current-version="readCurrentVersion(failure.details)"
     />
+    <p
+      v-else-if="failure"
+      role="alert"
+      data-field="page-error"
+    >
+      {{ failure.message }}
+    </p>
     <EmptyState
       v-else-if="loaded && !view"
       title="暂无配置"

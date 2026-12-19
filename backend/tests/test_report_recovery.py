@@ -176,6 +176,20 @@ def test_recovery_window_and_close_reason_distribution(notify):
         )
         assert response.status_code == 422, response.text
 
+    # reason 仅属于 close_reason 口径：其他 metric 携带 reason 一律 422
+    for metric in ("created", "closed", "cohort_closed"):
+        response = env["client"].get(
+            "/api/v1/reports/alerts/drilldown",
+            params={
+                "scope_id": env["scope_a"],
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "metric": metric,
+                "reason": "DUPLICATE",
+            },
+        )
+        assert response.status_code == 422, f"{metric}: {response.text}"
+
 
 def test_first_recovery_survives_a_new_generation(disposal_env):
     """首次恢复口径：RECOVERED 后新代次另建事件，首个事件的 resolved_at 不被改写。"""
