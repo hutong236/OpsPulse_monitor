@@ -68,3 +68,11 @@
 - **顺带**：COMPOUND→THRESHOLD/PROMQL 切换时残留 conditions 被静默丢弃为既有行为，记录知悉。
 
 整改后真实复跑：test_rule_compound 全流程（含 THRESHOLD→COMPOUND 切换新断言）通过；test_rules 除 promtool 2 失败外全过。
+
+### 浏览器端到端验证（2026-12-19，真实链路 vite preview + uvicorn + 独立 PG 库）
+
+- 通知策略页加载策略（只读）在 #30 验证完成；本轮验证 #28 规则侧：
+- RulesView 切「组合条件」模式：2 条件编辑区（CPU>90 / 内存>85）与"动态基线属 V1.1"提示呈现。
+- 填 scope/prom/resource 后预览：页面含 `and on(instance)` 组合 expr（策略 seeded 后 NOT_IN_SCOPE 消除）。
+- 保存草稿成功：列表出现 cpu-mem-combo；DB 核验 rule_versions.conditions 为 jsonb 数组（len 2，非字符串标量——P0-2 修复实证）、expr 含 join。
+- 验证服务已停止。期间发现的 422 为测试环境 seeding 缺 integration_scopes 绑定，非产品缺陷（NOT_IN_SCOPE 按设计拒绝）。
