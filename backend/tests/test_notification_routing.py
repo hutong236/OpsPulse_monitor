@@ -587,8 +587,7 @@ def test_preview_uses_policy_routes_by_event_scope(notify) -> None:
     with env["engine"].begin() as db:
         db.execute(
             text(
-                "UPDATE alert_events SET created_at = now() - interval '10 minutes' "
-                "WHERE id = :e"
+                "UPDATE alert_events SET created_at = now() - interval '10 minutes' WHERE id = :e"
             ),
             {"e": event},
         )
