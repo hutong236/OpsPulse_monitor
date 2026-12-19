@@ -15,6 +15,7 @@ from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.notifications import router as notification_router
 from app.api.v1.releases import router as release_router
 from app.api.v1.reports import router as report_router
+from app.api.v1.resource_groups import router as resource_group_router
 from app.api.v1.resources import router as resource_router
 from app.api.v1.rules import router as rule_router
 from app.api.v1.topologies import router as topology_router
@@ -25,6 +26,7 @@ router.include_router(admin_router)
 router.include_router(integration_router)
 router.include_router(alertmanager_router)
 router.include_router(resource_router)
+router.include_router(resource_group_router)
 router.include_router(alert_router)
 router.include_router(rule_router)
 router.include_router(release_router)

@@ -43,7 +43,14 @@ _CARDS_SQL = text(
     WITH e AS (
         SELECT id, created_at, closed_at, created_severity, lifecycle_status,
                source_type, resource_id, title, current_severity, severity_rank
-        FROM alert_events WHERE scope_id = CAST(:scope AS uuid)
+        FROM alert_events
+        WHERE scope_id = CAST(:scope AS uuid)
+          -- 卡片与 breakdown 同口径：group/resource 过滤作用于计数（FR-RPT-05）。
+          AND (CAST(:rid AS uuid) IS NULL OR resource_id = CAST(:rid AS uuid))
+          AND (CAST(:gid AS uuid) IS NULL OR EXISTS (
+              SELECT 1 FROM resource_group_members mx
+              WHERE mx.resource_id = alert_events.resource_id
+                AND mx.group_id = CAST(:gid AS uuid)))
     ), r AS (
         SELECT bucket FROM raw_alerts
         WHERE receipt_scope_id = CAST(:scope AS uuid)
@@ -71,7 +78,11 @@ _CARDS_SQL = text(
         (SELECT count(*) FROM r WHERE bucket = 'MERGED') AS bucket_merged,
         (SELECT count(*) FROM r WHERE bucket = 'STALE') AS bucket_stale,
         (SELECT count(*) FROM r WHERE bucket = 'CLOSED_ACTIVE') AS bucket_closed_active,
-        (SELECT count(*) FROM r WHERE bucket = 'RESOLVED') AS bucket_resolved
+        (SELECT count(*) FROM r WHERE bucket = 'RESOLVED') AS bucket_resolved,
+        (SELECT count(*) FROM e
+            WHERE created_at >= CAST(:start AS timestamptz)
+              AND created_at < CAST(:end AS timestamptz)
+              AND created_severity IN ('P1','P2')) AS high_created_count
     """
 )
 
@@ -134,26 +145,52 @@ def alerts_report(
     end: datetime,
     severity: str | None,
     request_id: UUID,
+    group_by: str | None = None,
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
 ) -> dict[str, Any]:
     _require(engine, caller, scope_id, request_id, "report.alerts", "report.read")
     _validate_window(start, end)
     severity = _severity(severity)
+    dimensions = _group_dimensions(group_by)
     self_tz = settings.business_tz
     with engine.connect() as conn:
+        if group_id is not None:
+            _check_group_scope(conn, scope_id, group_id)
+        if resource_id is not None:
+            _check_resource_scope(conn, scope_id, resource_id)
         row = (
-            conn.execute(_CARDS_SQL, {"scope": scope_id, "start": start, "end": end})
+            conn.execute(
+                _CARDS_SQL,
+                {
+                    "scope": scope_id,
+                    "start": start,
+                    "end": end,
+                    "rid": resource_id,
+                    "gid": group_id,
+                },
+            )
             .mappings()
             .one()
         )
         as_of = row["as_of"]
         # severity 过滤按对象各自列应用：事件按 created_severity，raw 按接收快照级别。
         if severity is not None:
-            created, closed, cohort = _filtered_event_counts(conn, scope_id, start, end, severity)
+            created, closed, cohort, high_created = _filtered_event_counts(
+                conn,
+                scope_id,
+                start,
+                end,
+                severity,
+                group_id=group_id,
+                resource_id=resource_id,
+            )
             firing, new_event, buckets = _filtered_raw_counts(conn, scope_id, start, end, severity)
         else:
             created = int(row["created_count"])
             closed = int(row["closed_throughput"])
             cohort = int(row["cohort_closed"])
+            high_created = int(row["high_created_count"])
             firing = int(row["raw_firing_count"])
             new_event = int(row["new_event_raw_count"])
             buckets = {
@@ -167,6 +204,21 @@ def alerts_report(
                     ("resolved", "bucket_resolved"),
                 )
             }
+        breakdown = (
+            _breakdown(
+                conn,
+                settings,
+                scope_id,
+                start,
+                end,
+                dimensions,
+                severity=severity,
+                group_id=group_id,
+                resource_id=resource_id,
+            )
+            if dimensions
+            else []
+        )
     settled = buckets["pending"] == 0 and buckets["dead_letter"] == 0
     return {
         "as_of": as_of,
@@ -178,6 +230,9 @@ def alerts_report(
         "closed_throughput": closed,
         "cohort_closed": cohort,
         "completion_rate": _ratio(cohort, created),
+        "high_created_count": high_created,
+        "high_created_ratio": _ratio(high_created, created),
+        "breakdown": breakdown,
         "raw_firing_count": firing,
         "new_event_raw_count": new_event,
         "compression_rate": _ratio(firing - new_event, firing),
@@ -199,6 +254,8 @@ def alerts_drilldown(
     page: int,
     page_size: int,
     request_id: UUID,
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
 ) -> dict[str, Any]:
     # 下钻需 report.read 与 alert.read 成对同时成立（设计 02 §3）。
     _require(engine, caller, scope_id, request_id, "report.drilldown", "report.read")
@@ -209,13 +266,27 @@ def alerts_drilldown(
     _validate_window(start, end)
     severity = _severity(severity)
     extra = "AND created_severity = CAST(:severity AS text)" if severity else ""
+    if resource_id is not None:
+        extra += " AND resource_id = CAST(:rid AS uuid)"
+    if group_id:
+        extra += (
+            " AND EXISTS (SELECT 1 FROM resource_group_members mx"
+            " WHERE mx.resource_id = alert_events.resource_id"
+            " AND mx.group_id = CAST(:gid AS uuid))"
+        )
     offset = (page - 1) * page_size
     with engine.connect() as conn:
+        if group_id is not None:
+            _check_group_scope(conn, scope_id, group_id)
+        if resource_id is not None:
+            _check_resource_scope(conn, scope_id, resource_id)
         params: dict[str, Any] = {
             "scope": scope_id,
             "start": start,
             "end": end,
             "severity": severity,
+            "rid": resource_id,
+            "gid": group_id,
             "limit": page_size,
             "offset": offset,
         }
@@ -291,8 +362,15 @@ def raw_deliveries(
 
 
 def _filtered_event_counts(
-    conn: Connection, scope_id: UUID, start: datetime, end: datetime, severity: str
-) -> tuple[int, int, int]:
+    conn: Connection,
+    scope_id: UUID,
+    start: datetime,
+    end: datetime,
+    severity: str,
+    *,
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
+) -> tuple[int, int, int, int]:
     row = (
         conn.execute(
             text(
@@ -303,17 +381,36 @@ def _filtered_event_counts(
                 count(*) FILTER (WHERE closed_at >= :start AND closed_at < :end)
                     AS closed_throughput,
                 count(*) FILTER (WHERE created_at >= :start AND created_at < :end
-                    AND closed_at IS NOT NULL AND closed_at <= now()) AS cohort_closed
+                    AND closed_at IS NOT NULL AND closed_at <= now()) AS cohort_closed,
+                count(*) FILTER (WHERE created_at >= :start AND created_at < :end
+                    AND created_severity IN ('P1','P2')) AS high_created
             FROM alert_events
             WHERE scope_id = CAST(:scope AS uuid) AND created_severity = :severity
+              AND (CAST(:rid AS uuid) IS NULL OR resource_id = CAST(:rid AS uuid))
+              AND (CAST(:gid AS uuid) IS NULL OR EXISTS (
+                  SELECT 1 FROM resource_group_members mx
+                  WHERE mx.resource_id = alert_events.resource_id
+                    AND mx.group_id = CAST(:gid AS uuid)))
             """
             ),
-            {"scope": scope_id, "start": start, "end": end, "severity": severity},
+            {
+                "scope": scope_id,
+                "start": start,
+                "end": end,
+                "severity": severity,
+                "rid": resource_id,
+                "gid": group_id,
+            },
         )
         .mappings()
         .one()
     )
-    return int(row["created_count"]), int(row["closed_throughput"]), int(row["cohort_closed"])
+    return (
+        int(row["created_count"]),
+        int(row["closed_throughput"]),
+        int(row["cohort_closed"]),
+        int(row["high_created"]),
+    )
 
 
 def _filtered_raw_counts(
@@ -410,6 +507,144 @@ def _ratio(numerator: int, denominator: int) -> float | None:
     if denominator == 0:
         return None
     return round(numerator / denominator, 4)
+
+
+_BREAKDOWN_DIMS = frozenset({"day", "severity", "resource", "group"})
+
+
+def _group_dimensions(group_by: str | None) -> list[str]:
+    if group_by is None or group_by.strip() == "":
+        return []
+    parts = [part.strip() for part in group_by.split(",") if part.strip()]
+    if not parts or len(parts) > 3 or len(set(parts)) != len(parts):
+        raise AppError(422, "VALIDATION_ERROR", details={"field": "group_by", "reason": "invalid"})
+    for part in parts:
+        if part not in _BREAKDOWN_DIMS:
+            raise AppError(
+                422, "VALIDATION_ERROR", details={"field": "group_by", "reason": "invalid"}
+            )
+    return parts
+
+
+def _check_group_scope(conn: Connection, scope_id: UUID, group_id: UUID) -> None:
+    group_scope = conn.execute(
+        text(
+            "SELECT scope_id FROM resource_groups "
+            "WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL"
+        ),
+        {"id": str(group_id)},
+    ).scalar_one_or_none()
+    if group_scope is None or group_scope != scope_id:
+        raise AppError(404, "NOT_FOUND")
+
+
+def _check_resource_scope(conn: Connection, scope_id: UUID, resource_id: UUID) -> None:
+    resource_scope = conn.execute(
+        text("SELECT scope_id FROM resources WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL"),
+        {"id": str(resource_id)},
+    ).scalar_one_or_none()
+    if resource_scope is None or resource_scope != scope_id:
+        raise AppError(404, "NOT_FOUND")
+
+
+_BREAKDOWN_SELECT = {
+    "day": (
+        "to_char((e.created_at AT TIME ZONE CAST(:tz AS text))::date, 'YYYY-MM-DD') AS day_value"
+    ),
+    "severity": "e.created_severity AS severity_value",
+    "resource": "e.resource_id AS resource_value, r.name AS resource_name",
+    "group": "g.id AS group_value, g.name AS group_name",
+}
+_BREAKDOWN_GROUP = {
+    "day": "day_value",
+    "severity": "severity_value",
+    "resource": "resource_value, resource_name",
+    "group": "group_value, group_name",
+}
+
+
+def _breakdown(
+    conn: Connection,
+    settings: Any,
+    scope_id: UUID,
+    start: datetime,
+    end: datetime,
+    dimensions: list[str],
+    *,
+    severity: str | None,
+    group_id: UUID | None,
+    resource_id: UUID | None,
+) -> list[dict[str, Any]]:
+    """按维度组合聚合窗口内创建事件（FR-RPT-05）。group 维每行独立
+    count(DISTINCT 事件)，重叠分组不可跨行相加（FRS :197）。"""
+    selects = []
+    groups = []
+    for dim in dimensions:
+        selects.append(_BREAKDOWN_SELECT[dim])
+        groups.append(_BREAKDOWN_GROUP[dim])
+    join_sql = ""
+    if "resource" in dimensions:
+        join_sql += " LEFT JOIN resources r ON r.id = e.resource_id"
+    if "group" in dimensions:
+        join_sql += (
+            " LEFT JOIN resource_group_members m ON m.resource_id = e.resource_id"
+            " LEFT JOIN resource_groups g ON g.id = m.group_id AND g.deleted_at IS NULL"
+        )
+    extra = ""
+    if severity:
+        extra += " AND e.created_severity = CAST(:severity AS text)"
+    if resource_id:
+        extra += " AND e.resource_id = CAST(:rid AS uuid)"
+    if group_id:
+        extra += (
+            " AND EXISTS (SELECT 1 FROM resource_group_members mx"
+            " WHERE mx.resource_id = e.resource_id AND mx.group_id = CAST(:gid AS uuid))"
+        )
+    count_expr = "count(DISTINCT e.id)" if "group" in dimensions else "count(*)"
+    sql = text(
+        f"""
+        SELECT {", ".join(selects)}, {count_expr} AS created
+        FROM alert_events e{join_sql}
+        WHERE e.scope_id = CAST(:scope AS uuid)
+          AND e.created_at >= CAST(:start AS timestamptz)
+          AND e.created_at < CAST(:end AS timestamptz){extra}
+        GROUP BY {", ".join(groups)}
+        ORDER BY created DESC
+        LIMIT CAST(:limit AS int)
+        """
+    )
+    rows = (
+        conn.execute(
+            sql,
+            {
+                "scope": str(scope_id),
+                "start": start,
+                "end": end,
+                "tz": settings.business_tz,
+                "severity": severity,
+                "rid": resource_id,
+                "gid": group_id,
+                "limit": 200,
+            },
+        )
+        .mappings()
+        .all()
+    )
+    items = []
+    for row in rows:
+        key: dict[str, Any] = {}
+        if "day_value" in row:
+            key["day"] = row["day_value"]
+        if "severity_value" in row:
+            key["severity"] = row["severity_value"]
+        if "resource_value" in row:
+            key["resource_id"] = row["resource_value"]
+            key["resource_name"] = row["resource_name"]
+        if "group_value" in row:
+            key["group_id"] = row["group_value"]
+            key["group_name"] = row["group_name"]
+        items.append({"key": key, "created": int(row["created"])})
+    return items
 
 
 def _alert_item(row: Any, caller: Principal, scope_id: UUID) -> dict[str, Any]:

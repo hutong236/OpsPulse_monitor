@@ -53,7 +53,20 @@ _CARDS_SQL = text(
               AND EXISTS (
                   SELECT 1 FROM alert_event_members m
                   WHERE m.event_id = e.id AND m.source_state = 'ACTIVE'
-              )) AS closed_source_active
+              )) AS closed_source_active,
+        (SELECT avg(extract(epoch FROM (e.claimed_at - e.created_at)))
+            FROM alert_events e
+            WHERE e.scope_id = CAST(:scope AS uuid)
+              AND e.claimed_at IS NOT NULL
+              AND e.claimed_at >= (
+                    (((now() AT TIME ZONE CAST(:tz AS text))::date
+                      - (CAST(:resp_days AS int) - 1))::timestamp)
+                    AT TIME ZONE CAST(:tz AS text)
+              )
+              AND e.claimed_at < (
+                    (((now() AT TIME ZONE CAST(:tz AS text))::date + 1)::timestamp)
+                    AT TIME ZONE CAST(:tz AS text)
+              )) AS avg_response_seconds
     """
 )
 
@@ -107,12 +120,22 @@ def dashboard_summary(
     *,
     scope_id: UUID,
     request_id: UUID,
+    response_days: int = 7,
 ) -> dict[str, Any]:
     granted = [scope for permission, scope in caller.grant_pairs if permission == "dashboard.read"]
     if scope_id not in granted:
         _deny(engine, caller, request_id)
+    if not 1 <= response_days <= 31:
+        raise AppError(422, "VALIDATION_ERROR", details={"field": "days", "reason": "out_of_range"})
     with engine.connect() as conn:
-        cards = conn.execute(_CARDS_SQL, {"scope": scope_id}).mappings().one()
+        cards = (
+            conn.execute(
+                _CARDS_SQL,
+                {"scope": scope_id, "tz": settings.business_tz, "resp_days": response_days},
+            )
+            .mappings()
+            .one()
+        )
         trend_rows = conn.execute(
             _TREND_SQL, {"scope": scope_id, "tz": settings.business_tz, "days": _TREND_DAYS - 1}
         ).all()
@@ -134,6 +157,12 @@ def dashboard_summary(
         "actionable_active": active_total - muted_active,
         "pending_archive": int(cards["pending_archive"]),
         "closed_source_active": int(cards["closed_source_active"]),
+        "avg_response_seconds": (
+            None
+            if cards["avg_response_seconds"] is None
+            else round(float(cards["avg_response_seconds"]), 1)
+        ),
+        "avg_response_window_days": response_days,
         "trend_7d": _trend(trend_rows, settings.business_tz),
         "risk_objects": [
             {

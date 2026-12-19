@@ -34,6 +34,7 @@ const failure = ref<ApiError | null>(null);
 const search = ref("");
 const status = ref("");
 const environment = ref("");
+const groupFilter = ref("");
 const name = ref("");
 const resourceType = ref("node");
 const ip = ref("");
@@ -102,6 +103,7 @@ async function load(refreshProjection: boolean): Promise<void> {
     if (search.value.trim()) params.set("search", search.value.trim());
     if (status.value) params.set("status", status.value);
     if (environment.value.trim()) params.set("environment", environment.value.trim());
+    if (groupFilter.value.trim()) params.set("group_id", groupFilter.value.trim());
     params.set("page", String(page.value));
     params.set("page_size", String(pageSize.value));
     params.set("sort", "status");
@@ -218,6 +220,15 @@ function rowHint(resource: Resource): string {
         <input
           v-model="environment"
           data-field="environment"
+          @change="onStatus"
+        >
+      </label>
+      <label>
+        资源分组 ID
+        <input
+          v-model="groupFilter"
+          data-field="group-filter"
+          placeholder="分组 uuid"
           @change="onStatus"
         >
       </label>

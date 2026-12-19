@@ -121,6 +121,8 @@ def test_openapi_contains_health_and_identity_paths() -> None:
         "/api/v1/maintenance-windows/{window_id}",
         "/api/v1/maintenance-windows/{window_id}/retry",
         "/api/v1/maintenance-windows/{window_id}/end",
+        "/api/v1/resource-groups",
+        "/api/v1/resource-groups/{group_id}",
     }
     assert schema["info"]["version"] == "0.1.0"
     assert schema["servers"] == [{"url": "http://127.0.0.1:8000", "description": "local"}]

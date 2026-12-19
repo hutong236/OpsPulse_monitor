@@ -142,6 +142,7 @@ def test_rule_migration_downgrades_to_eventization(migrate_database_url: str) ->
         "0013_topology_graphs",
         "0014_audit_query_indexes",
         "0015_maintenance_windows",
+        "0016_resource_groups",
     )
     assert permission == 1
     assert granted == 1

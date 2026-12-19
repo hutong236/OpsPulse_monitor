@@ -48,6 +48,8 @@ class DashboardSummary(ApiModel):
     actionable_active: int
     pending_archive: int
     closed_source_active: int
+    avg_response_seconds: float | None = None
+    avg_response_window_days: int = 7
     trend_7d: list[TrendDay]
     risk_objects: list[RiskObject]
     latest_alerts: list[LatestAlertItem]

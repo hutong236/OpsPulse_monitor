@@ -49,6 +49,13 @@ const cards = computed(() => [
     value: percent(props.report.compression_rate),
     metric: "",
   },
+  {
+    key: "high_created_ratio",
+    label: "P1/P2 占比",
+    hint: `创建时高等级 ${props.report.high_created_count} ÷ ${props.report.created_count}`,
+    value: percent(props.report.high_created_ratio),
+    metric: "created",
+  },
 ]);
 </script>
 

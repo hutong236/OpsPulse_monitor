@@ -20,6 +20,7 @@ import AlertDetailView from "../domains/alerts/AlertDetailView.vue";
 import AlertsView from "../domains/alerts/AlertsView.vue";
 import IntegrationsView from "../domains/integrations/IntegrationsView.vue";
 import ResourcesView from "../domains/resources/ResourcesView.vue";
+import ResourceGroupView from "../domains/resources/ResourceGroupView.vue";
 import RulesView from "../domains/rules/RulesView.vue";
 import type { SessionState } from "../stores/session";
 import ForbiddenView from "../views/ForbiddenView.vue";
@@ -47,6 +48,7 @@ const deliveredViews = {
   "settings-maintenance": MaintenanceView,
   "settings-integrations": IntegrationsView,
   resources: ResourcesView,
+  "settings-resources": ResourceGroupView,
   alerts: AlertsView,
   "settings-rules": RulesView,
 } as const;

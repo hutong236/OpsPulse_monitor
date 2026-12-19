@@ -414,8 +414,16 @@ def list_resources(
     sort: str,
     limit: int,
     offset: int,
+    group_id: UUID | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     where, params = _filters(scope_ids, search, status, environment)
+    if group_id is not None:
+        where += (
+            " AND r.id IN (SELECT m.resource_id FROM resource_group_members m"
+            " JOIN resource_groups g ON g.id = m.group_id"
+            " WHERE m.group_id = CAST(:group_id AS uuid) AND g.deleted_at IS NULL)"
+        )
+        params["group_id"] = group_id
     if sort == "name":
         order = "r.name ASC, r.id ASC"
     else:

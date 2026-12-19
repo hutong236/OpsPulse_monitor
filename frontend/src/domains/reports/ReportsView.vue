@@ -20,6 +20,34 @@ const report = ref<Report | null>(null);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const scopeId = ref("");
+const groupBy = ref("day,severity");
+
+const dimensionByCombo: Record<string, string[]> = {
+  "day,severity": ["day", "severity"],
+  day: ["day"],
+  severity: ["severity"],
+  resource: ["resource"],
+  group: ["group"],
+  "group,severity": ["group", "severity"],
+};
+
+const dimensionLabels: Record<string, string> = {
+  day: "日期",
+  severity: "级别",
+  resource: "资源",
+  group: "分组",
+};
+
+const breakdownColumns = computed(() => {
+  const dims = dimensionByCombo[groupBy.value] ?? ["day"];
+  return dims.map((dim) => ({ key: dim, label: dimensionLabels[dim] ?? dim }));
+});
+
+function cellValue(key: Record<string, unknown>, column: string): string {
+  const value = key[column];
+  if (value == null) return "—";
+  return String(value);
+}
 const day = ref("");
 let controller: AbortController | null = null;
 
@@ -86,6 +114,7 @@ async function load(): Promise<void> {
       start: reportWindow.value.start,
       end: reportWindow.value.end,
     });
+    if (groupBy.value.trim()) params.set("group_by", groupBy.value.trim());
     const body = await api.request<Report>(`/api/v1/reports/alerts?${params.toString()}`, {
       signal,
     });
@@ -154,6 +183,50 @@ async function load(): Promise<void> {
         :scope-id="scopeId"
         :window="reportWindow ?? { start: '', end: '' }"
       />
+      <section data-section="breakdown">
+        <h3>多维下钻</h3>
+        <label>
+          聚合维度
+          <select v-model="groupBy" data-field="group-by" @change="load()">
+            <option value="day,severity">时间 + 级别</option>
+            <option value="day">时间</option>
+            <option value="severity">级别</option>
+            <option value="resource">资源</option>
+            <option value="group">资源分组</option>
+            <option value="group,severity">分组 + 级别</option>
+          </select>
+        </label>
+        <table
+          v-if="report && (report.breakdown?.length ?? 0) > 0"
+          data-table="breakdown"
+        >
+          <thead>
+            <tr>
+              <th v-for="column in breakdownColumns" :key="column.key">
+                {{ column.label }}
+              </th>
+              <th>创建数</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in report.breakdown ?? []"
+              :key="JSON.stringify(row.key)"
+              :data-breakdown="`${row.key.day ?? row.key.severity ?? row.key.group_name ?? row.key.resource_name ?? ''}`"
+            >
+              <td
+                v-for="column in breakdownColumns"
+                :key="column.key"
+                :data-dimension="column.key"
+              >
+                {{ cellValue(row.key, column.key) }}
+              </td>
+              <td>{{ row.created }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else data-field="no-breakdown">当前维度没有样本。</p>
+      </section>
       <ReportDrilldown
         :scope-id="scopeId"
         :window="reportWindow ?? { start: '', end: '' }"

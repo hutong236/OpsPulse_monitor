@@ -14,6 +14,14 @@ const healthRateText = computed(() => {
 });
 
 // 设计 02 §4：工作台跳告警/资源页使用相同 scope、筛选参数，保证卡片与列表 count 一致。
+const avgResponseText = computed(() => {
+  const seconds = props.summary.avg_response_seconds;
+  if (seconds == null) return "暂无样本";
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} 分钟`;
+  return `${(minutes / 60).toFixed(1)} 小时`;
+});
+
 const cards = computed(() => [
   {
     key: "resource_total",
@@ -26,6 +34,15 @@ const cards = computed(() => [
     label: "健康率",
     value: healthRateText.value,
     to: { path: "/resources", query: { scope_id: props.scopeId, status: "NORMAL" } },
+  },
+  {
+    key: "avg_response_seconds",
+    label: "平均响应",
+    value: avgResponseText.value,
+    to: {
+      path: "/reports",
+      query: { scope_id: props.scopeId },
+    },
   },
   {
     key: "active_total",

@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -83,6 +84,7 @@ def list_resource_page(
     page: int,
     page_size: int,
     request_id: UUID,
+    group_id: UUID | None = None,
 ) -> dict[str, Any]:
     scopes = _scopes(engine, caller, "resource.read", scope_id, request_id, "resource.list")
     cleaned_status = _status(status)
@@ -91,6 +93,17 @@ def list_resource_page(
     pattern = _like(search)
     offset = (page - 1) * page_size
     with engine.connect() as conn:
+        if group_id is not None:
+            # 分组必须落在已授权 scope 内，否则按不存在处理。
+            group_scope = conn.execute(
+                text(
+                    "SELECT scope_id FROM resource_groups "
+                    "WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL"
+                ),
+                {"id": str(group_id)},
+            ).scalar_one_or_none()
+            if group_scope is None or group_scope not in scopes:
+                raise AppError(404, "NOT_FOUND")
         rows, total = list_resources(
             conn,
             scope_ids=scopes,
@@ -100,6 +113,7 @@ def list_resource_page(
             sort=cleaned_sort,
             limit=page_size,
             offset=offset,
+            group_id=group_id,
         )
         targets = list_targets(conn, [row["id"] for row in rows])
         as_of = db_now(conn)

@@ -32,6 +32,9 @@ def get_alert_report(
     start: datetime = Query(),
     end: datetime = Query(),
     severity: str | None = Query(default=None, max_length=8),
+    group_by: str | None = Query(default=None, max_length=64),
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
 ) -> Any:
     caller = require_user(request, write=False)
     return alerts_report(
@@ -43,6 +46,9 @@ def get_alert_report(
         end=end,
         severity=severity,
         request_id=request_uuid(request),
+        group_by=group_by,
+        group_id=group_id,
+        resource_id=resource_id,
     )
 
 
@@ -61,6 +67,8 @@ def get_report_drilldown(
     severity: str | None = Query(default=None, max_length=8),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    group_id: UUID | None = None,
+    resource_id: UUID | None = None,
 ) -> Any:
     caller = require_user(request, write=False)
     return alerts_drilldown(
@@ -75,6 +83,8 @@ def get_report_drilldown(
         page=page,
         page_size=page_size,
         request_id=request_uuid(request),
+        group_id=group_id,
+        resource_id=resource_id,
     )
 
 
