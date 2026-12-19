@@ -1,6 +1,5 @@
 """审计查询索引（S7-06 / #31）。expand-only，降级仅删索引，不动数据。"""
 
-import sqlalchemy as sa
 from alembic import op
 
 revision = "0014_audit_query_indexes"
