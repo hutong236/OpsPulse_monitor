@@ -60,4 +60,4 @@ main 已合入 S0 工程骨架、身份与权限，S1 Prometheus 与资源监控
 | [需求到Issue追溯](docs/ISSUE_MAP.md) | 63项FR唯一映射 |
 | [ADR登记](docs/adr/README.md) | 20项业务与技术候选决策 |
 
-[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务 [#33 S8-02](https://github.com/hutong236/OpsPulse_monitor/issues/33)（候选已交付待合并）与 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（待前序交付与生产评审）。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
+[研发 Issues](https://github.com/hutong236/OpsPulse_monitor/issues)；S8 剩余任务仅 [#34 S8-03](https://github.com/hutong236/OpsPulse_monitor/issues/34)（#26–#33 候选均已交付合入 main，开工待生产审批：#7 的 ADR 批准、RPO/RTO 数值、供应商/合规与真实用户 UAT）。详细设计与实施规划已合入 main，真实用户体验及审批仍未完成。
