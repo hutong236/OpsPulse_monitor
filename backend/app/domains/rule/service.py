@@ -506,8 +506,12 @@ def _merged(row: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
     if base["mode"] == "THRESHOLD":
         base["expr"] = None
     elif base["mode"] == "COMPOUND":
-        # 切换到 COMPOUND 时清除 PROMQL 直编 expr（否则 compile 抛 unexpected）。
+        # 切换到 COMPOUND：清除直编 expr 与残留的 THRESHOLD 三元字段，
+        # 否则 compile 抛 unexpected（复审终审指出的回归）。
         base["expr"] = None
+        base["metric"] = None
+        base["operator"] = None
+        base["threshold"] = None
     else:
         base["metric"] = None
         base["operator"] = None

@@ -57,4 +57,14 @@
 - **P1-5**（preview 伪变更 diff）：_RULE_COLUMNS 补列后 `_version_document` 读到 conditions，恒报伪变更消除。
 - **P2**：P2-3 object_id 风格统一为显式参数；P2-6 本记录回填；P2-1 DEVELOPMENT 登记；P2-2 迁移级 CHECK/守卫测试、P2-5 OpenAPI 边界（min/maxItems）记录为后续迭代；P2-4 expr 长度上限记录为与 THRESHOLD 同源既有候选。
 
-整改后验证：真实 PG 用例（COMPOUND 全流程 + PATCH + 审计筛选）通过；rules 回归除 promtool 既有 2 失败外全过；rule_release 失败集经 stash 基线复验为环境限制（本机无 linux-amd64 prometheus/promtool 二进制，CI 可运行）。
+整改后验证（更正）：该时点声明的「COMPOUND 全流程通过」不成立——rule.create 审计处对 list 调 json.loads 抛 TypeError 使 create 返回 500（复审独立复跑与本轮 CI 均实锤），提交 5c0e4bd 修复该行并补判别断言；本行原声明作废，以「复审整改」与「终审整改」两节为准。rules 回归 promtool 2 失败与 rule_release 失败集为环境限制（stash 基线复验一致，CI 可运行）属实。
+
+### 终审整改（2026-12-19，复审终审结论 changes_requested → 已整改）
+
+终审核验 P0（create 审计 json.loads(list)）修复经真实 PG 验证、判别断言属实，但指出 5c0e4bd 引入新回归且文档未兑现：
+
+- **回归**：_merged 的 COMPOUND 分支只清 expr，未清 metric/operator/threshold → THRESHOLD→COMPOUND 切换必 422。修复：分支内同时清三元字段；补 THRESHOLD→COMPOUND 切换判别测试（切换后 mode/conditions 正确、metric 为 NULL）。
+- **文档未兑现**：5c0e4bd 的复核记录更正误写入仓库外路径未随提交（提交信息与实际不符）。本节与上节更正一并随本提交落地，提交信息与实际改动一致。
+- **顺带**：COMPOUND→THRESHOLD/PROMQL 切换时残留 conditions 被静默丢弃为既有行为，记录知悉。
+
+整改后真实复跑：test_rule_compound 全流程（含 THRESHOLD→COMPOUND 切换新断言）通过；test_rules 除 promtool 2 失败外全过。

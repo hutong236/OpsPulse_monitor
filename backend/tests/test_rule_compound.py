@@ -147,6 +147,29 @@ def test_compound_rule_expr_versions_and_audit(rules) -> None:
     assert switched.json()["mode"] == "COMPOUND"
     assert switched.json()["conditions"] == COMPOUND_CONDITIONS
 
+    # THRESHOLD→COMPOUND 切换（复审终审指出的回归判别）
+    threshold_id = None
+    listed = client.get("/api/v1/rules", params={"scope_id": scope_id}, headers=_headers(csrf))
+    for item in listed.json()["items"]:
+        if item["name"] == "promql-src":
+            threshold_id = None  # promql 源已用
+    th = client.post(
+        "/api/v1/rules",
+        json=_draft(scope_id, prom_id, resource_id, name="threshold-src"),
+        headers=_headers(csrf),
+    )
+    assert th.status_code == 201, th.text
+    threshold_id = th.json()["id"]
+    switched_th = client.patch(
+        f"/api/v1/rules/{threshold_id}",
+        json={"mode": "COMPOUND", "conditions": COMPOUND_CONDITIONS},
+        headers={**_headers(csrf), "If-Match": "1"},
+    )
+    assert switched_th.status_code == 200, switched_th.text
+    assert switched_th.json()["mode"] == "COMPOUND"
+    assert switched_th.json()["conditions"] == COMPOUND_CONDITIONS
+    assert switched_th.json()["metric"] is None
+
     # 审计 after 含 conditions（rule.create 同事务）
     with engine.connect() as db:
         after = db.execute(
