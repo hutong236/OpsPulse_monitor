@@ -76,6 +76,7 @@ def reset_identity(url: str) -> None:
                     topo_resources, topo_edges, topologies,
                     maintenance_silences, maintenance_windows,
                     resource_group_members, resource_groups,
+                    notification_policies, policy_scope_versions,
                     alert_event_nodes, topology_nodes,
                     alert_rule_snapshots,
                     rule_release_targets,

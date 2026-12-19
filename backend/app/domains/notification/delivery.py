@@ -58,6 +58,9 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
     """Synthetic fixture entry only. Requires an existing INITIAL intent and explicit contact."""
     if get_settings().app_env not in {"local", "test"}:
         raise AppError(403, "FORBIDDEN")
+    # 延迟 import：policy 依赖本模块 ROUTES 常量，顶层互相引用会循环。
+    from app.domains.notification.policy import resolve_initial
+
     with engine.begin() as conn:
         event = conn.execute(
             text("""SELECT e.scope_id,e.created_severity,e.notification_muted
@@ -68,7 +71,11 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
         ).one_or_none()
         if not event or event.notification_muted:
             raise AppError(409, "INVALID_STATE")
-        channels = ROUTES[event.created_severity]
+        # 路由决策（FR-NOTIFY-05）：业务 scope 启用策略优先，其次默认，均无回退常量。
+        resolved = resolve_initial(conn, event.scope_id, event.created_severity)
+        channels, policy_version_id = (
+            resolved if resolved is not None else (list(ROUTES[event.created_severity]), None)
+        )
         if not eligible(conn, user_id, event.scope_id, inbox="INBOX" in channels):
             raise AppError(403, "FORBIDDEN")
         for channel in channels:
@@ -76,8 +83,9 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
             key = sha256(f"{job}{channel}".encode()).hexdigest()
             if conn.scalar(
                 text("""INSERT INTO notification_jobs
-                (id,scope_id,event_id,recipient_user_id,channel_kind,simulated,provider_key)
-                VALUES (:id,:scope,:event,:user,:channel,:simulated,:key)
+                (id,scope_id,event_id,recipient_user_id,channel_kind,simulated,provider_key,
+                 policy_version_id)
+                VALUES (:id,:scope,:event,:user,:channel,:simulated,:key,:pvid)
                 ON CONFLICT(event_id,stage,recipient_user_id,channel_kind,interval_key)
                 DO NOTHING RETURNING id"""),
                 {
@@ -88,6 +96,7 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
                     "channel": channel,
                     "simulated": channel != "INBOX",
                     "key": key,
+                    "pvid": policy_version_id,
                 },
             ):
                 _log(conn, job, event.scope_id, "PENDING")

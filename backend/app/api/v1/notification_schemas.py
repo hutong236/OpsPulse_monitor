@@ -168,3 +168,45 @@ class StagePreview(ApiModel):
     stages: list[PreviewStage]
     delivery_enabled: Literal[False]
     gaps: bool
+
+
+class NotificationPolicyCreated(ApiModel):
+    policy_id: UUID
+    number: int
+    enabled: bool
+
+
+class StageRoutes(ApiModel):
+    initial: dict[str, list[str]] | None = None
+    escalation: dict[str, dict[str, list[str]]] | None = None
+
+
+class NotificationPolicyDraft(ApiModel):
+    scope_id: UUID | None = None
+    stage_routes: StageRoutes
+    recovery_enabled: bool = True
+
+
+class NotificationPolicyValidate(ApiModel):
+    policy_id: UUID
+    issues: list[str]
+    conflicts: list[UUID]
+    current: bool
+    can_enable: bool
+
+
+class NotificationPolicyState(ApiModel):
+    id: UUID
+    scope_id: UUID | None
+    enabled: bool
+    version: int
+    created_at: datetime
+    active_version_id: UUID | None = None
+    active_number: int | None = None
+    stage_routes: StageRoutes | None = None
+    recovery_enabled: bool | None = None
+    content_hash: str | None = None
+    latest_number: int | None = None
+    latest_stage_routes: StageRoutes | None = None
+    latest_recovery_enabled: bool | None = None
+    latest_content_hash: str | None = None
