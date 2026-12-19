@@ -65,3 +65,10 @@
 - 风险观察（preview INITIAL 用常量与 plan 策略路由不一致）记录为另立 Issue 候选，不属本 Issue 范围。
 
 整改后验证：真实 PG 6/6（新增列表形状用例）；migrations 9/9（含 roundtrip 与 trigger 实测）；openapi check 通过；前端 111/111、TS、eslint 0 error；make lint 通过。
+
+### 浏览器端到端验证（2026-12-19，真实链路 vite preview + uvicorn + 独立 PG 库）
+
+- 通知策略页（settings-notifications）策略区块：加载策略（GET 列表只读，无创建副作用——P1-3 整改验证）→ 显示「策略 … 未启用 · 最新草稿 v1」。
+- 预检：issues 空、can_enable、提示「可启用。」。
+- 启用：状态切「已启用（v1）」，按钮切为 停用；DB 核验 notification_policies.enabled=true、active_version_id 非空；审计 draft/enable SUCCESS 且 scope_id 为真实业务域。
+- 验证服务已停止。
