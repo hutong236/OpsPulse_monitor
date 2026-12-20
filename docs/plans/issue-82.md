@@ -134,3 +134,9 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 修复 PR2b 扫描遗留的 2 处游离 name 损伤：RulesView 组合条件提示 `<p>` 与 ReportsView 聚合维度 `<select>` 内出现游离文本行（name 注入到已闭合标签后）。已修复并新增全局排查脚本检查（按「name= 行上一行以 > 结尾」模式扫描全 src，仅此 2 处）。
 - 页面卡片化（对齐基线 card 容器）：报表四块（统计卡/分桶对账/原因分布/多维下钻/原始投递/下钻）、运行状态（运行摘要卡/死信列表）、系统配置（渠道密钥/影响预览）、拓扑编辑器、维护窗口（预览结果/窗口详情）、资源分组（查询/编辑表单/分组表）、消息中心（列表容器）。全部保留 data-* 契约。
 - 门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。
+
+## 追加走查整改（issue/82-ui-polish，基线 ec66915）
+
+依赖 #83、#84、#86 已合入，main CI 50613999443 成功。FR-TECH-02、FR-GLOBAL-02 等沿用原映射，63 项主归属不变。4173 实测管理员 18 个入口，1410px 下顶栏高 144px，刷新区受全局 label 网格影响，工作台保留列表圆点，筛选表单受 24rem 限制。修复这些问题和内部说明，保留风险提示及所有鉴权、业务操作。
+
+先补 frontend/tests/layout.test.ts、resources-ui.test.ts，再改 frontend/src/app/AppLayout.vue、components/GlobalRefresh.vue、styles/components.css、views 下登录与入口页、状态组件和各领域表单。沿用 formatDateTime。复核刷新时间来源，避免详情创建时间误作刷新时间。无后端、权限、接口、数据库迁移或并发写入变化。注意窄屏溢出、长标识、抽屉焦点及错误可见性。运行 Vitest、lint、类型检查、构建，4173 逐页复验桌面及窄屏，人工验收仍单列。回退本次前端差异并重新构建即可。
