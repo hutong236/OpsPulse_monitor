@@ -10,6 +10,7 @@ import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 
 type RulePage = components["schemas"]["RulePage"];
@@ -134,6 +135,18 @@ function previewBody(): Record<string, unknown> {
   return body;
 }
 
+// 编辑器状态快照：与当前表单不一致即视为有未保存修改
+function editorStateJson(): string {
+  return JSON.stringify([
+    scopeId.value, name.value, mode.value, metric.value, operator.value, threshold.value,
+    expr.value, conditions.value, forSeconds.value, severity.value, enabled.value,
+    promIds.value, resourceIds.value, labels.value, annotations.value,
+  ]);
+}
+const editorSnapshot = ref("");
+const editorDirty = computed(() => editorSnapshot.value !== "" && editorSnapshot.value !== editorStateJson());
+useUnsavedGuard(editorDirty);
+
 async function selectRule(rule: Rule): Promise<void> {
   selectedId.value = rule.id;
   matchVersion.value = rule.version;
@@ -158,6 +171,7 @@ async function selectRule(rule: Rule): Promise<void> {
   resourceIds.value = rule.resource_ids.join(",");
   labels.value = { ...rule.labels };
   annotations.value = { ...rule.annotations };
+  editorSnapshot.value = editorStateJson();
   preview.value = null;
   diffText.value = "";
   if (!api) return;

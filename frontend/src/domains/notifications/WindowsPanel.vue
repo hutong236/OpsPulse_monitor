@@ -6,6 +6,7 @@ import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
 
@@ -45,6 +46,13 @@ function local(input: string) {
   const date = new Date(input);
   return new Date(date.valueOf()-date.getTimezoneOffset()*60000).toISOString().slice(0,23);
 }
+// 窗口表单快照：与当前输入不一致即视为有未保存修改
+const formSnapshot = ref("");
+function formStateJson() {
+  return JSON.stringify([start.value, end.value, severity.value, resource.value, all.value]);
+}
+const formDirty = computed(() => formSnapshot.value !== "" && formSnapshot.value !== formStateJson());
+useUnsavedGuard(formDirty);
 function edit(item: WindowInfo | null) {
   selected.value = item;
   start.value = item ? local(item.starts_at) : "";
@@ -52,6 +60,7 @@ function edit(item: WindowInfo | null) {
   severity.value = item?.matchers.severity ?? "";
   resource.value = item?.matchers.resource_id ?? "";
   all.value = item?.matchers.all_scope ?? false;
+  formSnapshot.value = formStateJson();
 }
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;

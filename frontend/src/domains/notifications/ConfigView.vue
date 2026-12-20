@@ -7,6 +7,7 @@ import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 
 type Schema = components["schemas"];
@@ -107,12 +108,20 @@ const epoch=ref(0);
 const selected=ref<Contact["roles"][number][]>([]);
 const refs=ref<Record<string,string>>({});
 let sequence=0;
+// 联系人/渠道表单快照：与当前输入不一致即视为有未保存修改
+const formSnapshot=ref("");
+function formStateJson():string{
+  return JSON.stringify([user.value, selected.value, refs.value, enabled.value]);
+}
+const formDirty=computed(() => formSnapshot.value !== "" && formSnapshot.value !== formStateJson());
+useUnsavedGuard(formDirty);
 function edit(contact?:Contact){
   user.value=contact?.user_id??"";
   selected.value=[...contact?.roles??[]];
   refs.value={...contact?.endpoint_refs};
   epoch.value=contact?.config_epoch??0;
   enabled.value=contact?.enabled??false;
+  formSnapshot.value=formStateJson();
 }
 function selectChannel(){
   const channel=channels.value.find(c=>c.kind===kind.value);

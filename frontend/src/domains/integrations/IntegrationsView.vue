@@ -12,6 +12,7 @@ import ForbiddenState from "../../components/ForbiddenState.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 
 type IntegrationPage = components["schemas"]["IntegrationPage"];
 type Integration = components["schemas"]["IntegrationModel"];
@@ -71,6 +72,7 @@ const CHECK_STEPS = [
 const endpointDirty = computed(
   () => !!selected.value && endpointDraft.value !== selected.value.query_endpoint,
 );
+useUnsavedGuard(endpointDirty);
 
 const stepStates = computed(() => {
   const current = selected.value;
