@@ -49,3 +49,25 @@ export function formatPercent(rate: number | null | undefined): string {
   if (rate === null || rate === undefined) return "暂无数据";
   return `${percentFormat.format(Math.round(rate * 10000) / 100)}%`;
 }
+
+const oneDecimal = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
+const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
+
+/** 秒数渲染为可读时长：分钟（不足一小时）、小时（不足两天）、天；空值返回「暂无样本」。 */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "暂无样本";
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} 分钟`;
+  if (minutes < 60 * 48) return `${oneDecimal.format(minutes / 60)} 小时`;
+  return `${oneDecimal.format(minutes / 60 / 24)} 天`;
+}
+
+/** ISO 日期渲染为「MM-DD」（趋势轴标签）；无效输入原样返回。 */
+export function formatMonthDay(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return value;
+  const parts = monthDay.formatToParts(date);
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  return month && day ? `${month}-${day}` : value;
+}

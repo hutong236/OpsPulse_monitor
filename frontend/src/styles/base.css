@@ -54,6 +54,11 @@ button:disabled {
   opacity: 0.43;
 }
 
+/* 数字列与计数：等宽数字避免翻页/刷新时宽度抖动 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
 /* 焦点环：浅色面深蓝；侧栏（深色底）内覆盖为亮蓝。 */
 button:focus-visible,
 a:focus-visible,

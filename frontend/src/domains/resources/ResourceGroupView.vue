@@ -226,7 +226,9 @@ onMounted(() => {
           :data-group="group.id"
         >
           <td>{{ group.name }}</td>
-          <td>{{ group.member_count }}</td>
+          <td class="tnum">
+            {{ group.member_count }}
+          </td>
           <td>{{ formatDateTime(group.created_at) }}</td>
           <td>
             <button

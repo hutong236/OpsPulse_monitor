@@ -57,5 +57,6 @@ const lastPage = computed(() => Math.max(1, Math.ceil(props.total / props.pageSi
 .pagination-info {
   color: var(--muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

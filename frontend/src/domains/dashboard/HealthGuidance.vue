@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { components } from "../../api/generated/openapi";
+import { formatPercent } from "../../lib/format";
 
 type Summary = components["schemas"]["DashboardSummary"];
 
@@ -14,7 +15,7 @@ const guidance = computed(() => props.summary.low_health);
 const thresholdText = computed(() => {
   const threshold = guidance.value?.threshold;
   if (threshold == null) return "";
-  return `${Math.round(threshold * 10000) / 100}%`;
+  return formatPercent(threshold);
 });
 
 const criticalLink = computed(() => ({

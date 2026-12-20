@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { components } from "../../api/generated/openapi";
+import { formatMonthDay } from "../../lib/format";
 
 type TrendDay = components["schemas"]["TrendDay"];
 
@@ -42,8 +43,8 @@ function barHeight(day: TrendDay): number {
           :style="{ height: `${barHeight(day)}px` }"
           :data-count="day.created"
         />
-        <span class="trend-count">{{ day.created }}</span>
-        <span class="trend-date">{{ day.date.slice(5) }}</span>
+        <span class="trend-count tnum">{{ day.created }}</span>
+        <span class="trend-date">{{ formatMonthDay(day.date) }}</span>
       </div>
     </div>
   </section>

@@ -238,7 +238,9 @@ async function load(): Promise<void> {
                 >
                   {{ cellValue(row.key, column.key) }}
                 </td>
-                <td>{{ row.created }}</td>
+                <td class="tnum">
+                  {{ row.created }}
+                </td>
               </tr>
             </tbody>
           </table>

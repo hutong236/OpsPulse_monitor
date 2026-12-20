@@ -2,25 +2,16 @@
 import { computed } from "vue";
 
 import type { components } from "../../api/generated/openapi";
+import { formatDuration, formatPercent } from "../../lib/format";
 
 type Summary = components["schemas"]["DashboardSummary"];
 
 const props = defineProps<{ summary: Summary; scopeId: string }>();
 
-const healthRateText = computed(() => {
-  const rate = props.summary.health_rate;
-  if (rate == null) return "暂无数据";
-  return `${Math.round(rate * 10000) / 100}%`;
-});
+const healthRateText = computed(() => formatPercent(props.summary.health_rate));
 
 // 设计 02 §4：工作台跳告警/资源页使用相同 scope、筛选参数，保证卡片与列表 count 一致。
-const avgResponseText = computed(() => {
-  const seconds = props.summary.avg_response_seconds;
-  if (seconds == null) return "暂无样本";
-  const minutes = seconds / 60;
-  if (minutes < 60) return `${Math.round(minutes)} 分钟`;
-  return `${(minutes / 60).toFixed(1)} 小时`;
-});
+const avgResponseText = computed(() => formatDuration(props.summary.avg_response_seconds));
 
 const cards = computed(() => [
   {
