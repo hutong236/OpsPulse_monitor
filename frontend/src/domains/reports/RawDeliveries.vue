@@ -32,8 +32,11 @@ const props = defineProps<{
 // bucket 支持 URL 还原；cursor 是会过期的服务端游标，有意不入 URL
 const bucket = ref(typeof route.query.bucket === "string" ? route.query.bucket : "");
 useQueryWriteback({ bucket });
+// loadMore 追加上限：防止无界增长拖垮渲染；达到上限后提示缩小时间范围
+const MAX_ROWS = 2000;
 const items = ref<RawItem[]>([]);
 const cursor = ref<string | null>(null);
+const capped = ref(false);
 const loaded = ref(false);
 const failure = ref<string | null>(null);
 let controller: AbortController | null = null;
@@ -44,11 +47,13 @@ onMounted(() => {
 
 watch([() => props.scopeId, () => props.window.start, () => props.window.end], () => {
   cursor.value = null;
+  capped.value = false;
   void load();
 });
 
 watch(bucket, () => {
   cursor.value = null;
+  capped.value = false;
   void load();
 });
 
@@ -70,7 +75,14 @@ async function load(): Promise<void> {
     });
     if (signal.aborted) return;
     items.value = cursor.value ? [...items.value, ...body.items] : [...body.items];
-    cursor.value = body.cursor;
+    if (items.value.length > MAX_ROWS) {
+      items.value = items.value.slice(0, MAX_ROWS);
+      cursor.value = null;
+      capped.value = true;
+    } else {
+      cursor.value = body.cursor;
+      capped.value = false;
+    }
     loaded.value = true;
     failure.value = null;
   } catch (error) {
@@ -162,5 +174,12 @@ function loadMore(): void {
     >
       加载更多
     </button>
+    <p
+      v-if="capped"
+      role="status"
+      data-field="raw-capped"
+    >
+      已展示前 {{ MAX_ROWS }} 条；请缩小时间范围或选择分桶后重试。
+    </p>
   </section>
 </template>

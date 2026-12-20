@@ -384,6 +384,7 @@ async function save(){
     </template>
     <form
       v-else
+      autocomplete="off"
       @submit.prevent="save"
     >
       <fieldset :disabled="busy">
@@ -404,7 +405,7 @@ async function save(){
             v-model="testContact"
             data-field="test-contact"
             name="test-contact"
-            placeholder="用户 UUID"
+            placeholder="用户 UUID…"
           ></label>
           <button
             type="button"

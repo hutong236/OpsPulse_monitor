@@ -239,7 +239,7 @@ onMounted(() => {
           v-model="scopeId"
           data-field="scope-id"
           name="scope-id"
-          placeholder="scope uuid"
+          placeholder="scope uuid…"
         >
       </label>
       <button
@@ -279,7 +279,7 @@ onMounted(() => {
           v-model="form.resource_ids"
           data-field="input-resource-ids"
           name="input-resource-ids"
-          placeholder="逗号或空格分隔的资源 uuid"
+          placeholder="逗号或空格分隔的资源 uuid…"
         />
       </label>
       <button
