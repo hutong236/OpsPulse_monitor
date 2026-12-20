@@ -79,44 +79,44 @@ async function mark(id:string) {
     </p>
     <template v-else>
       <div class="card">
-      <p>共 {{ result.total }} 条 · 未读 {{ result.unread_count }} 条</p>
-      <p v-if="!result.items.length">
-        暂无消息
-      </p>
-      <article
-        v-for="item in result.items"
-        :key="item.id"
-      >
-        <time>{{ formatDateTime(item.created_at) }}</time>
-        <RouterLink :to="{name:'alert-detail', params:{eventId:item.event_id}}">
-          {{ item.subject }}
-        </RouterLink>
-        <span v-if="item.read_at">已读</span>
-        <button
-          v-else-if="canMark(item.scope_id)"
-          type="button"
-          data-action="mark-read"
-          :disabled="busy"
-          @click="mark(item.id)"
+        <p>共 {{ result.total }} 条 · 未读 {{ result.unread_count }} 条</p>
+        <p v-if="!result.items.length">
+          暂无消息
+        </p>
+        <article
+          v-for="item in result.items"
+          :key="item.id"
         >
-          标为已读
+          <time>{{ formatDateTime(item.created_at) }}</time>
+          <RouterLink :to="{name:'alert-detail', params:{eventId:item.event_id}}">
+            {{ item.subject }}
+          </RouterLink>
+          <span v-if="item.read_at">已读</span>
+          <button
+            v-else-if="canMark(item.scope_id)"
+            type="button"
+            data-action="mark-read"
+            :disabled="busy"
+            @click="mark(item.id)"
+          >
+            标为已读
+          </button>
+          <span v-else>未读</span>
+        </article>
+        <button
+          type="button"
+          :disabled="page===1"
+          @click="page--"
+        >
+          上一页
         </button>
-        <span v-else>未读</span>
-      </article>
-      <button
-        type="button"
-        :disabled="page===1"
-        @click="page--"
-      >
-        上一页
-      </button>
-      <button
-        type="button"
-        :disabled="page*result.page_size>=result.total"
-        @click="page++"
-      >
-        下一页
-      </button>
+        <button
+          type="button"
+          :disabled="page*result.page_size>=result.total"
+          @click="page++"
+        >
+          下一页
+        </button>
       </div>
     </template>
   </section>

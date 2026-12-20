@@ -186,7 +186,10 @@ async function load(): Promise<void> {
         :scope-id="scopeId"
         :window="reportWindow ?? { start: '', end: '' }"
       />
-      <section class="card" data-section="breakdown">
+      <section
+        class="card"
+        data-section="breakdown"
+      >
         <h3>多维下钻</h3>
         <label>
           聚合维度
