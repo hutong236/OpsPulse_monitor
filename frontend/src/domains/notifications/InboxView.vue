@@ -78,6 +78,7 @@ async function mark(id:string) {
       正在加载消息…
     </p>
     <template v-else>
+      <div class="card">
       <p>共 {{ result.total }} 条 · 未读 {{ result.unread_count }} 条</p>
       <p v-if="!result.items.length">
         暂无消息
@@ -116,6 +117,7 @@ async function mark(id:string) {
       >
         下一页
       </button>
+      </div>
     </template>
   </section>
 </template>

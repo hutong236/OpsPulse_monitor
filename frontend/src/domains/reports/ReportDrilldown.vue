@@ -132,7 +132,7 @@ async function load(): Promise<void> {
 </script>
 
 <template>
-  <section data-section="report-drilldown">
+  <section class="card" data-section="report-drilldown">
     <h2>事件下钻</h2>
     <label>
       口径

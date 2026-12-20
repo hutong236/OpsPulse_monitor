@@ -167,7 +167,7 @@ onMounted(() => {
         {{ view.retention.effective ? "已生效" : "未生效（" + view.retention.status + "）" }}
         · {{ view.retention.note }}
       </p>
-      <section data-section="channel-secrets">
+      <section class="card" data-section="channel-secrets">
         <h2>通知渠道密钥引用</h2>
         <p
           v-if="view.channel_secrets.length === 0"
@@ -192,6 +192,7 @@ onMounted(() => {
       </section>
       <section
         v-if="impact"
+        class="card"
         data-section="settings-impact"
       >
         <h2>影响预览（只读，不删除任何数据）</h2>

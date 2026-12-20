@@ -74,7 +74,7 @@ onMounted(() => {
       description="当前账号没有可显示的运行状态"
     />
     <template v-if="health">
-      <section data-section="health-cards">
+      <section class="card" data-section="health-cards">
         <h2>健康摘要</h2>
         <ul data-list="health-cards">
           <li data-card="queue_lag">
@@ -109,6 +109,7 @@ onMounted(() => {
     </template>
     <section
       v-if="deadLetters"
+      class="card"
       data-section="dead-letters"
     >
       <h2>死信列表</h2>

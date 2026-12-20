@@ -283,6 +283,7 @@ onMounted(() => {
 
     <div
       v-if="preview"
+      class="card"
       data-section="preview"
     >
       <h3>预览结果</h3>
@@ -373,6 +374,7 @@ onMounted(() => {
 
     <div
       v-if="detail"
+      class="card"
       data-section="window-detail"
     >
       <h3>窗口详情</h3>

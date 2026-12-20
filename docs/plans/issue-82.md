@@ -128,3 +128,9 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
   - 核验通过项：SystemSettingsView 已有 saving/impactBusy；MaintenanceView 创建走「预览影响→确认创建」两步且带 creating 标记；ReportCards 空态由父级负责；DependencyGraph 图节点键盘可达（tabindex + Enter/Space）；NodeDrawer 为页内 aside 面板（拓扑页布局内嵌，非模态，与告警详情模态抽屉职责不同，维持现状并记录）。
 - 门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。
 - 至此 S9-01 三个阶段 PR 的实现范围全部完成；Issue 保持 open，最终验收前不关闭。
+
+### PR3c（2026-12-20，issue/82-pr3-pages 续）
+
+- 修复 PR2b 扫描遗留的 2 处游离 name 损伤：RulesView 组合条件提示 `<p>` 与 ReportsView 聚合维度 `<select>` 内出现游离文本行（name 注入到已闭合标签后）。已修复并新增全局排查脚本检查（按「name= 行上一行以 > 结尾」模式扫描全 src，仅此 2 处）。
+- 页面卡片化（对齐基线 card 容器）：报表四块（统计卡/分桶对账/原因分布/多维下钻/原始投递/下钻）、运行状态（运行摘要卡/死信列表）、系统配置（渠道密钥/影响预览）、拓扑编辑器、维护窗口（预览结果/窗口详情）、资源分组（查询/编辑表单/分组表）、消息中心（列表容器）。全部保留 data-* 契约。
+- 门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。

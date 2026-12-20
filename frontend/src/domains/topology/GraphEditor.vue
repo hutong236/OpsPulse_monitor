@@ -159,6 +159,7 @@ async function saveBinding(): Promise<void> {
 
 <template>
   <section
+    class="card"
     data-section="graph-editor"
   >
     <h2>拓扑编辑（需拓扑管理权限）</h2>
