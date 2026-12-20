@@ -184,12 +184,72 @@ async function load(): Promise<void> {
 function openDetail(id: string): void {
   void router.push({ name: "alert-detail", params: { eventId: id } });
 }
+
+// 预设状态视图（设计 06 AlertTabs）：映射到现有查询参数，页签不显示计数（后端无分组计数接口）。
+const VIEWS: Array<{ key: string; label: string; params: Record<string, string> }> = [
+  { key: "all", label: "全部", params: {} },
+  { key: "active", label: "未恢复", params: { lifecycle: "FIRING,PROCESSING" } },
+  {
+    key: "actionable",
+    label: "需响应",
+    params: { lifecycle: "FIRING,PROCESSING", muted: "false" },
+  },
+  { key: "muted", label: "静默活动", params: { lifecycle: "FIRING,PROCESSING", muted: "true" } },
+  { key: "pending", label: "待归档", params: { lifecycle: "RECOVERED" } },
+  { key: "residual", label: "源残留", params: { residual: "true" } },
+];
+
+const activeView = computed(() => {
+  for (const view of VIEWS) {
+    const expected = Object.entries(view.params);
+    const matches =
+      expected.every(([key, value]) => {
+        const refMap: Record<string, typeof lifecycle> = {
+          lifecycle,
+          muted,
+          residual,
+        };
+        return refMap[key]?.value === value;
+      }) &&
+      Object.keys(view.params).length ===
+        Object.entries({ lifecycle: lifecycle.value, muted: muted.value, residual: residual.value })
+          .filter(([, value]) => value !== "")
+          .length;
+    if (matches) return view.key;
+  }
+  return "";
+});
+
+function applyView(key: string): void {
+  const view = VIEWS.find((item) => item.key === key);
+  if (!view) return;
+  lifecycle.value = view.params.lifecycle ?? "";
+  muted.value = view.params.muted ?? "";
+  residual.value = view.params.residual ?? "";
+  page.value = 1;
+  void load();
+}
 </script>
 
 <template>
   <section data-page="alerts">
     <h1>告警中心</h1>
     <ManualAlert @created="openDetail" />
+    <div
+      class="tabs"
+      data-section="alert-tabs"
+    >
+      <button
+        v-for="view in VIEWS"
+        :key="view.key"
+        type="button"
+        :data-action="`tab-${view.key}`"
+        :class="{ active: activeView === view.key }"
+        @click="applyView(view.key)"
+      >
+        {{ view.label }}
+      </button>
+    </div>
     <form @submit.prevent="onFilter">
       <label>
         关键字
@@ -198,6 +258,7 @@ function openDetail(id: string): void {
           data-field="search"
           name="search"
           type="search"
+          autocomplete="off"
           @input="scheduleSearch"
         >
       </label>

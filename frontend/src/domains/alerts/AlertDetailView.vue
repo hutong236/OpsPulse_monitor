@@ -7,7 +7,9 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import DetailDrawer from "../../components/DetailDrawer.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { formatDateTime } from "../../lib/format";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -111,26 +113,27 @@ async function load(): Promise<void> {
   if (!api) return;
   const eventId = String(route.params.eventId ?? "");
   refresh.inflight = true;
+  // 整页刷新时子表回到第一页
+  memberPage.value = 1;
+  timelinePage.value = 1;
+  notePage.value = 1;
   try {
     const [eventBody, annotationBody, memberBody, timelineBody, noteBodyPage] = await Promise.all([
       api.request<Detail>(`/api/v1/alerts/${eventId}`),
       api.request<Annotation>(`/api/v1/alerts/${eventId}/annotations`),
-      api.request<MemberPage>(`/api/v1/alerts/${eventId}/members`),
-      api.request<TimelinePage>(`/api/v1/alerts/${eventId}/timeline`),
-      api.request<NotePage>(`/api/v1/alerts/${eventId}/notes`).catch(() => ({
-        items: [],
-        total: 0,
-        page: 1,
-        page_size: 20,
-        as_of: "",
-        business_timezone: "Asia/Shanghai",
-      })),
+      fetchMembers(eventId, 1),
+      fetchTimeline(eventId, 1),
+      fetchNotes(eventId, 1),
     ]);
     detail.value = eventBody;
     annotations.value = annotationBody;
     members.value = memberBody.items.map((item) => item);
     timeline.value = timelineBody.items.map((item) => item);
     notes.value = noteBodyPage.items.map((item) => item);
+    memberTotal.value = memberBody.total ?? members.value.length;
+    timelineTotal.value = timelineBody.total ?? timeline.value.length;
+    noteTotal.value = noteBodyPage.total ?? notes.value.length;
+    detailTimezone.value = memberBody.business_timezone ?? undefined;
     failure.value = null;
     refresh.lastSuccessAt = eventBody.created_at;
   } catch (error) {
@@ -138,6 +141,62 @@ async function load(): Promise<void> {
     refresh.error = failure.value?.message ?? "告警详情加载失败";
   } finally {
     refresh.inflight = false;
+  }
+}
+
+const memberPage = ref(1);
+const timelinePage = ref(1);
+const notePage = ref(1);
+const memberTotal = ref(0);
+const timelineTotal = ref(0);
+const noteTotal = ref(0);
+const detailTimezone = ref<string | undefined>(undefined);
+
+function fetchMembers(eventId: string, page: number): Promise<MemberPage> {
+  return api!.request<MemberPage>(`/api/v1/alerts/${eventId}/members?page=${page}&page_size=20`);
+}
+
+function fetchTimeline(eventId: string, page: number): Promise<TimelinePage> {
+  return api!.request<TimelinePage>(`/api/v1/alerts/${eventId}/timeline?page=${page}&page_size=20`);
+}
+
+function fetchNotes(eventId: string, page: number): Promise<NotePage> {
+  return api!.request<NotePage>(`/api/v1/alerts/${eventId}/notes?page=${page}&page_size=20`);
+}
+
+async function changeMembersPage(delta: number): Promise<void> {
+  if (!api || !detail.value) return;
+  try {
+    const body = await fetchMembers(detail.value.id, memberPage.value + delta);
+    memberPage.value = Math.max(1, memberPage.value + delta);
+    memberTotal.value = body.total ?? memberTotal.value;
+    members.value = body.items.map((item) => item);
+  } catch (error) {
+    failure.value = error instanceof ApiError ? error : null;
+  }
+}
+
+async function changeTimelinePage(delta: number): Promise<void> {
+  if (!api || !detail.value) return;
+  try {
+    const body = await fetchTimeline(detail.value.id, timelinePage.value + delta);
+    timelinePage.value = Math.max(1, timelinePage.value + delta);
+    timelineTotal.value = body.total ?? timelineTotal.value;
+    timeline.value = body.items.map((item) => item);
+  } catch (error) {
+    failure.value = error instanceof ApiError ? error : null;
+  }
+}
+
+async function changeNotesPage(delta: number): Promise<void> {
+  if (!api || !detail.value) return;
+  try {
+    const body = await fetchNotes(detail.value.id, notePage.value + delta);
+    notePage.value = Math.max(1, notePage.value + delta);
+    noteTotal.value = body.total ?? noteTotal.value;
+    notes.value = body.items.map((item) => item);
+  } catch (error) {
+    failure.value = error instanceof ApiError ? error : null;
   }
 }
 
@@ -402,7 +461,7 @@ function labelText(labels: Record<string, string>): string {
             <dt>关联节点</dt><dd>{{ detail.node_names?.join('、') || '无可见节点' }}</dd>
           </template>
           <dt>最近触发</dt>
-          <dd>{{ detail.last_firing_at ?? "无" }}</dd>
+          <dd>{{ detail.last_firing_at ? formatDateTime(detail.last_firing_at, detailTimezone) : "无" }}</dd>
         </dl>
 
         <section data-panel="disposal">
@@ -611,34 +670,73 @@ function labelText(labels: Record<string, string>): string {
               :key="note.id"
               data-field="note-item"
             >
-              {{ note.author_display }}：{{ note.body }}（{{ note.created_at }}）
+              {{ note.author_display }}：{{ note.body }}（{{ formatDateTime(note.created_at, detailTimezone) }}）
             </li>
           </ul>
           <p v-else>
             暂无备注
           </p>
+          <PaginationBar
+            :page="notePage"
+            :page-size="20"
+            :total="noteTotal"
+            name-prefix="note"
+            @prev="changeNotesPage(-1)"
+            @next="changeNotesPage(1)"
+          />
         </section>
 
         <h2>成员</h2>
-        <ul>
+        <ul v-if="members.length > 0">
           <li
             v-for="member in members"
             :key="member.id"
             data-field="member"
           >
-            {{ member.source_state }} · {{ member.severity }} · {{ member.starts_at_exact }}
+            {{ member.source_state }} · {{ member.severity }} · {{ formatDateTime(member.starts_at_exact, detailTimezone) }}
           </li>
         </ul>
+        <p
+          v-else
+          class="muted"
+        >
+          暂无源成员
+        </p>
+        <PaginationBar
+          :page="memberPage"
+          :page-size="20"
+          :total="memberTotal"
+          name-prefix="member"
+          @prev="changeMembersPage(-1)"
+          @next="changeMembersPage(1)"
+        />
         <h2>时间线</h2>
-        <ol>
+        <ol
+          v-if="timeline.length > 0"
+          class="timeline"
+        >
           <li
             v-for="item in timeline"
             :key="item.id"
             data-field="timeline"
           >
-            {{ item.seq }}. {{ item.action }} · {{ item.occurred_at }}
+            {{ item.seq }}. {{ item.action }} · {{ formatDateTime(item.occurred_at, detailTimezone) }}
           </li>
         </ol>
+        <p
+          v-else
+          class="muted"
+        >
+          暂无时间线记录
+        </p>
+        <PaginationBar
+          :page="timelinePage"
+          :page-size="20"
+          :total="timelineTotal"
+          name-prefix="timeline"
+          @prev="changeTimelinePage(-1)"
+          @next="changeTimelinePage(1)"
+        />
       </template>
     </section>
   </DetailDrawer>

@@ -186,16 +186,16 @@ async function load(): Promise<void> {
         :scope-id="scopeId"
         :window="reportWindow ?? { start: '', end: '' }"
       />
-      <section data-section="breakdown">
+      <section class="card" data-section="breakdown">
         <h3>多维下钻</h3>
         <label>
           聚合维度
           <select
             v-model="groupBy"
             data-field="group-by"
+            name="group-by"
             @change="load()"
           >
-            name="group-by"
             <option value="day,severity">时间 + 级别</option>
             <option value="day">时间</option>
             <option value="severity">级别</option>

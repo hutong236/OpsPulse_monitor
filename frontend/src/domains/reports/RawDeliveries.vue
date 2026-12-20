@@ -80,7 +80,7 @@ function loadMore(): void {
 </script>
 
 <template>
-  <section data-section="raw-deliveries">
+  <section class="card" data-section="raw-deliveries">
     <h2>原始投递明细</h2>
     <label>
       分桶

@@ -27,18 +27,24 @@ const cards = computed(() => [
     key: "resource_total",
     label: "接入资源",
     value: String(props.summary.resource_total),
+    sub: "资源监控",
+    tone: "",
     to: { path: "/resources", query: { scope_id: props.scopeId } },
   },
   {
     key: "health_rate",
     label: "健康率",
     value: healthRateText.value,
+    sub: "未知计入非健康",
+    tone: "ok",
     to: { path: "/resources", query: { scope_id: props.scopeId, status: "NORMAL" } },
   },
   {
     key: "avg_response_seconds",
     label: "平均响应",
     value: avgResponseText.value,
+    sub: "报表复盘",
+    tone: "",
     to: {
       path: "/reports",
       query: { scope_id: props.scopeId },
@@ -48,6 +54,8 @@ const cards = computed(() => [
     key: "active_total",
     label: "未恢复",
     value: String(props.summary.active_total),
+    sub: "含通知静默",
+    tone: "danger",
     to: {
       path: "/alerts",
       query: { scope_id: props.scopeId, lifecycle: "FIRING,PROCESSING" },
@@ -57,6 +65,8 @@ const cards = computed(() => [
     key: "muted_active",
     label: "静默中",
     value: String(props.summary.muted_active),
+    sub: "故障仍然存在",
+    tone: "",
     to: {
       path: "/alerts",
       query: {
@@ -70,6 +80,8 @@ const cards = computed(() => [
     key: "actionable_active",
     label: "需响应",
     value: String(props.summary.actionable_active),
+    sub: "活动且非静默",
+    tone: "warn",
     to: {
       path: "/alerts",
       query: {
@@ -83,6 +95,8 @@ const cards = computed(() => [
     key: "pending_archive",
     label: "待归档",
     value: String(props.summary.pending_archive),
+    sub: "已恢复未关闭",
+    tone: "",
     to: {
       path: "/alerts",
       query: { scope_id: props.scopeId, lifecycle: "RECOVERED" },
@@ -92,6 +106,8 @@ const cards = computed(() => [
     key: "closed_source_active",
     label: "源残留",
     value: String(props.summary.closed_source_active),
+    sub: "源仍活动风险",
+    tone: "danger",
     to: { path: "/alerts", query: { scope_id: props.scopeId, residual: "true" } },
   },
 ]);
@@ -100,21 +116,40 @@ const cards = computed(() => [
 <template>
   <section data-section="summary-cards">
     <h2>健康摘要</h2>
-    <ul data-list="cards">
+    <ul
+      class="metrics"
+      data-list="cards"
+    >
       <li
         v-for="card in cards"
         :key="card.key"
         :data-card="card.key"
+        class="metric-item"
       >
-        <router-link :to="card.to">
+        <router-link
+          class="metric"
+          :class="card.tone"
+          :to="card.to"
+        >
           <span
             data-field="card-label"
           >{{ card.label }}</span>
           <strong
             data-field="card-value"
           >{{ card.value }}</strong>
+          <small>{{ card.sub }}</small>
         </router-link>
       </li>
     </ul>
   </section>
 </template>
+
+<style scoped>
+.metric-item {
+  min-width: 0;
+}
+
+.metric strong {
+  font-variant-numeric: tabular-nums;
+}
+</style>
