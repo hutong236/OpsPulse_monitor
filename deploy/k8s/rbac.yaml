@@ -1,0 +1,48 @@
+# DD-07 Operator 专用最小权限。平台适配器（backend）不使用本 SA；
+# 它在目标命名空间需要自己的 ConfigMap get/update 与 CR create 权限，随部署形态单独授予。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opspulse-operator
+  namespace: opspulse
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspulse-operator
+  namespace: opspulse
+rules:
+  - apiGroups:
+      - opspulse.io
+    resources:
+      - promconfigwrites
+      - promconfigwrites/status
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+    verbs:
+      - get
+      - list
+      - create
+      - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspulse-operator
+  namespace: opspulse
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opspulse-operator
+subjects:
+  - kind: ServiceAccount
+    name: opspulse-operator
+    namespace: opspulse

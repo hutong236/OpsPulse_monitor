@@ -9,6 +9,7 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Protocol
 from uuid import UUID
 
 from app.core.failures import AppError
@@ -230,3 +231,52 @@ class FileAdapter:
             os.fsync(directory)
         finally:
             os.close(directory)
+
+
+class ConfigAdapter(Protocol):
+    """配置写入适配器的公共协议面：FileAdapter 与 K8sOperatorAdapter 均结构化满足。
+
+    file 后端操作受控目录上的文件；k8s 后端把同一语义映射到
+    ConfigMap `opspulse-config-<cluster_id>`（data 与 `opspulse.io/*` 注记），
+    规则内容写入经 PromConfigWrite CR 由 Operator 完成。
+    """
+
+    def resolve(self, relative: str) -> Path: ...
+
+    def writer(self, cluster_id: UUID) -> Iterator[None]: ...
+
+    def read_fence(self, cluster_id: UUID) -> int: ...
+
+    def write_revision(
+        self,
+        cluster_id: UUID,
+        revision: int,
+        content: bytes,
+        expected_fence: int,
+    ) -> int: ...
+
+    def stage_live(self, cluster_id: UUID, content: bytes) -> bytes: ...
+
+    def restore_live(self, cluster_id: UUID, previous: bytes) -> None: ...
+
+    def read_live(self, cluster_id: UUID) -> bytes: ...
+
+    def write_active(self, cluster_id: UUID, payload: dict[str, object]) -> None: ...
+
+    def rules_writer(self, cluster_id: UUID) -> Iterator[None]: ...
+
+    def read_rules_bytes(self, cluster_id: UUID) -> bytes: ...
+
+    def rules_hash(self, cluster_id: UUID) -> str: ...
+
+    def read_rules_fence(self, cluster_id: UUID) -> int: ...
+
+    def cas_rules(
+        self,
+        cluster_id: UUID,
+        content: bytes,
+        expected_fence: int,
+        expected_hash: str,
+    ) -> int: ...
+
+    def read_active(self, cluster_id: UUID) -> dict[str, object] | None: ...
