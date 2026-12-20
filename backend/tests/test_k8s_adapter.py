@@ -390,3 +390,91 @@ def test_make_adapter_builds_k8s_operator_adapter() -> None:
     adapter = make_adapter(settings)
     assert isinstance(adapter, K8sOperatorAdapter)
     assert adapter.namespace == "opspulse"
+
+
+class _TamperedStatusBackend(FakeOperatorBackend):
+    """Operator 误置 APPLIED 但 appliedSha256 与 spec 不符（评审 P2-2 补测）。"""
+
+    def _operator_apply(self, cr: dict[str, Any]) -> dict[str, Any]:
+        cr = super()._operator_apply(cr)
+        if cr["status"]["state"] == "APPLIED":
+            cr["status"] = {**cr["status"], "appliedSha256": "deadbeef" * 8}
+        return cr
+
+
+class _FenceDriftBackend(FakeOperatorBackend):
+    """Operator 递增 +2 跳过 expected+1（FENCE_DRIFT 补测）。"""
+
+    def _operator_apply(self, cr: dict[str, Any]) -> dict[str, Any]:
+        cr = super()._operator_apply(cr)
+        if cr["status"]["state"] == "APPLIED":
+            cm = self.configmaps[f"opspulse-config-{cr['spec']['clusterId']}"]
+            annotations = cm["metadata"]["annotations"]
+            annotations[FENCE_ANNOTATION] = str(int(annotations[FENCE_ANNOTATION]) + 1)
+        return cr
+
+
+class _VanishBackend(FakeOperatorBackend):
+    """CR 创建后消失（MISSING 补测）：POST 返回 PENDING 迫使适配器轮询，GET 404。"""
+
+    def request(
+        self, method: str, path: str, json_body: dict[str, Any] | None = None
+    ) -> tuple[int, Any]:
+        result = super().request(method, path, json_body)
+        if method == "POST" and path.startswith("/apis/opspulse.io/"):
+            status, body = result
+            body = {**body, "status": {"state": "PENDING"}}
+            return status, body
+        if method == "GET" and path.startswith("/apis/opspulse.io/") and self.crs:
+            return 404, {"reason": "NotFound"}
+        return result
+
+
+def test_cas_applied_digest_mismatch_is_unknown() -> None:
+    backend = _TamperedStatusBackend()
+    adapter = FakeTransportAdapter(backend)
+    cluster = uuid4()
+    _seed_configmap(backend, cluster, data={"rules": RULES.decode()})
+    with pytest.raises(AppError) as blocked:
+        adapter.cas_rules(cluster, RULES, 0, RULES_SHA)
+    assert blocked.value.status_code == 503
+    assert blocked.value.code == "UNKNOWN"
+    assert blocked.value.details["state"] == "APPLIED"
+
+
+def test_cas_fence_drift_is_unknown() -> None:
+    backend = _FenceDriftBackend()
+    adapter = FakeTransportAdapter(backend)
+    cluster = uuid4()
+    _seed_configmap(backend, cluster, data={"rules": RULES.decode()})
+    with pytest.raises(AppError) as blocked:
+        adapter.cas_rules(cluster, RULES, 0, RULES_SHA)
+    assert blocked.value.status_code == 503
+    assert blocked.value.code == "UNKNOWN"
+    assert blocked.value.details["state"] == "FENCE_DRIFT"
+
+
+def test_cas_missing_cr_is_unknown() -> None:
+    backend = _VanishBackend()
+    adapter = FakeTransportAdapter(backend)
+    cluster = uuid4()
+    _seed_configmap(backend, cluster, data={"rules": RULES.decode()})
+    with pytest.raises(AppError) as blocked:
+        adapter.cas_rules(cluster, RULES, 0, RULES_SHA)
+    assert blocked.value.status_code == 503
+    assert blocked.value.code == "UNKNOWN"
+    assert blocked.value.details["state"] == "MISSING"
+
+
+def test_transport_fault_is_service_unavailable() -> None:
+    # 真实传输故障：API server 端口不可达（非伪造层，覆盖 _request 的统一包装）。
+    adapter = K8sOperatorAdapter(
+        api_server="http://127.0.0.1:1",
+        token="bench",
+        namespace="opspulse",
+        timeout=0.2,
+    )
+    with pytest.raises(AppError) as blocked:
+        adapter.read_rules_bytes(uuid4())
+    assert blocked.value.status_code == 503
+    assert blocked.value.code == "SERVICE_UNAVAILABLE"

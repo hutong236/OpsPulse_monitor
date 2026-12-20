@@ -87,7 +87,9 @@ class KubeAPI:
         if response.status_code == 404:
             return None
         if response.status_code >= 400:
-            raise RuntimeError(f"k8s api {method} {path} -> {response.status_code}: {response.text[:200]}")
+            raise RuntimeError(
+                f"k8s api {method} {path} -> {response.status_code}: {response.text[:200]}"
+            )
         return response.json()
 
     def cr_url(self, namespace: str, name: str | None = None) -> str:
@@ -268,7 +270,10 @@ def reconcile(api: KubeAPI, namespace: str, cr: dict[str, Any]) -> None:
             },
         }
         api.request("PUT", api.cr_status_url(namespace, name), body)
-        print(f"operator: {name} -> APPLIED sha={actual_sha[:12]} rv={resource_version}", flush=True)
+        print(
+            f"operator: {name} -> APPLIED sha={actual_sha[:12]} rv={resource_version}",
+            flush=True,
+        )
     else:
         fail("MISMATCH", "readback hash mismatch", applied_sha=actual_sha)
 

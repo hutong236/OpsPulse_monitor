@@ -45,6 +45,11 @@ _OPEN = frozenset({"PENDING", "WRITING", "RELOADING", "VERIFYING", "UNKNOWN"})
 _TERMINAL = frozenset({"APPLIED", "FAILED", "UNKNOWN"})
 
 
+def _intake_is_unknown(code: str, written: bool) -> bool:
+    """k8s 适配器（UNKNOWN）与文件适配器（UNKNOWN_BLOCKED）的接缝归一。"""
+    return written or code in ("UNKNOWN_BLOCKED", "UNKNOWN")
+
+
 @dataclass
 class TargetPlan:
     prom_id: UUID
@@ -661,7 +666,7 @@ def _apply_target(
             fence = adapter.read_rules_fence(plan.prom_id)
         except AppError:
             observed = None
-        status = "UNKNOWN" if written or exc.code == "UNKNOWN_BLOCKED" else "FAILED"
+        status = "UNKNOWN" if _intake_is_unknown(exc.code, written) else "FAILED"
         _save_mark(
             engine,
             release_id=release_id,

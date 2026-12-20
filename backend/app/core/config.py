@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     prom_verify_attempts: int = Field(default=20, ge=1, le=60)
     prom_verify_interval_seconds: float = Field(default=0.5, ge=0, le=5)
     prom_config_backend: Literal["file", "k8s"] = "file"
+    k8s_verify_tls: bool = True
     k8s_namespace: str = "opspulse"
     k8s_api_server: str | None = None
     k8s_token: str | None = None

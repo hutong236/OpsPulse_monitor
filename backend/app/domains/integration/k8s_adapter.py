@@ -319,7 +319,9 @@ class K8sOperatorAdapter:
         """fence/hash CAS 命中后提交 PromConfigWrite CR，轮询 status 得出结论。
 
         fence 递增归属 Operator（读注记 +1 回写）。成功路径重读 ConfigMap 注记
-        并校验 new_fence == expected_fence + 1，防止并发提交造成的丢失更新；
+        并校验 new_fence == expected_fence + 1，防止并发提交造成的丢失更新。
+        边界：hash 以 sha 注记为权威（仅 Operator apply 同步）；注记过期而字节完好的
+        外部漂移会持续 CAS_REJECTED，直至下次 Operator apply；
         漂移按 UNKNOWN 阻断。MISMATCH/超时/APPLIED 摘要不符均抛
         AppError(503, "UNKNOWN", details={"state": ...})。
         """

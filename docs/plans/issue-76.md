@@ -33,4 +33,10 @@ Plan → 测试先行（单元）→ 实现（CRD/operator/adapter）→ k3s 实
 
 ## 复核记录
 
-- （实施后补）
+- 实现由独立编码代理完成（12 文件 +1548/-14，未越计划范围）；本代理逐文件亲验：lint/192 文件全绿、test_k8s_adapter 19 例与回归 38 例全绿、k3s 残留 CR 与集群状态核对一致。
+- **独立评审（PR #78 head 32d24d7）结论 changes_requested**：红线 2/3/5/8 PASS（默认行为零变化/并发幂等/兼容/证据真实性——集群 CR 独立核对吻合）；无 P0。
+- **P1-1 整改**：UNKNOWN 状态映射断链（release_service:664 只识别 UNKNOWN_BLOCKED，k8s 后端 MISMATCH/超时→FAILED 语义倒退）——抽 `_intake_is_unknown` 接缝归一并加单元测试。
+- **P1-2 整改**：K8sOperatorAdapter 默认 verify_tls=False（Bearer token 走不校验信道）——Settings 增 `k8s_verify_tls: bool = True` 工厂透传，与 operator 默认对齐。
+- **P2 整改**：①errors 注册 UNKNOWN 文案；②UNKNOWN 三源补测（APPLIED 摘要不符/FENCE_DRIFT/MISSING）+ 真实传输故障 SERVICE_UNAVAILABLE（不可达端口，非伪造层）；③cas_rules hash 注记权威边界注释；④RBAC 移除未用 watch；⑤operator _temp_pem 退出清理；⑥acceptance 证据文档 + README/DEVELOPMENT 同步；⑦`python -P` 与 E501 收尾。
+- **声明修正**：编码报告"真实适配器端到端"无法从集群残留复验——acceptance 文件如实修正为待复验，当前证据=verify 脚本全链 + 单元 24 例。
+- 整改后复跑：test_k8s_adapter 24 例（19+5）+ default_recipients 11 例全绿；make lint 全绿。遗留：resourceVersion CAS（接线主配置链前必须）、 Operator CR GC、真实适配器直连 e2e 复验——均已记录 acceptance/计划。
