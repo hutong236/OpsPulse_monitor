@@ -60,6 +60,7 @@ _MESSAGES = {
     "FENCE_REJECTED": "外部写入栅栏不匹配",
     "CAS_REJECTED": "外部制品哈希与预期不一致",
     "UNKNOWN_BLOCKED": "配置状态未知，已阻断写入",
+    "UNKNOWN": "外部写入结果未知，发布已阻断待人工裁决",
     "VERIFY_FAILED": "配置发布后核验失败",
     "TEMPLATE_REJECTED": "只允许受控指标模板",
     "PROMQL_REJECTED": "PromQL 未通过语法或安全校验",

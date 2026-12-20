@@ -162,6 +162,10 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 
 [计划](docs/plans/issue-75.md) 实现 ADR 登记 §12 批准语义：默认收件人梯子（FIRST_ONCALL→SECOND_OWNER→MANAGER→APP_OWNER 终点，取首个有合格当值成员的层级）、EVENT_RECOVERED 消费生成恢复通知（站内原收件人集合）与待归档通知（resource owner 缺省 APP_OWNER，仅站内）。生产入口 `plan_default/plan_recovery/consume_pending_intents`（worker tick 接入）；升级阈值、默认 ROUTES、真实外发边界不变。迁移 0021 扩意图状态枚举（expand-only，降级要求无新状态行）。测试 7 例真实 PG16（梯子回退/静音跳过/幂等/eligible 过滤/跨渠道去重）。回退：revert 提交 + 迁移降级（须无 CONSUMED/SKIPPED 行）。
 
+## S8-05 DD-07 K8s Operator 配置写入适配器（#76，不是生产完成）
+
+[计划](docs/plans/issue-76.md) 实现 ADR §12 批准语义：平台提交 CR `PromConfigWrite`（spec 含候选 sha256），Operator 持写权落 ConfigMap 并回读实际对象重算摘要（APPLIED/MISMATCH）；适配器 `K8sOperatorAdapter` 与 FileAdapter 同协议面，轮询 status，MISMATCH/超时/漂移→UNKNOWN(503) 阻断。零新依赖（httpx2 + SA token/kubeconfig）。settings `prom_config_backend: file|k8s` 默认 file——4 处实例化点经 `make_adapter` 回归零变化；k8s 后端下主配置发布链受控 503（不在 DD-07 协议面）。部署件 deploy/k8s/（CRD/RBAC/Deployment/operator.py，`python -P` 启动避免遮蔽标准库 operator）。本机 Kiri k3s 实测证据（含 MISMATCH 负例与恢复收敛）见 docs/acceptance/k8s-operator-验证-2026-12-20.md。回退：settings 回 file 即回到现状。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。

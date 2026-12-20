@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 import time
-from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,7 +15,7 @@ from app.core.config import Settings
 from app.core.failures import AppError
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
-from app.domains.integration.adapter import FileAdapter
+from app.domains.integration.adapter_factory import make_adapter
 from app.domains.integration.policy import (
     authorize_endpoint,
     authorize_instance,
@@ -548,7 +547,7 @@ def publish_integration(
     expected_revision: int,
     request_id: UUID,
 ) -> dict[str, Any]:
-    if not settings.prom_config_root:
+    if settings.prom_config_backend == "file" and not settings.prom_config_root:
         raise AppError(503, "SERVICE_UNAVAILABLE", "未配置受控配置目录")
     with engine.connect() as conn:
         current = get_cluster(conn, prom_id)
@@ -559,7 +558,7 @@ def publish_integration(
         engine, caller, "integration.manage", scopes[0], request_id, "integration.publish"
     )
     _require_scope(engine, caller, "release.manage", scopes[0], request_id, "integration.publish")
-    adapter = FileAdapter(Path(settings.prom_config_root))
+    adapter = make_adapter(settings)
     with engine.begin() as conn:
         locked = _locked_visible(conn, caller, prom_id)
         scopes = scope_ids(conn, prom_id)

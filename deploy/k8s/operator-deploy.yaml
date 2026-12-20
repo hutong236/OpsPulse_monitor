@@ -1,0 +1,38 @@
+# DD-07 Operator Deployment。镜像为占位（opspulse-operator:dev），
+# 本地验证不构建镜像：verify_k3s.sh 以本地进程运行 operator.py（经 kubectl proxy 认证）。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-operator
+  namespace: opspulse
+  labels:
+    app.kubernetes.io/name: opspulse-operator
+    app.kubernetes.io/part-of: opspulse
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opspulse-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opspulse-operator
+    spec:
+      serviceAccountName: opspulse-operator
+      containers:
+        - name: operator
+          image: opspulse-operator:dev
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-P", "/app/operator.py"]
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

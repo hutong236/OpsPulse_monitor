@@ -6,7 +6,6 @@ import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,7 +17,8 @@ from app.core.config import Settings
 from app.core.failures import AppError
 from app.domains.identity.authz import Principal, allows
 from app.domains.identity.repository import insert_audit
-from app.domains.integration.adapter import FileAdapter
+from app.domains.integration.adapter import ConfigAdapter
+from app.domains.integration.adapter_factory import make_adapter
 from app.domains.integration.policy import authorize_endpoint, parse_allowlist, parse_cidrs
 from app.domains.integration.probe import Probe, ProbeResponse
 from app.domains.rule import release_repository as store
@@ -43,6 +43,11 @@ before_apply: Callable[[UUID, UUID], None] | None = None
 
 _OPEN = frozenset({"PENDING", "WRITING", "RELOADING", "VERIFYING", "UNKNOWN"})
 _TERMINAL = frozenset({"APPLIED", "FAILED", "UNKNOWN"})
+
+
+def _intake_is_unknown(code: str, written: bool) -> bool:
+    """k8s 适配器（UNKNOWN）与文件适配器（UNKNOWN_BLOCKED）的接缝归一。"""
+    return written or code in ("UNKNOWN_BLOCKED", "UNKNOWN")
 
 
 @dataclass
@@ -162,9 +167,9 @@ def reconcile_release(
     prom_ids: list[UUID] | None,
     request_id: UUID,
 ) -> dict[str, Any]:
-    if not settings.prom_config_root:
+    if settings.prom_config_backend == "file" and not settings.prom_config_root:
         raise AppError(503, "SERVICE_UNAVAILABLE", "未配置受控配置目录")
-    adapter = FileAdapter(Path(settings.prom_config_root))
+    adapter = make_adapter(settings)
     with engine.connect() as conn:
         _visible_release_row(conn, caller, release_id)
         targets = store.list_targets(conn, release_id)
@@ -211,9 +216,9 @@ def reconcile_release(
 
 
 def reconcile_pending(engine: Engine, settings: Settings, probe: Probe) -> int:
-    if not settings.prom_config_root:
+    if settings.prom_config_backend == "file" and not settings.prom_config_root:
         return 0
-    adapter = FileAdapter(Path(settings.prom_config_root))
+    adapter = make_adapter(settings)
     with engine.connect() as conn:
         rows = store.open_targets(conn)
     handled = 0
@@ -250,9 +255,9 @@ def _release(
     release_type: str,
     action: str,
 ) -> dict[str, Any]:
-    if not settings.prom_config_root:
+    if settings.prom_config_backend == "file" and not settings.prom_config_root:
         raise AppError(503, "SERVICE_UNAVAILABLE", "未配置受控配置目录")
-    adapter = FileAdapter(Path(settings.prom_config_root))
+    adapter = make_adapter(settings)
     prom_ids = sorted(_version_prom_ids(engine, rule_id, version_id), key=str)
     # 咨询锁使用独立连接，避免占满 API 连接池后再开事务。
     lock_engine = _lock_engine(settings)
@@ -463,7 +468,7 @@ def _apply_target(
     engine: Engine,
     settings: Settings,
     probe: Probe,
-    adapter: FileAdapter,
+    adapter: ConfigAdapter,
     *,
     release_id: UUID,
     rule_id: UUID,
@@ -661,7 +666,7 @@ def _apply_target(
             fence = adapter.read_rules_fence(plan.prom_id)
         except AppError:
             observed = None
-        status = "UNKNOWN" if written or exc.code == "UNKNOWN_BLOCKED" else "FAILED"
+        status = "UNKNOWN" if _intake_is_unknown(exc.code, written) else "FAILED"
         _save_mark(
             engine,
             release_id=release_id,
@@ -734,7 +739,7 @@ def _reconcile_target(
     engine: Engine,
     settings: Settings,
     probe: Probe,
-    adapter: FileAdapter,
+    adapter: ConfigAdapter,
     target: dict[str, Any],
     *,
     actor_id: UUID | None,
