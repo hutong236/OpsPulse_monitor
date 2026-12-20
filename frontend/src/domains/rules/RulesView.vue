@@ -437,6 +437,7 @@ async function compare(): Promise<void> {
     <form
       v-if="canManage"
       data-form="rule-editor"
+      autocomplete="off"
       @submit.prevent="save"
     >
       <h2>{{ selectedId ? "编辑草稿" : "新建草稿" }}</h2>

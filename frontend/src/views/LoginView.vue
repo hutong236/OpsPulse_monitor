@@ -25,7 +25,9 @@ onMounted(async () => {
     const body = await api.request<components["schemas"]["CsrfModel"]>("/api/v1/auth/csrf");
     csrfToken.value = body.csrf_token;
   } catch (error) {
-    message.value = error instanceof ApiError ? error.message : "无法初始化登录";
+    message.value = error instanceof ApiError
+      ? error.message
+      : "无法初始化登录：请确认服务已启动并刷新页面重试。";
   }
 });
 
@@ -47,7 +49,9 @@ async function submit(): Promise<void> {
     const requested = safeInternalPath(route.query.return_to);
     await router.push(landingPath(session.snapshot, requested));
   } catch (error) {
-    message.value = error instanceof ApiError ? error.message : "登录失败";
+    message.value = error instanceof ApiError
+      ? error.message
+      : "登录失败：请检查用户名与口令后重试。";
   } finally {
     submitting.value = false;
   }

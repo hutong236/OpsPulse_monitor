@@ -124,8 +124,16 @@ onMounted(() => {
       :request-id="failure.requestId"
       :current-version="readCurrentVersion(failure.details)"
     />
+    <p
+      v-else-if="failure"
+      role="alert"
+      data-field="page-error"
+    >
+      {{ failure.message }} 请核对输入后重试；持续失败请检查服务状态。
+    </p>
     <form
       v-if="failure?.kind !== 'forbidden'"
+      autocomplete="off"
       @submit.prevent="createUser"
     >
       <label>
@@ -133,6 +141,8 @@ onMounted(() => {
         <input
           v-model="username"
           name="username"
+          autocomplete="off"
+          spellcheck="false"
           required
         >
       </label>

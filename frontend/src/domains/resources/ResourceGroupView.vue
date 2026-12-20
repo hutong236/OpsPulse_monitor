@@ -140,7 +140,7 @@ onMounted(() => {
           v-model="scopeId"
           data-field="group-scope-id"
           name="group-scope-id"
-          placeholder="scope uuid"
+          placeholder="scope uuid…"
         >
       </label>
       <button
@@ -171,7 +171,7 @@ onMounted(() => {
           v-model="form.resource_ids"
           data-field="group-members"
           name="group-members"
-          placeholder="逗号或空格分隔的资源 uuid"
+          placeholder="逗号或空格分隔的资源 uuid…"
         />
       </label>
       <button

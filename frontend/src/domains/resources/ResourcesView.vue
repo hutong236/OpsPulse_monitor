@@ -237,7 +237,7 @@ function rowHint(resource: Resource): string {
           v-model="groupFilter"
           data-field="group-filter"
           name="group-filter"
-          placeholder="分组 uuid"
+          placeholder="分组 uuid…"
           @change="onStatus"
         >
       </label>

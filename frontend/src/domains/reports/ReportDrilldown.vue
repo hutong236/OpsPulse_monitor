@@ -208,7 +208,9 @@ async function load(): Promise<void> {
         v-model="groupFilter"
         data-field="drill-group"
         name="drill-group"
-        placeholder="分组 uuid"
+        placeholder="分组 uuid…"
+        autocomplete="off"
+        spellcheck="false"
       >
     </label>
     <label>
@@ -217,7 +219,9 @@ async function load(): Promise<void> {
         v-model="resourceFilter"
         data-field="drill-resource"
         name="drill-resource"
-        placeholder="资源 uuid"
+        placeholder="资源 uuid…"
+        autocomplete="off"
+        spellcheck="false"
       >
     </label>
     <p

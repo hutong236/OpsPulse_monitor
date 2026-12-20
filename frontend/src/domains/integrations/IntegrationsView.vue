@@ -502,6 +502,7 @@ onMounted(() => {
         <input
           v-model="queryEndpoint"
           name="query_endpoint"
+          type="url"
           autocomplete="off"
           required
         >
@@ -692,6 +693,7 @@ onMounted(() => {
           <input
             v-model="amEndpoint"
             name="am_endpoint"
+            type="url"
             autocomplete="off"
             required
           >

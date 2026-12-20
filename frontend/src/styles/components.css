@@ -4,6 +4,9 @@
 .app-shell {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .sidebar {
@@ -12,6 +15,7 @@
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--nav);
@@ -743,6 +747,7 @@ tr:last-child td {
   width: 100%;
   max-height: 90vh;
   overflow: auto;
+  overscroll-behavior: contain;
   background: #fff;
   border-radius: 12px;
   padding: 16px 20px 20px;
@@ -758,16 +763,18 @@ tr:last-child td {
   position: fixed;
   inset: 0 0 0 auto;
   height: 100vh;
+  height: 100dvh;
   width: min(590px, 96vw);
   background: #fff;
   border: 0;
   box-shadow: -10px 0 35px #203a5833;
   display: flex;
   flex-direction: column;
-  padding: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
   max-width: none;
   max-height: none;
   overflow: visible;
+  overscroll-behavior: contain;
 }
 
 .drawer-panel::backdrop {
@@ -800,6 +807,7 @@ tr:last-child td {
   overflow-wrap: anywhere;
   padding: 18px 20px;
   overflow: auto;
+  overscroll-behavior: contain;
   flex: 1;
 }
 

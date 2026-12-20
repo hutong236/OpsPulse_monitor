@@ -423,7 +423,7 @@ function applyView(key: string): void {
           v-model="createdFrom"
           data-field="created-from"
           name="created-from"
-          placeholder="ISO-8601"
+          placeholder="如 2026-01-01T00:00:00Z…"
           @change="onFilter"
         >
       </label>
@@ -433,7 +433,7 @@ function applyView(key: string): void {
           v-model="createdTo"
           data-field="created-to"
           name="created-to"
-          placeholder="ISO-8601"
+          placeholder="如 2026-01-01T00:00:00Z…"
           @change="onFilter"
         >
       </label>

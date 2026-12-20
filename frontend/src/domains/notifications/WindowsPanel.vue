@@ -175,7 +175,7 @@ onMounted(() => run(() => load(page.value)));
       <label>资源 ID<input
         v-model="resource"
         :disabled="all"
-        placeholder="可选"
+        placeholder="可选…"
       ></label>
       <label><input
         v-model="all"

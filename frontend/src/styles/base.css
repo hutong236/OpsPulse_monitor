@@ -12,6 +12,15 @@
 
 body {
   margin: 0;
+  /* 点击高亮交由 :focus-visible/:active 反馈，默认高亮与设计不符 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 桌面精确指针下抑制整页橡皮筋与滚动链 */
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
 }
 
 p {
@@ -33,6 +42,13 @@ h3 {
   margin: 0.75rem 0 0.4rem;
 }
 
+/* 标题断行优化：避免孤字尾行 */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
 a {
   color: var(--blue);
 }
@@ -47,6 +63,14 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+/* 交互元素消除移动端双击缩放延迟 */
+button,
+a,
+select,
+[role="button"] {
+  touch-action: manipulation;
 }
 
 button:disabled {

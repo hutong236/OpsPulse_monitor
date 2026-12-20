@@ -116,6 +116,7 @@ onMounted(() => {
     <h1>操作审计</h1>
     <form
       data-form="audit-filters"
+      autocomplete="off"
       @submit.prevent="onFilter"
     >
       <label>
@@ -161,7 +162,7 @@ onMounted(() => {
           data-field="filter-action-prefix"
           name="action_prefix"
           autocomplete="off"
-          placeholder="如 rule."
+          placeholder="如 rule.…"
           @change="onFilter"
         >
       </label>
@@ -172,7 +173,7 @@ onMounted(() => {
           data-field="filter-request-id"
           name="request_id"
           autocomplete="off"
-          placeholder="uuid"
+          placeholder="uuid…"
           @change="onFilter"
         >
       </label>
