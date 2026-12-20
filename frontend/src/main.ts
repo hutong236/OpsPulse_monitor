@@ -6,7 +6,9 @@ import { safeInternalPath } from "./app/guards";
 import { createAppRouter } from "./app/router";
 import { createApiClient } from "./api/client";
 import { apiClientKey } from "./api/keys";
+import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/components.css";
 import { createRemoteSessionSource, useSessionStore } from "./stores/session";
 
 const app = createApp(App);

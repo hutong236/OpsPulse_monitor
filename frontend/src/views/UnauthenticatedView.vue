@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useRoute } from "vue-router";
+import { RouterLink, useRoute } from "vue-router";
 
 import { safeInternalPath } from "../app/guards";
 import UnauthenticatedState from "../components/UnauthenticatedState.vue";
@@ -16,6 +16,11 @@ const loginHref = computed(() =>
 </script>
 
 <template>
-  <UnauthenticatedState :return-to="returnTo" />
-  <a :href="loginHref">前往登录</a>
+  <UnauthenticatedState
+    :return-to="returnTo"
+    as-page
+  />
+  <p>
+    <RouterLink :to="loginHref">前往登录</RouterLink>
+  </p>
 </template>

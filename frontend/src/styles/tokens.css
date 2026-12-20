@@ -1,0 +1,49 @@
+/* 设计令牌：来源为原型的 :root（2026-12-20 对比度修正版，对照表见 docs/design/06 §4.1）。 */
+:root {
+  color-scheme: light;
+
+  /* 品牌与语义色 */
+  --nav: #14283d;
+  --blue: #2563b8;
+  --line: #e2e9f1;
+  --muted: #5f7080;
+
+  /* 焦点环：浅色面用深蓝，深色侧栏内用亮蓝 */
+  --focus-light: #2563b8;
+  --focus-dark: #8bbcf5;
+
+  /* 徽标（pill）语义色 */
+  --pill-bg: #eef2f6;
+  --pill-text: #50677c;
+  --pill-red-bg: #fce8e9;
+  --pill-red-text: #b23239;
+  --pill-orange-bg: #fff0d9;
+  --pill-orange-text: #9c5e0a;
+  --pill-yellow-bg: #fff6d9;
+  --pill-yellow-text: #8e6c0c;
+  --pill-green-bg: #e0f4ed;
+  --pill-green-text: #137b61;
+  --pill-blue-bg: #e8f0fb;
+  --pill-blue-text: #275e9d;
+  --pill-gray-bg: #edf1f5;
+  --pill-gray-text: #5c6b80;
+
+  /* 控件边界 */
+  --input-border: #7690a6;
+  --input-placeholder: #6f7787;
+
+  /* 状态色 */
+  --ok: #16866b;
+  --warn: #b77917;
+  --danger: #b83f42;
+  --danger-border: #c9777f;
+  --info-bg: #f0f5fc;
+  --info-border: #d8e5f4;
+  --info-text: #426180;
+  --error-bg: #fff2f1;
+  --error-border: #edc2c2;
+  --error-text: #a43b3d;
+
+  /* 字体 */
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}

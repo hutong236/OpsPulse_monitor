@@ -20,7 +20,15 @@ const canRegister = computed(() => {
     g.permission === "alert.manual" && user.grants.some(r =>
       r.scope === g.scope && r.permission === "alert.read"));
 });
+const inboxAllowed = computed(() => {
+  const user = session.snapshot;
+  return user.status === "authenticated" && user.grants.some(g =>
+    g.permission === "inbox.read" && user.grants.some(a =>
+      a.permission === "alert.read" && a.scope === g.scope));
+});
 const links = computed(() => visibleModuleRoutes(session.snapshot));
+const opsLinks = computed(() => links.value.filter((item) => !item.path.startsWith("/settings")));
+const adminLinks = computed(() => links.value.filter((item) => item.path.startsWith("/settings")));
 
 async function logout(): Promise<void> {
   try {
@@ -38,40 +46,89 @@ async function logout(): Promise<void> {
 
 <template>
   <div class="app-shell">
-    <header class="topbar">
-      <p class="brand">
-        OpsPulse Monitor
-      </p>
-      <p>工程骨架</p>
-      <p class="session">
-        {{ sessionLabel }}
-      </p>
-      <RouterLink
-        v-if="canRegister"
-        to="/alerts?manual=1"
-      >新增告警</RouterLink>
-      <InboxBadge />
-      <GlobalRefresh />
-      <button
-        v-if="session.snapshot.status === 'authenticated'"
-        type="button"
-        data-action="logout"
-        @click="logout"
+    <a
+      class="skip-link"
+      href="#main"
+    >跳到主内容</a>
+    <aside class="sidebar">
+      <div class="brand">
+        <div
+          class="logo"
+          aria-hidden="true"
+        >
+          OP
+        </div>
+        <div>
+          <b>OpsPulse Monitor</b>
+          <small>统一监控告警平台</small>
+        </div>
+      </div>
+      <nav
+        class="sidebody"
+        aria-label="主导航"
       >
-        退出
-      </button>
-    </header>
-    <div class="body">
-      <nav aria-label="主导航">
-        <p>菜单按当前会话的权限显示。服务端仍会单独校验。</p>
-        <RouterLink to="/">概览</RouterLink>
-        <RouterLink
-          v-for="item in links"
-          :key="item.name"
-          :to="item.path"
-        >{{ item.title }}</RouterLink>
+        <template v-if="opsLinks.length > 0">
+          <p class="navlabel">
+            运维工作空间
+          </p>
+          <template
+            v-for="item in opsLinks"
+            :key="item.name"
+          >
+            <InboxBadge v-if="item.name === 'inbox' && inboxAllowed" />
+            <RouterLink
+              v-else
+              class="navitem"
+              :to="item.path"
+            >{{ item.title }}</RouterLink>
+          </template>
+        </template>
+        <template v-if="adminLinks.length > 0">
+          <p class="navlabel">
+            管理与审计
+          </p>
+          <RouterLink
+            v-for="item in adminLinks"
+            :key="item.name"
+            class="navitem"
+            :to="item.path"
+          >{{ item.title }}</RouterLink>
+        </template>
       </nav>
-      <main>
+      <p class="sidefoot">
+        菜单按会话权限显示。服务端仍会单独校验。
+      </p>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <p class="topbar-title">
+          统一监控告警平台
+        </p>
+        <p class="session">
+          {{ sessionLabel }}
+        </p>
+        <div class="topbar-actions">
+          <RouterLink
+            v-if="canRegister"
+            class="btn primary"
+            to="/alerts?manual=1"
+          >新增告警</RouterLink>
+          <GlobalRefresh />
+          <button
+            v-if="session.snapshot.status === 'authenticated'"
+            type="button"
+            class="btn"
+            data-action="logout"
+            @click="logout"
+          >
+            退出
+          </button>
+        </div>
+      </header>
+      <main
+        id="main"
+        class="content"
+      >
         <slot />
       </main>
     </div>

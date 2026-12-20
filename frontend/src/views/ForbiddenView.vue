@@ -3,5 +3,5 @@ import ForbiddenState from "../components/ForbiddenState.vue";
 </script>
 
 <template>
-  <ForbiddenState />
+  <ForbiddenState as-page />
 </template>
