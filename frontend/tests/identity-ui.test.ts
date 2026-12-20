@@ -7,6 +7,7 @@ import { createApiClient } from "../src/api/client";
 import { apiClientKey } from "../src/api/keys";
 import { createAppRouter } from "../src/app/router";
 import { visibleModuleRoutes } from "../src/app/navigation";
+import App from "../src/App.vue";
 import RolesView from "../src/domains/admin/RolesView.vue";
 import UsersView from "../src/domains/admin/UsersView.vue";
 import { createRemoteSessionSource, useSessionStore, type SessionState } from "../src/stores/session";
@@ -338,5 +339,222 @@ describe("role scope editor", () => {
     await flushPromises();
 
     expect(saved).toEqual([{ scope_ids: [scopeA] }]);
+  });
+});
+
+describe("scope management", () => {
+  const SCOPE_A = "00000000-0000-4000-8000-0000000000a1";
+  const SCOPE_B = "00000000-0000-4000-8000-0000000000b2";
+
+  interface ScopeItem {
+    id: string;
+    code: string;
+    name: string;
+    kind: string;
+    enabled: boolean;
+    version: number;
+  }
+
+  function json(body: unknown, status: number): Response {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  function rolesPage() {
+    return {
+      items: [
+        {
+          id: "00000000-0000-4000-8000-0000000000aa",
+          code: "duty",
+          name: "值班员",
+          system: true,
+          permission_codes: ["alert.read"],
+          scope_ids: [],
+          version: 1,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      as_of: "2026-12-20T00:00:00Z",
+      business_timezone: "Asia/Shanghai",
+    };
+  }
+
+  function scopesPage(scopes: ScopeItem[]) {
+    return {
+      items: scopes,
+      total: scopes.length,
+      page: 1,
+      page_size: 100,
+      as_of: "2026-12-20T00:00:00Z",
+      business_timezone: "Asia/Shanghai",
+    };
+  }
+
+  interface PatchRecord {
+    ifMatch: string | null;
+    body: Record<string, unknown>;
+  }
+
+  function scopeFetch(
+    scopes: ScopeItem[],
+    patches: PatchRecord[],
+    failure?: { status: number; body: Record<string, unknown> },
+  ) {
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "PATCH") {
+        patches.push({
+          ifMatch: new Headers(init?.headers).get("If-Match"),
+          body: JSON.parse(String(init?.body)),
+        });
+        if (failure) return json(failure.body, failure.status);
+        const scopeId = url.split("/").pop() ?? "";
+        const scope = scopes.find((item) => item.id === scopeId);
+        if (!scope) return json({ message: "not found" }, 404);
+        if (typeof patches.at(-1)?.body.name === "string") {
+          scope.name = String(patches.at(-1)?.body.name);
+        }
+        if (typeof patches.at(-1)?.body.enabled === "boolean") {
+          scope.enabled = Boolean(patches.at(-1)?.body.enabled);
+        }
+        scope.version += 1;
+        return json(scope, 200);
+      }
+      if (url.includes("/admin/roles")) return json(rolesPage(), 200);
+      if (url.includes("/admin/scopes")) return json(scopesPage(scopes), 200);
+      return json({ message: `unexpected ${url}` }, 500);
+    });
+  }
+
+  async function mountRoles(fetchImpl: ReturnType<typeof scopeFetch>) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "管理员",
+      grants: [],
+      globalPermissions: ["role.manage"],
+      csrfToken: "csrf-token",
+    };
+    const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl });
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      getSession: () => session.snapshot,
+    });
+    await router.push("/settings/roles");
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+    return { wrapper };
+  }
+
+  function initialScopes(): ScopeItem[] {
+    return [
+      { id: SCOPE_A, code: "scopea", name: "范围A", kind: "BUSINESS", enabled: true, version: 1 },
+      { id: SCOPE_B, code: "scopeb", name: "范围B", kind: "BUSINESS", enabled: false, version: 1 },
+    ];
+  }
+
+  it("renders scope status and action buttons, disabling checkboxes of stopped scopes", async () => {
+    const { wrapper } = await mountRoles(scopeFetch(initialScopes(), []));
+
+    const rowA = wrapper.get(`[data-scope-id="${SCOPE_A}"]`);
+    expect(rowA.get('[data-field="scope-status"]').text()).toBe("启用");
+    expect(rowA.get('[data-action="scope-toggle"]').text()).toBe("停用");
+    const rowB = wrapper.get(`[data-scope-id="${SCOPE_B}"]`);
+    expect(rowB.get('[data-field="scope-status"]').text()).toBe("已停用");
+    expect(rowB.get('[data-action="scope-toggle"]').text()).toBe("启用");
+
+    const boxes = wrapper.findAll("input[type='checkbox']");
+    expect(boxes).toHaveLength(2);
+    expect((boxes[0]?.element as HTMLInputElement | undefined)?.disabled).toBe(false);
+    expect((boxes[1]?.element as HTMLInputElement | undefined)?.disabled).toBe(true);
+  });
+
+  it("renames a scope through the confirm dialog with prefilled name", async () => {
+    const scopes = initialScopes();
+    const patches: PatchRecord[] = [];
+    const { wrapper } = await mountRoles(scopeFetch(scopes, patches));
+
+    await wrapper.get(`[data-scope-id="${SCOPE_A}"] [data-action="scope-rename"]`).trigger("click");
+    await flushPromises();
+    const nameInput = wrapper.get('[data-field="confirm-name"]');
+    expect((nameInput.element as HTMLInputElement).value).toBe("范围A");
+    await nameInput.setValue("范围A新");
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
+
+    expect(patches).toEqual([{ ifMatch: "1", body: { name: "范围A新" } }]);
+    expect(wrapper.find('[data-form="confirm"]').exists()).toBe(false);
+    const rowA = wrapper.get(`[data-scope-id="${SCOPE_A}"]`);
+    expect(rowA.get('[data-field="scope-name"]').text()).toContain("范围A新");
+  });
+
+  it("disables an enabled scope through the danger confirm dialog", async () => {
+    const scopes = initialScopes();
+    const patches: PatchRecord[] = [];
+    const { wrapper } = await mountRoles(scopeFetch(scopes, patches));
+
+    await wrapper.get(`[data-scope-id="${SCOPE_A}"] [data-action="scope-toggle"]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-action="confirm-accept"]').text()).toBe("停用");
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
+
+    expect(patches).toEqual([{ ifMatch: "1", body: { enabled: false } }]);
+    expect(
+      wrapper.get(`[data-scope-id="${SCOPE_A}"] [data-field="scope-status"]`).text(),
+    ).toBe("已停用");
+  });
+
+  it("keeps conflict state with current version when patch hits version conflict", async () => {
+    const patches: PatchRecord[] = [];
+    const { wrapper } = await mountRoles(
+      scopeFetch(initialScopes(), patches, {
+        status: 409,
+        body: {
+          code: "VERSION_CONFLICT",
+          message: "资源版本冲突",
+          request_id: REQUEST_ID,
+          details: { current_version: 4 },
+        },
+      }),
+    );
+
+    await wrapper.get(`[data-scope-id="${SCOPE_A}"] [data-action="scope-rename"]`).trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-field="confirm-name"]').setValue("范围A新");
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
+
+    expect(patches).toHaveLength(1);
+    expect(wrapper.get('[data-state="conflict"]').text()).toContain("4");
+  });
+
+  it("shows the reference guard message when disable is rejected", async () => {
+    const patches: PatchRecord[] = [];
+    const { wrapper } = await mountRoles(
+      scopeFetch(initialScopes(), patches, {
+        status: 409,
+        body: {
+          code: "INVALID_STATE",
+          message: "范围仍被角色引用",
+          request_id: REQUEST_ID,
+          details: {},
+        },
+      }),
+    );
+
+    await wrapper.get(`[data-scope-id="${SCOPE_A}"] [data-action="scope-toggle"]`).trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
+
+    expect(patches).toHaveLength(1);
+    expect(wrapper.text()).toContain("范围仍被角色引用");
   });
 });
