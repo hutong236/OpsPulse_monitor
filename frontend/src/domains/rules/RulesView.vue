@@ -498,7 +498,6 @@ async function compare(): Promise<void> {
       </template>
       <template v-if="mode === 'COMPOUND'">
         <p data-field="compound-hint">
-          name="compound-hint"
           组合条件按同一资源（instance）取 AND；2–4 个子句。动态基线属 V1.1，暂未提供。
         </p>
         <div

@@ -415,9 +415,19 @@ describe("alert center", () => {
     expect(wrapper.get("[data-field=note-item]").text()).toContain("已确认等待源恢复");
 
     // 5. Close with reason & description (version 5 -> 6), source residual remains visible
+    // 关闭为不可逆操作：先弹确认，取消不发送请求，确认后才提交
     await wrapper.get("[data-field=close-reason-select]").setValue("KNOWN_ISSUE");
     await wrapper.get("[data-field=close-description]").setValue("转工单持续跟进");
     await wrapper.get("[data-form=close]").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find('[data-form="confirm"]').exists()).toBe(true);
+    await wrapper.get('[data-action="confirm-cancel"]').trigger("click");
+    await flushPromises();
+    expect(requests.filter((r) => r.url.endsWith("/close")).length).toBe(0);
+
+    await wrapper.get("[data-form=close]").trigger("submit");
+    await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
     await flushPromises();
     expect(wrapper.get("[data-field=version]").text().trim()).toBe("6");
     expect(wrapper.get("[data-badge=source-residual]").text()).toContain("关闭后源仍触发");

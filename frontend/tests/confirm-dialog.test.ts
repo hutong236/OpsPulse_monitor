@@ -68,6 +68,8 @@ describe("confirm dialog", () => {
     });
     await flushPromises();
     await nextTick();
+    // 动态字段的 name 按字段 key 绑定（原缺陷：缺 : 绑定，反引号作为字面量输出）
+    expect(wrapper.get('[data-field="confirm-reason"]').attributes("name")).toBe("confirm-reason");
     // 必填字段为空时提交被拦下
     await wrapper.get('[data-form="confirm"]').trigger("submit");
     await flushPromises();
