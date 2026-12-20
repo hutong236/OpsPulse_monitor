@@ -102,6 +102,8 @@ describe("channels ui", () => {
     await wrapper.find('[data-field="test-contact"]').setValue(CONTACT);
     await wrapper.find('[data-action="test-send"]').trigger("click");
     await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
 
     expect(bodies).toEqual([{ expected_epoch: 1, test_contact_id: CONTACT }]);
     expect(wrapper.find('[data-field="test-result"]').text()).toContain(JOB);
@@ -127,6 +129,8 @@ describe("channels ui", () => {
     await selectFeishu(wrapper);
     await wrapper.find('[data-field="test-contact"]').setValue(CONTACT);
     await wrapper.find('[data-action="test-send"]').trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
     await flushPromises();
     expect(wrapper.text()).toContain("渠道已停用，不能测试发送");
   });

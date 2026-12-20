@@ -186,6 +186,8 @@ describe("maintenance view", () => {
     await flushPromises();
     await wrapper.find('[data-action="end"]').trigger("click");
     await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
     expect(wrapper.find('[data-field="notice"]').text()).toContain("结束完成");
     expect(wrapper.find('[data-badge="target-state"]').text()).toContain("已解除");
   });

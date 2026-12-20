@@ -35,8 +35,9 @@ watch([() => session.snapshot, () => refresh.tick, () => route.path], async (_, 
   <RouterLink
     v-if="allowed"
     to="/inbox"
+    class="navitem"
     data-unread
   >
-    未读消息 {{ count ?? '—' }}
+    消息中心<i class="nav-count">{{ count ?? "—" }}</i>
   </RouterLink>
 </template>

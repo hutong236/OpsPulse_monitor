@@ -190,6 +190,8 @@ describe("prometheus integration page", () => {
     const publish = wrapper.findAll("button").find((button) => button.text() === "发布并核验");
     await publish?.trigger("click");
     await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
     const posted = calls.find((call) => call.url.endsWith("/publish"));
     expect(posted?.body).toEqual({ expected_epoch: 3, expected_revision: 0 });
     expect(posted?.match).toBe("4");
@@ -285,6 +287,8 @@ describe("alertmanager integration page", () => {
     expect(wrapper.text()).toContain("RECEIVED");
     const rotate = wrapper.findAll("button").find((button) => button.text() === "轮换 token");
     await rotate?.trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
     await flushPromises();
     expect(wrapper.get("[data-testid='token-once']").text()).toContain("shown-once-token");
     const posted = calls.find((call) => call.url.endsWith("/rotate-token"));

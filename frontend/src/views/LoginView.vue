@@ -65,6 +65,7 @@ async function submit(): Promise<void> {
           v-model="username"
           name="username"
           autocomplete="username"
+          spellcheck="false"
           required
         >
       </label>
@@ -82,7 +83,7 @@ async function submit(): Promise<void> {
         type="submit"
         :disabled="submitting"
       >
-        登录
+        {{ submitting ? "登录中…" : "登录" }}
       </button>
     </form>
     <p

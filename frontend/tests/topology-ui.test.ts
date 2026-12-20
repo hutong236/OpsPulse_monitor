@@ -217,6 +217,8 @@ describe("topology ui", () => {
     ]);
     await wrapper.find(`[data-action="remove-edge-${EDGE}"]`).trigger("click");
     await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
     const edgeDelete = fetchMock.mock.calls.find(
       ([input, init]) =>
         String(input).includes(`/edges/${EDGE}`) && (init?.method ?? "GET") === "DELETE",
@@ -224,6 +226,8 @@ describe("topology ui", () => {
     expect(edgeDelete).toBeTruthy();
     expect(new Headers(edgeDelete?.[1]?.headers as HeadersInit).get("If-Match")).toBe("1");
     await wrapper.find('[data-action="delete-graph"]').trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
     await flushPromises();
     const graphDelete = fetchMock.mock.calls.find(
       ([input, init]) =>

@@ -51,12 +51,13 @@ function onInterval(event: Event): void {
       :disabled="refresh.inflight"
       @click="refresh.request()"
     >
-      {{ refresh.inflight ? "刷新中" : "刷新数据" }}
+      {{ refresh.inflight ? "刷新中…" : "刷新数据" }}
     </button>
     <label>
       自动刷新
       <select
         data-field="refresh-interval"
+        name="refresh-interval"
         :value="String(refresh.intervalSeconds)"
         @change="onInterval"
       >

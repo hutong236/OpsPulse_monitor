@@ -5,6 +5,8 @@ import { useRoute, useRouter } from "vue-router";
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -42,6 +44,7 @@ const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const refresh = useRefreshStore();
+const confirm = useConfirm();
 const detail = ref<Detail | null>(null);
 const annotations = ref<Annotation | null>(null);
 const members = ref<MemberPage["items"]>([]);
@@ -160,6 +163,12 @@ async function runMutation(fn: () => Promise<void>): Promise<void> {
 
 async function onRecover() {
   if (!api || !detail.value) return;
+  const values = await confirm.ask({
+    title: "确认恢复",
+    message: "将把该人工告警置为已恢复；自动告警必须由源端 resolved 驱动恢复。",
+    confirmLabel: "确认恢复",
+  });
+  if (!values) return;
   const id = detail.value.id;
   await runMutation(async () => {
     detail.value = await api.request<Detail>(`/api/v1/alerts/${id}/recover`, {
@@ -613,4 +622,5 @@ function labelText(labels: Record<string, string>): string {
       </ol>
     </template>
   </section>
+  <ConfirmDialog />
 </template>

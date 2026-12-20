@@ -5,13 +5,18 @@ import { ApiError, readCurrentVersion } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConflictState from "../../components/ConflictState.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { useConfirm } from "../../composables/useConfirm";
+import { useSessionStore } from "../../stores/session";
 
 type UserPage = components["schemas"]["UserPage"];
 type User = components["schemas"]["UserModel"];
 
 const api = inject(apiClientKey, null);
+const session = useSessionStore();
+const confirm = useConfirm();
 const users = ref<User[]>([]);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
@@ -55,11 +60,22 @@ async function createUser(): Promise<void> {
 
 async function disable(user: User): Promise<void> {
   if (!api) return;
+  const self = session.snapshot.status === "authenticated" && session.snapshot.userId === user.id;
+  const values = await confirm.ask({
+    title: "禁用用户",
+    message: `将禁用「${user.display_name}」。禁用会立即吊销该用户的全部会话。${
+      self ? "注意：这是当前登录账号自身。" : ""
+    }`,
+    confirmLabel: "禁用",
+    danger: true,
+    fields: [{ key: "reason", label: "禁用原因", required: true, initial: "管理员禁用" }],
+  });
+  if (!values) return;
   try {
     await api.request(`/api/v1/admin/users/${user.id}/disable`, {
       method: "POST",
       headers: { "If-Match": String(user.version) },
-      body: { reason: "管理员禁用" },
+      body: { reason: (values.reason ?? "").trim() },
     });
     await load();
   } catch (error) {
@@ -140,4 +156,5 @@ onMounted(() => {
       </li>
     </ul>
   </section>
+  <ConfirmDialog />
 </template>

@@ -137,6 +137,8 @@ describe("resource group view", () => {
     const deleteNow = wrapper.find(`[data-action="delete-${GROUP_ID}"]`);
     await deleteNow.trigger("click");
     await flushPromises();
+    await wrapper.get('[data-form="confirm"]').trigger("submit");
+    await flushPromises();
     expect(wrapper.find('[data-field="notice"]').text()).toContain("已删除");
   });
 });

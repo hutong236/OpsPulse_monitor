@@ -4,6 +4,8 @@ import { useRoute } from "vue-router";
 import WindowsPanel from "./WindowsPanel.vue";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
 type Schema = components["schemas"];
@@ -47,6 +49,17 @@ async function policyAction(action: "validate" | "enable" | "disable"): Promise<
       policyNotice.value = result.can_enable ? "可启用。" : "存在未决问题，暂不能启用。";
       return;
     }
+    const label = action === "enable" ? "启用" : "停用";
+    const values = await confirm.ask({
+      title: `${label}通知策略`,
+      message:
+        action === "enable"
+          ? "启用后按当前路由策略投递通知，请确认预检已通过。"
+          : "停用后该业务域的告警通知将不再投递，仅保留站内消息。",
+      confirmLabel: label,
+      danger: action === "disable",
+    });
+    if (!values) return;
     policy.value = await api.request(`/api/v1/notification-policies/${policy.value.id}/${action}`, {
       method: "POST",
     });
@@ -61,6 +74,7 @@ const roles = ["FIRST_ONCALL","SECOND_OWNER","MANAGER","APP_OWNER"] as const;
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
 const route = useRoute();
+const confirm = useConfirm();
 const mode = computed(() => route.name);
 const scopes = computed(() => {
   const user = session.snapshot;
@@ -143,6 +157,12 @@ watch(kind,()=>{
 // FR-NOTIFY-06 测试发送（设计 02:133）：显式联系人 + 当前 epoch；Idempotency-Key 显式传入。
 async function sendTest(){
   if (!api || busy.value || !testContact.value.trim()) return;
+  const values = await confirm.ask({
+    title: "发送测试通知",
+    message: "将向所选联系人发送一次显式测试投递，用于验证渠道配置。",
+    confirmLabel: "发送",
+  });
+  if (!values) return;
   busy.value=true;
   error.value="";
   testResult.value="";
@@ -441,6 +461,7 @@ async function save(){
       </fieldset>
     </form>
   </section>
+  <ConfirmDialog />
 </template>
 <style scoped>
 fieldset { padding:1rem; margin-top:1rem; }

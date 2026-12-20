@@ -22,6 +22,7 @@
 | S6 | [#22](https://github.com/hutong236/OpsPulse_monitor/issues/22)、[#23](https://github.com/hutong236/OpsPulse_monitor/issues/23)、[#24](https://github.com/hutong236/OpsPulse_monitor/issues/24)、[#25](https://github.com/hutong236/OpsPulse_monitor/issues/25) | 工作台、报表、拓扑P0、41 P0及前置P1实际验收 |
 | S7 | [#26](https://github.com/hutong236/OpsPulse_monitor/issues/26)、[#27](https://github.com/hutong236/OpsPulse_monitor/issues/27)、[#28](https://github.com/hutong236/OpsPulse_monitor/issues/28)、[#29](https://github.com/hutong236/OpsPulse_monitor/issues/29)、[#30](https://github.com/hutong236/OpsPulse_monitor/issues/30)、[#31](https://github.com/hutong236/OpsPulse_monitor/issues/31) | 维护、分组、报表、规则/拓扑/路由增强、完整审计日志 |
 | S8 | [#32](https://github.com/hutong236/OpsPulse_monitor/issues/32)、[#33](https://github.com/hutong236/OpsPulse_monitor/issues/33)、[#34](https://github.com/hutong236/OpsPulse_monitor/issues/34)、[#75](https://github.com/hutong236/OpsPulse_monitor/issues/75)（S8-04 DD-05 实现）、[#76](https://github.com/hutong236/OpsPulse_monitor/issues/76)（S8-05 DD-07 Operator 适配器） | 系统配置、P2、DD-05/DD-07 批准语义实现、容量安全灾备及生产评审 |
+| S9 | [#82](https://github.com/hutong236/OpsPulse_monitor/issues/82)（S9-01 界面基线对齐，主FR数量0） | 前端令牌/布局/交互契约落实：侧栏布局、确认弹窗、分页、URL回写、时间时区、抽屉与向导化；不占FR，不以设计代替验收 |
 
 ~~~mermaid
 flowchart TD
@@ -38,6 +39,7 @@ flowchart TD
   N --> P["S8 #32-33 配置/P2"]
   P --> Q["#34 发布评审"]
   G --> Q
+  M --> R["S9 #82 界面基线对齐"]
 ~~~
 
 图为阶段关键链，实际依赖以Issue及BACKLOG为准；#24可在其S4/S1依赖完成后与S5/S6其他任务并行准备，仍在S6主验收。

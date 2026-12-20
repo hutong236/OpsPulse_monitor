@@ -422,9 +422,15 @@ describe("rules page", () => {
     expect(wrapper.get("[data-field='release-target']").attributes("data-status")).toBe("UNKNOWN");
     await wrapper.get("[data-action='publish-rule']").trigger("click");
     await flushPromises();
+    await wrapper.get("[data-form='confirm']").trigger("submit");
+    await flushPromises();
     await wrapper.get("[data-action='rollback-rule']").trigger("click");
     await flushPromises();
+    await wrapper.get("[data-form='confirm']").trigger("submit");
+    await flushPromises();
     await wrapper.get("[data-action='reconcile-release']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-form='confirm']").trigger("submit");
     await flushPromises();
     expect(calls.some((call) => call.includes("/publish"))).toBe(true);
     expect(calls.some((call) => call.includes("/rollback"))).toBe(true);
@@ -487,7 +493,11 @@ describe("rules page", () => {
     await flushPromises();
     await wrapper.get("[data-action='publish-rule']").trigger("click");
     await flushPromises();
+    await wrapper.get("[data-form='confirm']").trigger("submit");
+    await flushPromises();
     await wrapper.get("[data-action='publish-rule']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-form='confirm']").trigger("submit");
     await flushPromises();
     expect(matches).toEqual(["2", "3"]);
   });

@@ -6,7 +6,9 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
 type MaintenanceWindow = components["schemas"]["MaintenanceWindow"];
@@ -15,6 +17,7 @@ type MaintenancePreview = components["schemas"]["MaintenancePreview"];
 const api = inject(apiClientKey, null);
 const route = useRoute();
 const session = useSessionStore();
+const confirm = useConfirm();
 
 function firstGrantedScope(): string {
   const snapshot = session.snapshot;
@@ -179,6 +182,13 @@ async function retryWindow(): Promise<void> {
 
 async function endWindow(): Promise<void> {
   if (!api || !detail.value) return;
+  const values = await confirm.ask({
+    title: "结束维护窗口",
+    message: "将提前结束本次维护并删除对应 Silence；在途告警不会被自动恢复。",
+    confirmLabel: "结束维护",
+    danger: true,
+  });
+  if (!values) return;
   const windowId = detail.value.id;
   detailFailure.value = "";
   try {
@@ -423,4 +433,5 @@ onMounted(() => {
       </button>
     </div>
   </section>
+  <ConfirmDialog />
 </template>
