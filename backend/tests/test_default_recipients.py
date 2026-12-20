@@ -389,3 +389,42 @@ def test_consume_pending_intents_mixed_types(bench):
     assert _intent_status(engine, created, "EVENT_CREATED") == "CONSUMED"
     assert _intent_status(engine, recovered, "EVENT_RECOVERED") == "CONSUMED"
     assert delivery.consume_pending_intents(engine) == 0
+
+
+def test_recovery_jobs_delivered_on_recovered_event(bench):
+    """评审后真实链修复：RECOVERY/ARCHIVE 任务在 RECOVERED 事件上放行投递，
+    INITIAL 任务同场景取消（恢复竞态既有语义）。"""
+    engine, scope, users = bench["engine"], bench["scope_a"], bench["users"]
+    _groups(engine, scope, users, {"FIRST_ONCALL": ["fo"], "APP_OWNER": ["app"]})
+    event = _create_event(bench)
+    assert delivery.plan_default(engine, event) is True
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE alert_events SET lifecycle_status='RECOVERED', "
+                "resolved_at=clock_timestamp() WHERE id=:e"
+            ),
+            {"e": event},
+        )
+        enqueue_intent(
+            conn,
+            scope_id=scope,
+            event_id=event,
+            intent_type="EVENT_RECOVERED",
+            severity="P3",
+            lifecycle_status="RECOVERED",
+            source_still_firing=False,
+            dedupe_key=f"recovered-test:{event}",
+            payload={"event_id": str(event)},
+        )
+    assert delivery.plan_recovery(engine, event) is True
+    delivery.process(engine)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT stage,status FROM notification_jobs WHERE event_id=:e ORDER BY stage"),
+            {"e": event},
+        ).all()
+    by_stage = {row.stage: row.status for row in rows}
+    assert by_stage["RECOVERY"] == "SENT"
+    assert by_stage["ARCHIVE"] == "SENT"
+    assert by_stage["INITIAL"] == "CANCELLED"

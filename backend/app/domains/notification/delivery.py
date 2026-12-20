@@ -421,7 +421,12 @@ def start(engine: Engine, job: Lease) -> bool:
             {"id": row.event_id},
         ).one()
         inbox = row.channel_kind == "INBOX"
-        if event.lifecycle_status not in ("FIRING", "PROCESSING"):
+        if row.stage in ("RECOVERY", "ARCHIVE"):
+            # DD-05：恢复/待归档任务恰在事件 RECOVERED 后创建，生命周期不符才取消。
+            if event.lifecycle_status != "RECOVERED":
+                _transition(conn, job.id, "CANCELLED")
+                return False
+        elif event.lifecycle_status not in ("FIRING", "PROCESSING"):
             _transition(conn, job.id, "CANCELLED")
             return False
         if event.notification_muted and not inbox:
