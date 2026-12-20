@@ -30,6 +30,7 @@ const resourceOptions = ref<{ id: string; name: string }[]>([]);
 const bindingDraft = ref<string[]>([]);
 const editingNodeId = ref("");
 const message = ref("");
+const busy = ref(false);
 
 const nodeList = computed<readonly TopologyNode[]>(() => props.snapshot.nodes);
 
@@ -43,7 +44,8 @@ async function call(
   body: unknown,
   version?: number,
 ): Promise<boolean> {
-  if (!api) return false;
+  if (!api || busy.value) return false;
+  busy.value = true;
   try {
     await api.request(path, {
       method,
@@ -57,6 +59,8 @@ async function call(
   } catch (error) {
     message.value = error instanceof ApiError ? error.message : "操作失败";
     return false;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -190,6 +194,7 @@ async function saveBinding(): Promise<void> {
       <button
         type="submit"
         data-action="add-node"
+        :disabled="busy"
       >
         新增节点
       </button>
@@ -239,6 +244,7 @@ async function saveBinding(): Promise<void> {
       <button
         type="submit"
         data-action="add-edge"
+        :disabled="busy"
       >
         新增依赖（起点 → 终点）
       </button>
@@ -262,6 +268,7 @@ async function saveBinding(): Promise<void> {
     <button
       type="button"
       data-action="delete-graph"
+      :disabled="busy"
       @click="removeGraph"
     >
       删除本拓扑图
@@ -308,6 +315,7 @@ async function saveBinding(): Promise<void> {
           <button
             type="button"
             data-action="save-binding"
+            :disabled="busy"
             @click="saveBinding"
           >
             保存绑定

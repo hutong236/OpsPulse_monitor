@@ -119,3 +119,12 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 接入向导：按响应 checks[]（当前 config_epoch）渲染四步核验进度（连通性/映射/发布/采集 up），补齐 mapping/publish/scrape_up 三个核验入口按钮；Query API 有未保存修改时禁用全部核验与发布并显示 callout；状态区 aria-live。
 - 详情子表：成员/时间线/备注拆分为独立分页 fetch（page/page_size），各挂 PaginationBar；成员/时间线/备注/最近触发时间统一 Intl 渲染并按业务时区；空态文案补齐。
 - 测试更新：接入页连通检查按钮文案断言改为「核验 连通性」。门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。
+
+### PR3b（2026-12-20，分支 issue/82-pr3-pages 续）
+
+- 12 个未逐行评审文件（拓扑 4、报表 4、维护窗口、系统配置、运行状态、资源分组）按同一份指南补审，结论：
+  - role="alert" 全部位于动态错误节点，合法；无 autofocus/<img>/toLocaleString 残留；tablewrap/name/时间格式已在 PR2b 覆盖。
+  - 修复一项：GraphEditor 全部写操作（加节点/加边/删边/删图/保存绑定）补 busy 单飞并禁用按钮，消除双击重复提交。
+  - 核验通过项：SystemSettingsView 已有 saving/impactBusy；MaintenanceView 创建走「预览影响→确认创建」两步且带 creating 标记；ReportCards 空态由父级负责；DependencyGraph 图节点键盘可达（tabindex + Enter/Space）；NodeDrawer 为页内 aside 面板（拓扑页布局内嵌，非模态，与告警详情模态抽屉职责不同，维持现状并记录）。
+- 门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。
+- 至此 S9-01 三个阶段 PR 的实现范围全部完成；Issue 保持 open，最终验收前不关闭。
