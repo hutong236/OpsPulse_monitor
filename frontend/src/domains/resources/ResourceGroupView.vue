@@ -9,6 +9,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
 
@@ -29,6 +30,7 @@ function firstGrantedScope(): string {
 }
 
 const scopeId = ref(String(route.query.scope_id ?? firstGrantedScope()));
+useQueryWriteback({ scope_id: scopeId });
 const groups = ref<Group[]>([]);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
@@ -198,6 +200,7 @@ onMounted(() => {
     </p>
     <p
       v-if="notice"
+      role="status"
       data-field="notice"
     >
       {{ notice }}
@@ -226,7 +229,9 @@ onMounted(() => {
           :data-group="group.id"
         >
           <td>{{ group.name }}</td>
-          <td>{{ group.member_count }}</td>
+          <td class="tnum">
+            {{ group.member_count }}
+          </td>
           <td>{{ formatDateTime(group.created_at) }}</td>
           <td>
             <button

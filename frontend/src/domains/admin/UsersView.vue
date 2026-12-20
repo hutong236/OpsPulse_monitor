@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError, readCurrentVersion } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -10,6 +11,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 
 type UserPage = components["schemas"]["UserPage"];
@@ -27,6 +29,11 @@ const failure = ref<ApiError | null>(null);
 const username = ref("");
 const displayName = ref("");
 const password = ref("");
+const busy = ref(false);
+const route = useRoute();
+const requestedPage = Number(route?.query.page);
+if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
+useQueryWriteback({ page });
 
 async function load(): Promise<void> {
   if (!api) return;
@@ -49,7 +56,8 @@ function changePage(next: number): void {
 }
 
 async function createUser(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     await api.request("/api/v1/admin/users", {
       method: "POST",
@@ -67,6 +75,8 @@ async function createUser(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -83,6 +93,7 @@ async function disable(user: User): Promise<void> {
     fields: [{ key: "reason", label: "禁用原因", required: true, initial: "管理员禁用" }],
   });
   if (!values) return;
+  busy.value = true;
   try {
     await api.request(`/api/v1/admin/users/${user.id}/disable`, {
       method: "POST",
@@ -92,6 +103,8 @@ async function disable(user: User): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -141,7 +154,10 @@ onMounted(() => {
           required
         >
       </label>
-      <button type="submit">
+      <button
+        type="submit"
+        :disabled="busy"
+      >
         创建用户
       </button>
     </form>
@@ -164,6 +180,7 @@ onMounted(() => {
         <button
           v-if="user.enabled"
           type="button"
+          :disabled="busy"
           @click="disable(user)"
         >
           禁用

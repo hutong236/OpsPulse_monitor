@@ -6,6 +6,8 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 
 type Schema = components["schemas"];
@@ -20,6 +22,7 @@ const policy = ref<{
   can_enable?: boolean;
 } | null>(null);
 const policyNotice = ref("");
+const policyBusy = ref(false);
 
 async function loadPolicy(): Promise<void> {
   // 只读加载：不在此创建草稿（空路由策略违背"无收件人不显示就绪"语义）。
@@ -36,7 +39,8 @@ async function loadPolicy(): Promise<void> {
 }
 
 async function policyAction(action: "validate" | "enable" | "disable"): Promise<void> {
-  if (!api || !policy.value) return;
+  if (!api || !policy.value || policyBusy.value) return;
+  policyBusy.value = true;
   policyNotice.value = "";
   try {
     if (action === "validate") {
@@ -66,6 +70,8 @@ async function policyAction(action: "validate" | "enable" | "disable"): Promise<
     policyNotice.value = action === "enable" ? "策略已启用。" : "策略已停用。";
   } catch (error) {
     policyNotice.value = error instanceof Error ? error.message : "操作失败";
+  } finally {
+    policyBusy.value = false;
   }
 }
 
@@ -83,6 +89,7 @@ const scopes = computed(() => {
   return user.grants.filter(g=>g.permission===code).map(g=>g.scope);
 });
 const scope=ref("");
+useQueryWriteback({ scope_id: scope });
 const page=ref(1);
 const contacts=ref<Schema["ContactsPage"]|null>(null);
 const channels=ref<readonly Channel[]>([]);
@@ -101,12 +108,20 @@ const epoch=ref(0);
 const selected=ref<Contact["roles"][number][]>([]);
 const refs=ref<Record<string,string>>({});
 let sequence=0;
+// 联系人/渠道表单快照：与当前输入不一致即视为有未保存修改
+const formSnapshot=ref("");
+function formStateJson():string{
+  return JSON.stringify([user.value, selected.value, refs.value, enabled.value]);
+}
+const formDirty=computed(() => formSnapshot.value !== "" && formSnapshot.value !== formStateJson());
+useUnsavedGuard(formDirty);
 function edit(contact?:Contact){
   user.value=contact?.user_id??"";
   selected.value=[...contact?.roles??[]];
   refs.value={...contact?.endpoint_refs};
   epoch.value=contact?.config_epoch??0;
   enabled.value=contact?.enabled??false;
+  formSnapshot.value=formStateJson();
 }
 function selectChannel(){
   const channel=channels.value.find(c=>c.kind===kind.value);
@@ -298,6 +313,7 @@ async function save(){
           <button
             type="button"
             data-action="policy-validate"
+            :disabled="policyBusy"
             @click="policyAction('validate')"
           >
             预检
@@ -306,7 +322,7 @@ async function save(){
             v-if="policy && !policy.enabled"
             type="button"
             data-action="policy-enable"
-            :disabled="policy.latest_number == null"
+            :disabled="policyBusy || policy.latest_number == null"
             @click="policyAction('enable')"
           >
             启用
@@ -315,6 +331,7 @@ async function save(){
             v-if="policy && policy.enabled"
             type="button"
             data-action="policy-disable"
+            :disabled="policyBusy"
             @click="policyAction('disable')"
           >
             停用
@@ -333,6 +350,7 @@ async function save(){
         </ul>
         <p
           v-if="policyNotice"
+          role="status"
           data-field="policy-notice"
         >
           {{ policyNotice }}
@@ -398,6 +416,7 @@ async function save(){
           </button>
           <p
             v-if="testResult"
+            role="status"
             data-field="test-result"
           >
             测试任务已创建：{{ testResult }}

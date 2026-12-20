@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -8,6 +9,8 @@ import EmptyState from "../../components/EmptyState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 
 type RulePage = components["schemas"]["RulePage"];
@@ -25,6 +28,10 @@ const confirm = useConfirm();
 const items = ref<Rule[]>([]);
 const total = ref(0);
 const page = ref(1);
+const route = useRoute();
+const requestedPage = Number(route.query.page);
+if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
+useQueryWriteback({ page });
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const selectedId = ref("");
@@ -59,6 +66,7 @@ const canPromql = computed(() => hasPermission("rule.promql"));
 const canRelease = computed(() => hasPermission("release.manage"));
 const release = ref<Release | null>(null);
 const rollbackVersion = ref("");
+const busy = ref(false);
 
 function hasPermission(permission: string): boolean {
   if (session.snapshot.status !== "authenticated") return false;
@@ -127,6 +135,18 @@ function previewBody(): Record<string, unknown> {
   return body;
 }
 
+// 编辑器状态快照：与当前表单不一致即视为有未保存修改
+function editorStateJson(): string {
+  return JSON.stringify([
+    scopeId.value, name.value, mode.value, metric.value, operator.value, threshold.value,
+    expr.value, conditions.value, forSeconds.value, severity.value, enabled.value,
+    promIds.value, resourceIds.value, labels.value, annotations.value,
+  ]);
+}
+const editorSnapshot = ref("");
+const editorDirty = computed(() => editorSnapshot.value !== "" && editorSnapshot.value !== editorStateJson());
+useUnsavedGuard(editorDirty);
+
 async function selectRule(rule: Rule): Promise<void> {
   selectedId.value = rule.id;
   matchVersion.value = rule.version;
@@ -151,6 +171,7 @@ async function selectRule(rule: Rule): Promise<void> {
   resourceIds.value = rule.resource_ids.join(",");
   labels.value = { ...rule.labels };
   annotations.value = { ...rule.annotations };
+  editorSnapshot.value = editorStateJson();
   preview.value = null;
   diffText.value = "";
   if (!api) return;
@@ -173,7 +194,8 @@ async function selectRule(rule: Rule): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     let savedId = selectedId.value;
     if (selectedId.value) {
@@ -202,11 +224,14 @@ async function save(): Promise<void> {
     }
   } catch (error) {
     failure.value = error instanceof ApiError ? error : null;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function runPreview(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     preview.value = await api.request<RulePreview>("/api/v1/rules/preview", {
       method: "POST",
@@ -217,6 +242,8 @@ async function runPreview(): Promise<void> {
   } catch (error) {
     preview.value = null;
     failure.value = error instanceof ApiError ? error : null;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -240,7 +267,7 @@ async function refreshMatch(ruleId: string): Promise<void> {
 }
 
 async function publishRule(): Promise<void> {
-  if (!api || !selectedId.value) return;
+  if (!api || !selectedId.value || busy.value) return;
   const current = items.value.find((item) => item.id === selectedId.value);
   if (!current) return;
   const values = await confirm.ask({
@@ -250,6 +277,7 @@ async function publishRule(): Promise<void> {
     danger: true,
   });
   if (!values) return;
+  busy.value = true;
   try {
     release.value = await api.request<Release>(`/api/v1/rules/${current.id}/publish`, {
       method: "POST",
@@ -267,11 +295,13 @@ async function publishRule(): Promise<void> {
   } catch (error) {
     showFailure(error);
     await refreshMatch(current.id);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function rollbackRule(): Promise<void> {
-  if (!api || !selectedId.value || !rollbackVersion.value) return;
+  if (!api || !selectedId.value || !rollbackVersion.value || busy.value) return;
   const values = await confirm.ask({
     title: "回滚规则",
     message: "将把已生效版本切换为所选历史版本，并逐目标核验。",
@@ -279,6 +309,7 @@ async function rollbackRule(): Promise<void> {
     danger: true,
   });
   if (!values) return;
+  busy.value = true;
   try {
     release.value = await api.request<Release>(`/api/v1/rules/${selectedId.value}/rollback`, {
       method: "POST",
@@ -293,17 +324,20 @@ async function rollbackRule(): Promise<void> {
   } catch (error) {
     showFailure(error);
     await refreshMatch(selectedId.value);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function reconcileRelease(): Promise<void> {
-  if (!api || !release.value) return;
+  if (!api || !release.value || busy.value) return;
   const values = await confirm.ask({
     title: "对账 UNKNOWN 目标",
     message: "将对 UNKNOWN 状态的目标重新核验外部实际状态。",
     confirmLabel: "对账",
   });
   if (!values) return;
+  busy.value = true;
   try {
     release.value = await api.request<Release>(`/api/v1/releases/${release.value.id}/reconcile`, {
       method: "POST",
@@ -313,11 +347,14 @@ async function reconcileRelease(): Promise<void> {
     failure.value = null;
   } catch (error) {
     showFailure(error);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function compare(): Promise<void> {
-  if (!api || !selectedId.value || !leftVersion.value || !rightVersion.value) return;
+  if (!api || busy.value || !selectedId.value || !leftVersion.value || !rightVersion.value) return;
+  busy.value = true;
   try {
     const params = new URLSearchParams({ left: leftVersion.value, right: rightVersion.value });
     const body = await api.request<RuleDiff>(
@@ -329,6 +366,8 @@ async function compare(): Promise<void> {
     failure.value = null;
   } catch (error) {
     failure.value = error instanceof ApiError ? error : null;
+  } finally {
+    busy.value = false;
   }
 }
 </script>
@@ -638,12 +677,14 @@ async function compare(): Promise<void> {
       <button
         type="submit"
         data-action="save-rule"
+        :disabled="busy"
       >
         保存草稿
       </button>
       <button
         type="button"
         data-action="preview-rule"
+        :disabled="busy"
         @click="runPreview"
       >
         预览
@@ -654,7 +695,10 @@ async function compare(): Promise<void> {
       data-panel="preview"
     >
       <h2>预览</h2>
-      <p data-field="sample-state">
+      <p
+        role="status"
+        data-field="sample-state"
+      >
         {{ preview.sample_state }}
       </p>
       <p data-field="preview-hash">
@@ -724,6 +768,7 @@ async function compare(): Promise<void> {
       <button
         type="button"
         data-action="compare-versions"
+        :disabled="busy"
         @click="compare"
       >
         对比
@@ -739,6 +784,7 @@ async function compare(): Promise<void> {
       <button
         type="button"
         data-action="publish-rule"
+        :disabled="busy"
         @click="publishRule"
       >
         发布已保存版本
@@ -762,7 +808,7 @@ async function compare(): Promise<void> {
       <button
         type="button"
         data-action="rollback-rule"
-        :disabled="!rollbackVersion"
+        :disabled="busy"
         @click="rollbackRule"
       >
         回滚
@@ -771,12 +817,14 @@ async function compare(): Promise<void> {
         v-if="release && release.targets.some((target) => target.status === 'UNKNOWN')"
         type="button"
         data-action="reconcile-release"
+        :disabled="busy"
         @click="reconcileRelease"
       >
         对账 UNKNOWN
       </button>
       <p
         v-if="release"
+        role="status"
         data-field="release-status"
       >
         {{ release.release_type }} {{ release.status }}

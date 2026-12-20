@@ -42,3 +42,26 @@ export function useListQuery(
 
   return { syncFromQuery, syncToQuery };
 }
+
+/**
+ * 单向回写：状态变化时合并进当前 query（保留同页其他参数，replace 不产生历史项）。
+ * 适合 scope/图/分页等轻量状态；初始值仍由视图自行从 query 读取。
+ * 默认值省略：空串与 page=1 不写入。
+ */
+export function useQueryWriteback(
+  fields: Readonly<Record<string, Ref<string | number>>>,
+): void {
+  const route = useRoute();
+  const router = useRouter();
+  // 无 router 环境（部分组件级测试）跳过同步
+  if (!route || !router) return;
+  for (const [key, target] of Object.entries(fields)) {
+    watch(target, () => {
+      const query: Record<string, string> = { ...(route.query as Record<string, string>) };
+      const value = String(target.value);
+      if (value === "" || (value === "1" && key.includes("page"))) delete query[key];
+      else query[key] = value;
+      void router.replace({ query });
+    });
+  }
+}

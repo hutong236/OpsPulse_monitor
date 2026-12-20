@@ -50,6 +50,7 @@ const query = useListQuery(
     search,
     status,
     environment,
+    group_id: groupFilter,
     page,
   },
   { numberKeys: ["page"] },

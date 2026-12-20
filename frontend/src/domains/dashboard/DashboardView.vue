@@ -13,6 +13,7 @@ import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { formatDateTime } from "../../lib/format";
 
 type Summary = components["schemas"]["DashboardSummary"];
@@ -33,6 +34,9 @@ const scopes = computed<string[]>(() => {
     .filter((grant) => grant.permission === "dashboard.read")
     .map((grant) => grant.scope);
 });
+
+// 范围变更回写 URL，刷新/分享后可还原
+useQueryWriteback({ scope_id: scopeId });
 
 onMounted(() => {
   const requested = route.query.scope_id;

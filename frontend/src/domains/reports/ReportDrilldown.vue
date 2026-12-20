@@ -7,6 +7,7 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import { useQueryWriteback } from "../../composables/useListQuery";
 
 type DrillPage = components["schemas"]["ReportDrillPage"];
 type DrillItem = components["schemas"]["ReportDrillItem"];
@@ -57,6 +58,9 @@ const loaded = ref(false);
 const failure = ref<string | null>(null);
 let controller: AbortController | null = null;
 
+// 筛选与分页回写 URL，刷新/分享后可还原
+useQueryWriteback({ metric, severity, reason, group: groupFilter, resource: resourceFilter, page });
+
 onMounted(() => {
   const metricQuery = route.query.metric;
   if (typeof metricQuery === "string" && metricQuery in METRIC_LABEL) metric.value = metricQuery;
@@ -64,6 +68,14 @@ onMounted(() => {
   if (typeof reasonQuery === "string" && REASONS.some((item) => item.value === reasonQuery)) {
     reason.value = reasonQuery;
   }
+  const severityQuery = route.query.severity;
+  if (typeof severityQuery === "string") severity.value = severityQuery;
+  const groupQuery = route.query.group;
+  if (typeof groupQuery === "string") groupFilter.value = groupQuery;
+  const resourceQuery = route.query.resource;
+  if (typeof resourceQuery === "string") resourceFilter.value = resourceQuery;
+  const requestedPage = Number(route.query.page);
+  if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
   void load();
 });
 

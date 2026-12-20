@@ -565,7 +565,11 @@ it("requires a target and sends a key for manual registration", async () => {
   await wrapper.get('[data-action="manual"]').trigger("click");
   await flushPromises();
   await wrapper.get('[data-field="manual-title"]').setValue("Gateway");
-  expect(wrapper.get('[data-action="register"]').attributes("disabled")).toBeDefined();
+  // 提交按钮在请求发起前保持可用（WIG）；无目标时提交被守卫拦截，不发请求
+  expect(wrapper.get('[data-action="register"]').attributes("disabled")).toBeUndefined();
+  await wrapper.get("form[data-manual]").trigger("submit");
+  await flushPromises();
+  expect(keys.length).toBe(0);
   await wrapper.get('[data-field="manual-node"]').setValue(true);
   for(let i=0;i<2;i++){
     await wrapper.get("form[data-manual]").trigger("submit");
@@ -630,7 +634,8 @@ it("rejects empty mute targets and displays isolated preview", async () => {
     if(String(input).includes("notification-windows")) return json({items:[],total:0});
     return json({issues:[],routes:{},delivery_enabled:false});
   }),"/settings/notifications",["alert.read","policy.manage"]);
-  expect(wrapper.get('[data-action="create-window"]').attributes("disabled")).toBeDefined();
+  // 提交按钮不因表单校验前置置灰（WIG）；空目标提交由守卫拦截
+  expect(wrapper.get('[data-action="create-window"]').attributes("disabled")).toBeUndefined();
   await wrapper.get('[data-field="preview-event"]').setValue(EVENT);
   await wrapper.get('[data-action="preview-stages"]').trigger("click");
   await flushPromises();

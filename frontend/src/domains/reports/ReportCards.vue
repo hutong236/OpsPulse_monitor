@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { components } from "../../api/generated/openapi";
+import { formatDuration, formatPercent } from "../../lib/format";
 
 type Report = components["schemas"]["AlertReport"];
 
@@ -10,19 +11,6 @@ const props = defineProps<{
   scopeId: string;
   window: { start: string; end: string };
 }>();
-
-function percent(rate: number | null | undefined): string {
-  if (rate == null) return "暂无数据";
-  return `${Math.round(rate * 10000) / 100}%`;
-}
-
-function duration(seconds: number | null | undefined): string {
-  if (seconds == null) return "暂无样本";
-  const minutes = seconds / 60;
-  if (minutes < 60) return `${Math.round(minutes)} 分钟`;
-  if (minutes < 60 * 48) return `${(minutes / 60).toFixed(1)} 小时`;
-  return `${(minutes / 60 / 24).toFixed(1)} 天`;
-}
 
 // FR-RPT-06：原因未知（UNKNOWN）对应后端 close_reason IS NULL 的关闭事件。
 const REASON_LABEL: Record<string, string> = {
@@ -63,28 +51,28 @@ const cards = computed(() => [
     key: "completion_rate",
     label: "同批完成率",
     hint: `当日创建 ${props.report.cohort_closed} ÷ ${props.report.created_count}`,
-    value: percent(props.report.completion_rate),
+    value: formatPercent(props.report.completion_rate),
     metric: "cohort_closed",
   },
   {
     key: "compression_rate",
     label: "投递压缩率",
     hint: `${props.report.new_event_raw_count} 自动 ÷ ${props.report.raw_firing_count} firing`,
-    value: percent(props.report.compression_rate),
+    value: formatPercent(props.report.compression_rate),
     metric: "",
   },
   {
     key: "high_created_ratio",
     label: "P1/P2 占比",
     hint: `创建时高等级 ${props.report.high_created_count} ÷ ${props.report.created_count}`,
-    value: percent(props.report.high_created_ratio),
+    value: formatPercent(props.report.high_created_ratio),
     metric: "created",
   },
   {
     key: "avg_recovery_seconds",
     label: "平均恢复时长",
     hint: recoveryHint.value,
-    value: duration(props.report.recovery?.avg_seconds),
+    value: formatDuration(props.report.recovery?.avg_seconds),
     metric: "",
   },
 ]);

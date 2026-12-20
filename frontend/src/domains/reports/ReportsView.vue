@@ -9,6 +9,7 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -51,6 +52,9 @@ function cellValue(key: Record<string, unknown>, column: string): string {
 }
 const day = ref("");
 let controller: AbortController | null = null;
+
+// 范围/口径变更回写 URL，刷新/分享后可还原
+useQueryWriteback({ scope_id: scopeId, day, group_by: groupBy });
 
 const scopes = computed<string[]>(() => {
   if (session.snapshot.status !== "authenticated") return [];
@@ -238,7 +242,9 @@ async function load(): Promise<void> {
                 >
                   {{ cellValue(row.key, column.key) }}
                 </td>
-                <td>{{ row.created }}</td>
+                <td class="tnum">
+                  {{ row.created }}
+                </td>
               </tr>
             </tbody>
           </table>

@@ -223,7 +223,7 @@ async function register() {
           <button
             type="submit"
             data-action="register"
-            :disabled="!valid || busy"
+            :disabled="busy"
           >
             提交登记
           </button>

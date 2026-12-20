@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
 
@@ -10,6 +15,7 @@ type WindowInfo = Schema["WindowInfo"];
 const props = defineProps<{ scope: string }>();
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
+const confirm = useConfirm();
 const allowed = computed(() => session.snapshot.status === "authenticated" &&
   session.snapshot.grants.some(g => g.permission === "alert.read" && g.scope === props.scope));
 const start = ref("");
@@ -19,6 +25,10 @@ const severity = ref<Schema["WindowMatchers"]["severity"] | "">("");
 const all = ref(false);
 const selected = ref<WindowInfo|null>(null);
 const page = ref(1);
+const route = useRoute();
+const requestedWindowPage = Number(route?.query.window_page);
+if (Number.isInteger(requestedWindowPage) && requestedWindowPage > 1) page.value = requestedWindowPage;
+useQueryWriteback({ window_page: page });
 const list = ref<Schema["WindowsPage"] | null>(null);
 const busy = ref(false);
 const error = ref("");
@@ -36,6 +46,13 @@ function local(input: string) {
   const date = new Date(input);
   return new Date(date.valueOf()-date.getTimezoneOffset()*60000).toISOString().slice(0,23);
 }
+// 窗口表单快照：与当前输入不一致即视为有未保存修改
+const formSnapshot = ref("");
+function formStateJson() {
+  return JSON.stringify([start.value, end.value, severity.value, resource.value, all.value]);
+}
+const formDirty = computed(() => formSnapshot.value !== "" && formSnapshot.value !== formStateJson());
+useUnsavedGuard(formDirty);
 function edit(item: WindowInfo | null) {
   selected.value = item;
   start.value = item ? local(item.starts_at) : "";
@@ -43,6 +60,7 @@ function edit(item: WindowInfo | null) {
   severity.value = item?.matchers.severity ?? "";
   resource.value = item?.matchers.resource_id ?? "";
   all.value = item?.matchers.all_scope ?? false;
+  formSnapshot.value = formStateJson();
 }
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;
@@ -92,8 +110,18 @@ function submit() {
     await load(1);
   });
 }
-function toggle(item:WindowInfo) {
+async function toggle(item:WindowInfo) {
   if (!api) return;
+  // 停用/启用立即改变通知静默效果，须二次确认
+  const values = await confirm.ask({
+    title: item.enabled ? "停用静默窗口" : "启用静默窗口",
+    message: item.enabled
+      ? "停用后窗口立即失效，期间匹配的告警将正常发送通知。"
+      : "启用后窗口立即生效，匹配的告警通知将被静默降级。",
+    confirmLabel: item.enabled ? "停用" : "启用",
+    danger: !item.enabled,
+  });
+  if (!values) return;
   void run(async () => {
     await api.request("/api/v1/notification-windows/"+item.id, {
       method:"PATCH",headers:{"If-Match":String(item.version)},body:{enabled:!item.enabled},
@@ -110,7 +138,7 @@ function preview(){
       {method:"POST"});
   });
 }
-onMounted(() => run(() => load(1)));
+onMounted(() => run(() => load(page.value)));
 </script>
 <template>
   <section>
@@ -156,7 +184,7 @@ onMounted(() => run(() => load(1)));
       <button
         type="button"
         data-action="create-window"
-        :disabled="!valid || busy"
+        :disabled="busy"
         @click="submit"
       >
         {{ selected ? '保存修改' : '新建窗口' }}
@@ -235,7 +263,11 @@ onMounted(() => run(() => load(1)));
         预演
       </button>
       <template v-if="report">
-        <p>{{ report.muted?'当前静默降级':'当前未静默' }} · 本次符合条件 {{ report.eligible.join('、') || '无' }}</p>
+        <p
+          role="status"
+        >
+          {{ report.muted?'当前静默降级':'当前未静默' }} · 本次符合条件 {{ report.eligible.join('、') || '无' }}
+        </p>
         <p v-if="report.gaps">
           存在未观察到的历史区间，不补发通知。
         </p>
@@ -249,6 +281,7 @@ onMounted(() => run(() => load(1)));
         </article>
       </template>
     </template>
+    <ConfirmDialog />
   </section>
 </template>
 <style scoped>

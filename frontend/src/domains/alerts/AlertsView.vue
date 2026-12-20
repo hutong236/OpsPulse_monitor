@@ -505,7 +505,9 @@ function applyView(key: string): void {
             </td>
             <td>{{ item.source_type === 'MANUAL' ? '人工登记' : item.source_key }}</td>
             <td>{{ item.resource_name ?? "未绑定" }}</td>
-            <td>{{ item.repeat_count }}</td>
+            <td class="tnum">
+              {{ item.repeat_count }}
+            </td>
             <td>
               {{ item.close_reason ? CLOSE_REASON_LABEL[item.close_reason] : "—" }}
             </td>

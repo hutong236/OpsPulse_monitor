@@ -7,6 +7,7 @@ import { apiClientKey } from "../../api/keys";
 import ConflictState from "../../components/ConflictState.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { formatPercent } from "../../lib/format";
 
 type SettingsView = components["schemas"]["AdminSettingsView"];
 type SettingsImpact = components["schemas"]["SettingsImpact"];
@@ -78,8 +79,7 @@ async function loadImpact(): Promise<void> {
 }
 
 function percentText(value: number | null | undefined): string {
-  if (value == null) return "暂无数据";
-  return `${Math.round(value * 10000) / 100}%`;
+  return formatPercent(value);
 }
 
 onMounted(() => {
