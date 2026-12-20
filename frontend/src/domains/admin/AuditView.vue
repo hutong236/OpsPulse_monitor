@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { inject, onMounted, ref } from "vue";
+import { inject, onMounted, ref, toRef } from "vue";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
+import { useListQuery } from "../../composables/useListQuery";
+import { formatDateTime } from "../../lib/format";
 
 type AuditPage = components["schemas"]["AuditPage"];
 type Audit = components["schemas"]["AuditModel"];
@@ -16,18 +19,43 @@ const total = ref(0);
 const page = ref(1);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
+const timezone = ref<string | undefined>(undefined);
 const filters = ref({
   actor: "",
   action: "",
   object: "",
   object_id: "",
   action_prefix: "",
+  request_id: "",
   result: "",
   scope_id: "",
   start: "",
   end: "",
 });
 const detail = ref<Audit | null>(null);
+
+const query = useListQuery(
+  {
+    actor: toRef(filters.value, "actor"),
+    action: toRef(filters.value, "action"),
+    object: toRef(filters.value, "object"),
+    object_id: toRef(filters.value, "object_id"),
+    action_prefix: toRef(filters.value, "action_prefix"),
+    request_id: toRef(filters.value, "request_id"),
+    result: toRef(filters.value, "result"),
+    scope_id: toRef(filters.value, "scope_id"),
+    start: toRef(filters.value, "start"),
+    end: toRef(filters.value, "end"),
+    page,
+  },
+  { numberKeys: ["page"] },
+);
+
+function toIso(value: string): string {
+  if (!value.trim()) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value.trim() : date.toISOString();
+}
 
 function onFilter(): void {
   page.value = 1;
@@ -38,16 +66,31 @@ async function load(): Promise<void> {
   if (!api) return;
   try {
     const params = new URLSearchParams();
-    for (const key of ["actor", "action", "object", "result", "scope_id", "start", "end"] as const) {
+    for (const key of [
+      "actor",
+      "action",
+      "object",
+      "object_id",
+      "action_prefix",
+      "request_id",
+      "result",
+      "scope_id",
+    ] as const) {
       if (filters.value[key].trim()) params.set(key, filters.value[key].trim());
     }
+    const start = toIso(filters.value.start);
+    const end = toIso(filters.value.end);
+    if (start) params.set("start", start);
+    if (end) params.set("end", end);
     params.set("page", String(page.value));
     params.set("page_size", "20");
     const body = await api.request<AuditPage>(`/api/v1/admin/audit-logs?${params.toString()}`);
     rows.value = [...body.items];
     total.value = body.total;
+    timezone.value = body.business_timezone;
     loaded.value = true;
     failure.value = null;
+    void query.syncToQuery();
   } catch (error) {
     failure.value = error instanceof ApiError ? error : failure.value;
   }
@@ -57,12 +100,13 @@ function openDetail(row: Audit): void {
   detail.value = row;
 }
 
-function nextPage(): void {
-  page.value += 1;
+function changePage(delta: number): void {
+  page.value = Math.max(1, page.value + delta);
   void load();
 }
 
 onMounted(() => {
+  query.syncFromQuery();
   void load();
 });
 </script>
@@ -80,6 +124,7 @@ onMounted(() => {
         <input
           v-model="filters.actor"
           data-field="filter-actor"
+          name="filter-actor"
           @change="onFilter"
         >
       </label>
@@ -88,6 +133,7 @@ onMounted(() => {
         <input
           v-model="filters.action"
           data-field="filter-action"
+          name="filter-action"
           @change="onFilter"
         >
       </label>
@@ -96,6 +142,7 @@ onMounted(() => {
         <input
           v-model="filters.object"
           data-field="filter-object"
+          name="filter-object"
           @change="onFilter"
         >
       </label>
@@ -104,6 +151,7 @@ onMounted(() => {
         <input
           v-model="filters.object_id"
           data-field="filter-object-id"
+          name="filter-object-id"
           @change="onFilter"
         >
       </label>
@@ -112,7 +160,20 @@ onMounted(() => {
         <input
           v-model="filters.action_prefix"
           data-field="filter-action-prefix"
+          name="action_prefix"
+          autocomplete="off"
           placeholder="如 rule."
+          @change="onFilter"
+        >
+      </label>
+      <label>
+        请求 ID
+        <input
+          v-model="filters.request_id"
+          data-field="filter-request-id"
+          name="request_id"
+          autocomplete="off"
+          placeholder="uuid"
           @change="onFilter"
         >
       </label>
@@ -121,6 +182,7 @@ onMounted(() => {
         <select
           v-model="filters.result"
           data-field="filter-result"
+          name="result"
           @change="onFilter"
         >
           <option value="">
@@ -142,7 +204,8 @@ onMounted(() => {
         <input
           v-model="filters.start"
           data-field="filter-start"
-          placeholder="ISO-8601"
+          name="start"
+          type="datetime-local"
           @change="onFilter"
         >
       </label>
@@ -151,7 +214,8 @@ onMounted(() => {
         <input
           v-model="filters.end"
           data-field="filter-end"
-          placeholder="ISO-8601"
+          name="end"
+          type="datetime-local"
           @change="onFilter"
         >
       </label>
@@ -170,59 +234,60 @@ onMounted(() => {
       description="当前筛选没有可显示的记录"
     />
     <template v-else>
-      <table
+      <div
         v-if="rows.length > 0"
-        data-table="audit"
+        class="tablewrap"
       >
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>动作</th>
-            <th>对象类型</th>
-            <th>结果</th>
-            <th>操作者</th>
-            <th>详情</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="row.id"
-            :data-audit="row.id"
-          >
-            <td>{{ new Date(row.occurred_at).toLocaleString() }}</td>
-            <td>{{ row.action }}</td>
-            <td>{{ row.object_type }}</td>
-            <td>
-              <span
-                data-badge="result"
-                :data-result="row.result"
-              >{{ row.result }}</span>
-            </td>
-            <td>{{ row.actor_display ?? row.actor_type }}</td>
-            <td>
-              <button
-                type="button"
-                :data-action="`detail-${row.id}`"
-                @click="openDetail(row)"
-              >
-                查看
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p data-field="audit-total">
-        共 {{ total }} 条，第 {{ page }} 页
-      </p>
-      <button
-        v-if="page * 20 < total"
-        type="button"
-        data-action="audit-next"
-        @click="nextPage"
+        <table data-table="audit">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>动作</th>
+              <th>对象类型</th>
+              <th>结果</th>
+              <th>操作者</th>
+              <th>详情</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in rows"
+              :key="row.id"
+              :data-audit="row.id"
+            >
+              <td>{{ formatDateTime(row.occurred_at, timezone) }}</td>
+              <td>{{ row.action }}</td>
+              <td>{{ row.object_type }}</td>
+              <td>
+                <span
+                  data-badge="result"
+                  :data-result="row.result"
+                >{{ row.result }}</span>
+              </td>
+              <td>{{ row.actor_display ?? row.actor_type }}</td>
+              <td>
+                <button
+                  type="button"
+                  :data-action="`detail-${row.id}`"
+                  @click="openDetail(row)"
+                >
+                  查看
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <PaginationBar
+        :page="page"
+        :page-size="20"
+        :total="total"
+        name-prefix="audit"
+        @prev="changePage(-1)"
+        @next="changePage(1)"
       >
-        下一页
-      </button>
+        <span data-field="audit-total">共 {{ total }} 条，第 {{ page }} 页</span>
+      </PaginationBar>
       <div
         v-if="detail"
         data-section="audit-detail"

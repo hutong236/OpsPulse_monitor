@@ -10,6 +10,7 @@ import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type Topology = components["schemas"]["Topology"];
 type TopologySummary = components["schemas"]["TopologySummary"];
@@ -182,6 +183,7 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
       <select
         v-model="scopeId"
         data-field="scope-id"
+        name="scope-id"
       >
         <option
           v-for="scope in scopes"
@@ -200,6 +202,7 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
       <select
         v-model="graphId"
         data-field="graph-id"
+        name="graph-id"
       >
         <option
           v-for="graph in graphs"
@@ -238,6 +241,7 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
         <input
           v-model="newGraphName"
           data-field="graph-name"
+          name="graph-name"
           maxlength="128"
         >
       </label>
@@ -279,7 +283,7 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
         @close="selected = null"
       />
       <p data-field="as-of">
-        快照时间 {{ new Date(snapshot.as_of).toLocaleString() }} · 图版本
+        快照时间 {{ formatDateTime(snapshot.as_of) }} · 图版本
         {{ snapshot.version }}
       </p>
     </template>

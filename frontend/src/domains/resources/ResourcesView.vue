@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
+import { useListQuery } from "../../composables/useListQuery";
+import { formatDateTime } from "../../lib/format";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -21,8 +23,6 @@ const STATUS_LABEL: Record<HealthStatus, string> = {
 };
 
 const api = inject(apiClientKey, null);
-const route = useRoute();
-const router = useRouter();
 const session = useSessionStore();
 const refresh = useRefreshStore();
 const items = ref<Resource[]>([]);
@@ -40,8 +40,20 @@ const resourceType = ref("node");
 const ip = ref("");
 const scopeId = ref("");
 const listScope = ref("");
+const timezone = ref<string | undefined>(undefined);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
+
+const query = useListQuery(
+  {
+    scope_id: listScope,
+    search,
+    status,
+    environment,
+    page,
+  },
+  { numberKeys: ["page"] },
+);
 
 const canManage = computed(() => {
   if (session.snapshot.status !== "authenticated") return false;
@@ -49,14 +61,7 @@ const canManage = computed(() => {
 });
 
 onMounted(() => {
-  const querySearch = route.query.search;
-  const queryStatus = route.query.status;
-  const queryPage = route.query.page;
-  const queryScope = route.query.scope_id;
-  if (typeof querySearch === "string") search.value = querySearch;
-  if (typeof queryStatus === "string") status.value = queryStatus;
-  if (typeof queryPage === "string" && Number(queryPage) > 0) page.value = Number(queryPage);
-  if (typeof queryScope === "string") listScope.value = queryScope;
+  query.syncFromQuery();
   void load(false);
 });
 
@@ -78,6 +83,11 @@ function scheduleSearch(): void {
 
 function onStatus(): void {
   page.value = 1;
+  void load(false);
+}
+
+function changePage(delta: number): void {
+  page.value = Math.max(1, page.value + delta);
   void load(false);
 }
 
@@ -111,17 +121,11 @@ async function load(refreshProjection: boolean): Promise<void> {
     if (signal.aborted) return;
     items.value = [...body.items];
     total.value = body.total;
+    timezone.value = body.business_timezone;
     loaded.value = true;
     failure.value = null;
     if (refreshProjection) refresh.lastSuccessAt = body.as_of;
-    await router.replace({
-      query: {
-        scope_id: listScope.value || undefined,
-        search: search.value || undefined,
-        status: status.value || undefined,
-        page: String(page.value),
-      },
-    });
+    await query.syncToQuery();
   } catch (error) {
     if (signal.aborted) return;
     const apiError = error instanceof ApiError ? error : null;
@@ -162,8 +166,8 @@ function metricCell(resource: Resource, key: "cpu" | "memory"): string {
   const current = resource.health.metrics[key];
   const last = resource.health.last_good_metrics[key];
   if (current?.fresh) return `${current.value}（新鲜）`;
-  if (current) return `${current.value}（陈旧 ${current.observed_at}）`;
-  if (last) return `${last.value}（最后成功值 ${last.observed_at}）`;
+  if (current) return `${current.value}（陈旧 ${formatDateTime(current.observed_at, timezone.value)}）`;
+  if (last) return `${last.value}（最后成功值 ${formatDateTime(last.observed_at, timezone.value)}）`;
   return "暂无数据";
 }
 
@@ -187,6 +191,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="search"
           data-field="search"
+          name="search"
           type="search"
           @input="scheduleSearch"
         >
@@ -196,6 +201,7 @@ function rowHint(resource: Resource): string {
         <select
           v-model="status"
           data-field="status"
+          name="status"
           @change="onStatus"
         >
           <option value="">
@@ -220,6 +226,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="environment"
           data-field="environment"
+          name="environment"
           @change="onStatus"
         >
       </label>
@@ -228,6 +235,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="groupFilter"
           data-field="group-filter"
+          name="group-filter"
           placeholder="分组 uuid"
           @change="onStatus"
         >
@@ -245,41 +253,53 @@ function rowHint(resource: Resource): string {
       title="没有资源"
       description="当前范围没有可显示的资源"
     />
-    <table v-if="items.length > 0">
-      <thead>
-        <tr>
-          <th>名称</th>
-          <th>IP</th>
-          <th>类型</th>
-          <th>负责人</th>
-          <th>状态</th>
-          <th>CPU</th>
-          <th>内存</th>
-          <th>采集时间</th>
-          <th>提示</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="resource in items"
-          :key="resource.id"
-          :data-resource="resource.id"
-        >
-          <td>{{ resource.name }}</td>
-          <td>{{ resource.ip ?? "暂无数据" }}</td>
-          <td>{{ resource.type }}</td>
-          <td>{{ resource.owner_display_name ?? "未指定" }}</td>
-          <td>{{ STATUS_LABEL[resource.health.status] }}</td>
-          <td>{{ metricCell(resource, "cpu") }}</td>
-          <td>{{ metricCell(resource, "memory") }}</td>
-          <td>{{ resource.health.metrics_observed_at ?? resource.health.observed_at }}</td>
-          <td>{{ rowHint(resource) }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <p data-field="page-total">
-      共 {{ total }} 条，第 {{ page }} 页
-    </p>
+    <div
+      v-if="items.length > 0"
+      class="tablewrap"
+    >
+      <table>
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>IP</th>
+            <th>类型</th>
+            <th>负责人</th>
+            <th>状态</th>
+            <th>CPU</th>
+            <th>内存</th>
+            <th>采集时间</th>
+            <th>提示</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="resource in items"
+            :key="resource.id"
+            :data-resource="resource.id"
+          >
+            <td>{{ resource.name }}</td>
+            <td>{{ resource.ip ?? "暂无数据" }}</td>
+            <td>{{ resource.type }}</td>
+            <td>{{ resource.owner_display_name ?? "未指定" }}</td>
+            <td>{{ STATUS_LABEL[resource.health.status] }}</td>
+            <td>{{ metricCell(resource, "cpu") }}</td>
+            <td>{{ metricCell(resource, "memory") }}</td>
+            <td>{{ formatDateTime(resource.health.metrics_observed_at ?? resource.health.observed_at, timezone) }}</td>
+            <td>{{ rowHint(resource) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <PaginationBar
+      :page="page"
+      :page-size="pageSize"
+      :total="total"
+      name-prefix="resources"
+      @prev="changePage(-1)"
+      @next="changePage(1)"
+    >
+      <span data-field="page-total">共 {{ total }} 条，第 {{ page }} 页</span>
+    </PaginationBar>
     <form
       v-if="canManage"
       data-form="create-resource"
@@ -291,6 +311,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="scopeId"
           data-field="scope-id"
+          name="scope-id"
         >
       </label>
       <label>
@@ -298,6 +319,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="name"
           data-field="name"
+          name="name"
         >
       </label>
       <label>
@@ -305,6 +327,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="resourceType"
           data-field="type"
+          name="type"
         >
       </label>
       <label>
@@ -312,6 +335,7 @@ function rowHint(resource: Resource): string {
         <input
           v-model="ip"
           data-field="ip"
+          name="ip"
         >
       </label>
       <button

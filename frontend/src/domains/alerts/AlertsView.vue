@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 
 import ManualAlert from "./ManualAlert.vue";
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
+import { useListQuery } from "../../composables/useListQuery";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -43,7 +45,6 @@ const CLOSE_REASON_LABEL: Record<NonNullable<AlertItem["close_reason"]>, string>
 };
 
 const api = inject(apiClientKey, null);
-const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const refresh = useRefreshStore();
@@ -69,26 +70,40 @@ const createdTo = ref("");
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
 
+const query = useListQuery(
+  {
+    search,
+    severity,
+    created_severity: createdSeverity,
+    lifecycle,
+    source,
+    residual,
+    muted,
+    scope_id: scopeFilter,
+    node_id: nodeFilter,
+    source_still_firing: sourceStillFiring,
+    owner_id: ownerId,
+    created_from: createdFrom,
+    created_to: createdTo,
+    page,
+  },
+  { numberKeys: ["page"] },
+);
+
+function toIso(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const date = new Date(trimmed);
+  return Number.isNaN(date.valueOf()) ? trimmed : date.toISOString();
+}
+
 const canSeeQuarantine = computed(() => {
   if (session.snapshot.status !== "authenticated") return false;
   return session.snapshot.globalPermissions?.includes("raw.unbound.read") === true;
 });
 
 onMounted(() => {
-  const q = route.query;
-  if (typeof q.search === "string") search.value = q.search;
-  if (typeof q.severity === "string") severity.value = q.severity;
-  if (typeof q.created_severity === "string") createdSeverity.value = q.created_severity;
-  if (typeof q.lifecycle === "string") lifecycle.value = q.lifecycle;
-  if (typeof q.source === "string") source.value = q.source;
-  if (typeof q.residual === "string") residual.value = q.residual;
-  if (typeof q.muted === "string") muted.value = q.muted;
-  if (typeof q.scope_id === "string") scopeFilter.value = q.scope_id;
-  if (typeof q.node_id === "string") nodeFilter.value = q.node_id;
-  if (typeof q.source_still_firing === "string") sourceStillFiring.value = q.source_still_firing;
-  if (typeof q.owner_id === "string") ownerId.value = q.owner_id;
-  if (typeof q.created_from === "string") createdFrom.value = q.created_from;
-  if (typeof q.created_to === "string") createdTo.value = q.created_to;
+  query.syncFromQuery();
   void load();
 });
 
@@ -113,6 +128,11 @@ function onFilter(): void {
   void load();
 }
 
+function changePage(delta: number): void {
+  page.value = Math.max(1, page.value + delta);
+  void load();
+}
+
 async function load(): Promise<void> {
   if (!api) return;
   controller?.abort();
@@ -133,13 +153,16 @@ async function load(): Promise<void> {
     if (muted.value) params.set("muted", muted.value);
     if (sourceStillFiring.value) params.set("source_still_firing", sourceStillFiring.value);
     if (ownerId.value.trim()) params.set("owner_id", ownerId.value.trim());
-    if (createdFrom.value.trim()) params.set("created_from", createdFrom.value.trim());
-    if (createdTo.value.trim()) params.set("created_to", createdTo.value.trim());
+    const createdFromIso = toIso(createdFrom.value);
+    const createdToIso = toIso(createdTo.value);
+    if (createdFromIso) params.set("created_from", createdFromIso);
+    if (createdToIso) params.set("created_to", createdToIso);
     params.set("page", String(page.value));
     params.set("page_size", "20");
     const body = await api.request<AlertPage>(`/api/v1/alerts?${params.toString()}`, { signal });
     items.value = body.items.map((item) => item);
     total.value = body.total;
+    void query.syncToQuery();
     if (canSeeQuarantine.value) {
       const isolated = await api.request<QuarantinePage>("/api/v1/alerts/quarantine", { signal });
       quarantined.value = isolated.items.map((item) => item);
@@ -173,6 +196,7 @@ function openDetail(id: string): void {
         <input
           v-model="search"
           data-field="search"
+          name="search"
           type="search"
           @input="scheduleSearch"
         >
@@ -182,6 +206,7 @@ function openDetail(id: string): void {
         <select
           v-model="severity"
           data-field="severity"
+          name="severity"
           @change="onFilter"
         >
           <option value="">
@@ -206,6 +231,7 @@ function openDetail(id: string): void {
         <select
           v-model="createdSeverity"
           data-field="created-severity"
+          name="created-severity"
           @change="onFilter"
         >
           <option value="">
@@ -230,6 +256,7 @@ function openDetail(id: string): void {
         <select
           v-model="lifecycle"
           data-field="lifecycle"
+          name="lifecycle"
           @change="onFilter"
         >
           <option value="">
@@ -257,6 +284,7 @@ function openDetail(id: string): void {
         <select
           v-model="muted"
           data-field="muted"
+          name="muted"
           @change="onFilter"
         >
           <option value="">
@@ -275,6 +303,7 @@ function openDetail(id: string): void {
         <select
           v-model="residual"
           data-field="residual"
+          name="residual"
           @change="onFilter"
         >
           <option value="">
@@ -293,6 +322,7 @@ function openDetail(id: string): void {
         <select
           v-model="sourceStillFiring"
           data-field="source-still-firing"
+          name="source-still-firing"
           @change="onFilter"
         >
           <option value="">
@@ -311,6 +341,7 @@ function openDetail(id: string): void {
         <input
           v-model="source"
           data-field="source"
+          name="source"
           @change="onFilter"
         >
       </label>
@@ -319,6 +350,7 @@ function openDetail(id: string): void {
         <input
           v-model="ownerId"
           data-field="owner-id"
+          name="owner-id"
           @change="onFilter"
         >
       </label>
@@ -327,6 +359,7 @@ function openDetail(id: string): void {
         <input
           v-model="createdFrom"
           data-field="created-from"
+          name="created-from"
           placeholder="ISO-8601"
           @change="onFilter"
         >
@@ -336,6 +369,7 @@ function openDetail(id: string): void {
         <input
           v-model="createdTo"
           data-field="created-to"
+          name="created-to"
           placeholder="ISO-8601"
           @change="onFilter"
         >
@@ -353,77 +387,86 @@ function openDetail(id: string): void {
       title="没有告警"
       description="当前范围没有可显示的告警事件"
     />
-    <table v-if="items.length > 0">
-      <thead>
-        <tr>
-          <th>标题</th>
-          <th>级别</th>
-          <th>状态</th>
-          <th>源状态</th>
-          <th>来源</th>
-          <th>资源</th>
-          <th>重复</th>
-          <th>关闭原因</th>
-          <th>映射</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="item in items"
-          :key="item.id"
-          :data-event="item.id"
-        >
-          <td>
-            <button
-              type="button"
-              :data-action="`open-${item.id}`"
-              @click="openDetail(item.id)"
-            >
-              {{ item.title }}
-            </button>
-          </td>
-          <td>
-            <span
-              data-badge="severity"
-              :data-severity="item.severity"
-            >{{ SEVERITY_LABEL[item.severity] }}</span>
-          </td>
-          <td>
-            <span
-              data-badge="status"
-              :data-status="item.lifecycle_status"
-            >{{ STATUS_LABEL[item.lifecycle_status] }}</span>
-          </td>
-          <td>
-            <span
-              v-if="item.source_residual"
-              data-badge="source-residual"
-            >关闭后源仍触发</span>
-            <span
-              v-else-if="item.source_still_firing"
-              data-badge="source-still-firing"
-            >源仍在触发</span>
-            <span v-else-if="item.source_type === 'MANUAL'">不适用</span>
-            <span v-else>源已恢复</span>
-          </td>
-          <td>{{ item.source_type === 'MANUAL' ? '人工登记' : item.source_key }}</td>
-          <td>{{ item.resource_name ?? "未绑定" }}</td>
-          <td>{{ item.repeat_count }}</td>
-          <td>
-            {{ item.close_reason ? CLOSE_REASON_LABEL[item.close_reason] : "—" }}
-          </td>
-          <td>
-            <span
-              data-badge="mapping"
-              :data-mapping="item.mapping_state"
-            >{{ MAPPING_LABEL[item.mapping_state] }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <p data-field="page-total">
-      共 {{ total }} 条，第 {{ page }} 页
-    </p>
+    <div class="tablewrap">
+      <table v-if="items.length > 0">
+        <thead>
+          <tr>
+            <th>标题</th>
+            <th>级别</th>
+            <th>状态</th>
+            <th>源状态</th>
+            <th>来源</th>
+            <th>资源</th>
+            <th>重复</th>
+            <th>关闭原因</th>
+            <th>映射</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in items"
+            :key="item.id"
+            :data-event="item.id"
+          >
+            <td>
+              <button
+                type="button"
+                :data-action="`open-${item.id}`"
+                @click="openDetail(item.id)"
+              >
+                {{ item.title }}
+              </button>
+            </td>
+            <td>
+              <span
+                data-badge="severity"
+                :data-severity="item.severity"
+              >{{ SEVERITY_LABEL[item.severity] }}</span>
+            </td>
+            <td>
+              <span
+                data-badge="status"
+                :data-status="item.lifecycle_status"
+              >{{ STATUS_LABEL[item.lifecycle_status] }}</span>
+            </td>
+            <td>
+              <span
+                v-if="item.source_residual"
+                data-badge="source-residual"
+              >关闭后源仍触发</span>
+              <span
+                v-else-if="item.source_still_firing"
+                data-badge="source-still-firing"
+              >源仍在触发</span>
+              <span v-else-if="item.source_type === 'MANUAL'">不适用</span>
+              <span v-else>源已恢复</span>
+            </td>
+            <td>{{ item.source_type === 'MANUAL' ? '人工登记' : item.source_key }}</td>
+            <td>{{ item.resource_name ?? "未绑定" }}</td>
+            <td>{{ item.repeat_count }}</td>
+            <td>
+              {{ item.close_reason ? CLOSE_REASON_LABEL[item.close_reason] : "—" }}
+            </td>
+            <td>
+              <span
+                data-badge="mapping"
+                :data-mapping="item.mapping_state"
+              >{{ MAPPING_LABEL[item.mapping_state] }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <PaginationBar
+      :page="page"
+      :page-size="20"
+      :total="total"
+      name-prefix="alerts"
+      @prev="changePage(-1)"
+      @next="changePage(1)"
+    >
+      <span data-field="page-total">共 {{ total }} 条，第 {{ page }} 页</span>
+    </PaginationBar>
     <section
       v-if="canSeeQuarantine"
       data-section="quarantine"
@@ -445,5 +488,6 @@ function openDetail(id: string): void {
         </li>
       </ul>
     </section>
+    <RouterView />
   </section>
 </template>

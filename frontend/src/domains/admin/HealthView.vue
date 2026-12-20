@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { formatDateTime } from "../../lib/format";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -98,7 +99,7 @@ onMounted(() => {
           </li>
         </ul>
         <p data-field="worker-heartbeat">
-          Worker 心跳：{{ health.worker_heartbeat ? new Date(health.worker_heartbeat).toLocaleString() : "暂无" }}
+          Worker 心跳：{{ health.worker_heartbeat ? formatDateTime(health.worker_heartbeat) : "暂无" }}
         </p>
         <p data-field="integrations">
           集成：Prom {{ health.integrations.prom_total }} / AM
@@ -117,30 +118,35 @@ onMounted(() => {
       >
         没有死信
       </p>
-      <table v-else>
-        <thead>
-          <tr>
-            <th>接收时间</th>
-            <th>来源</th>
-            <th>级别</th>
-            <th>尝试次数</th>
-            <th>错误码</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="item in deadLetters.items"
-            :key="item.id"
-            :data-dead-letter="item.id"
-          >
-            <td>{{ new Date(item.received_at).toLocaleString() }}</td>
-            <td>{{ item.source_key }}</td>
-            <td>{{ item.severity }}</td>
-            <td>{{ item.attempts }}</td>
-            <td>{{ item.error_code ?? "—" }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div
+        v-else
+        class="tablewrap"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th>接收时间</th>
+              <th>来源</th>
+              <th>级别</th>
+              <th>尝试次数</th>
+              <th>错误码</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in deadLetters.items"
+              :key="item.id"
+              :data-dead-letter="item.id"
+            >
+              <td>{{ formatDateTime(item.received_at) }}</td>
+              <td>{{ item.source_key }}</td>
+              <td>{{ item.severity }}</td>
+              <td>{{ item.attempts }}</td>
+              <td>{{ item.error_code ?? "—" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
     <section
       v-if="logs"
@@ -162,7 +168,7 @@ onMounted(() => {
           :key="`${entry.component}-${entry.occurred_at}`"
           :data-log="entry.component"
         >
-          {{ new Date(entry.occurred_at).toLocaleString() }} ·
+          {{ formatDateTime(entry.occurred_at) }} ·
           {{ entry.component }} · {{ entry.level }} · {{ entry.message }}
         </li>
       </ul>

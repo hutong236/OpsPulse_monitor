@@ -6,6 +6,7 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
@@ -23,6 +24,7 @@ const session = useSessionStore();
 const confirm = useConfirm();
 const items = ref<Rule[]>([]);
 const total = ref(0);
+const page = ref(1);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const selectedId = ref("");
@@ -63,6 +65,11 @@ function hasPermission(permission: string): boolean {
   return session.snapshot.grants.some((grant) => grant.permission === permission);
 }
 
+function changePage(next: number): void {
+  page.value = Math.max(1, next);
+  void load();
+}
+
 onMounted(() => {
   void load();
 });
@@ -70,7 +77,9 @@ onMounted(() => {
 async function load(): Promise<void> {
   if (!api) return;
   try {
-    const body = await api.request<RulePage>("/api/v1/rules?page=1&page_size=20");
+    const body = await api.request<RulePage>(
+      `/api/v1/rules?page=${page.value}&page_size=20`,
+    );
     items.value = [...body.items];
     total.value = body.total;
     loaded.value = true;
@@ -340,43 +349,52 @@ async function compare(): Promise<void> {
       title="没有规则"
       description="当前范围没有可显示的规则草稿"
     />
-    <table v-if="items.length > 0">
-      <thead>
-        <tr>
-          <th>名称</th>
-          <th>alertname</th>
-          <th>级别</th>
-          <th>持续</th>
-          <th>草稿启停</th>
-          <th>版本</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="rule in items"
-          :key="rule.id"
-          :data-rule="rule.id"
-        >
-          <td>
-            <button
-              type="button"
-              :data-action="`open-${rule.id}`"
-              @click="selectRule(rule)"
-            >
-              {{ rule.name }}
-            </button>
-          </td>
-          <td>{{ rule.stable_alertname }}</td>
-          <td>{{ rule.severity }}</td>
-          <td>{{ rule.for_seconds }} 秒</td>
-          <td>{{ rule.enabled ? "启用" : "停用" }}</td>
-          <td>{{ rule.latest_version }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <p data-field="page-total">
-      共 {{ total }} 条
-    </p>
+    <div class="tablewrap">
+      <table v-if="items.length > 0">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>alertname</th>
+            <th>级别</th>
+            <th>持续</th>
+            <th>草稿启停</th>
+            <th>版本</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="rule in items"
+            :key="rule.id"
+            :data-rule="rule.id"
+          >
+            <td>
+              <button
+                type="button"
+                :data-action="`open-${rule.id}`"
+                @click="selectRule(rule)"
+              >
+                {{ rule.name }}
+              </button>
+            </td>
+            <td>{{ rule.stable_alertname }}</td>
+            <td>{{ rule.severity }}</td>
+            <td>{{ rule.for_seconds }} 秒</td>
+            <td>{{ rule.enabled ? "启用" : "停用" }}</td>
+            <td>{{ rule.latest_version }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <PaginationBar
+      :page="page"
+      :page-size="20"
+      :total="total"
+      name-prefix="rules"
+      @prev="changePage(page - 1)"
+      @next="changePage(page + 1)"
+    >
+      <span data-field="page-total">共 {{ total }} 条，第 {{ page }} 页</span>
+    </PaginationBar>
     <form
       v-if="canManage"
       data-form="rule-editor"
@@ -388,6 +406,7 @@ async function compare(): Promise<void> {
         <input
           v-model="scopeId"
           data-field="scope-id"
+          name="scope-id"
           required
         >
       </label>
@@ -396,6 +415,7 @@ async function compare(): Promise<void> {
         <input
           v-model="name"
           data-field="name"
+          name="name"
           required
         >
       </label>
@@ -404,6 +424,7 @@ async function compare(): Promise<void> {
         <select
           v-model="mode"
           data-field="mode"
+          name="mode"
         >
           <option value="THRESHOLD">
             阈值模板
@@ -431,6 +452,7 @@ async function compare(): Promise<void> {
           <select
             v-model="metric"
             data-field="metric"
+            name="metric"
           >
             <option value="cpu">
               CPU
@@ -445,6 +467,7 @@ async function compare(): Promise<void> {
           <select
             v-model="operator"
             data-field="operator"
+            name="operator"
           >
             <option value=">">
               &gt;
@@ -468,12 +491,14 @@ async function compare(): Promise<void> {
           <input
             v-model="threshold"
             data-field="threshold"
+            name="threshold"
             inputmode="decimal"
           >
         </label>
       </template>
       <template v-if="mode === 'COMPOUND'">
         <p data-field="compound-hint">
+          name="compound-hint"
           组合条件按同一资源（instance）取 AND；2–4 个子句。动态基线属 V1.1，暂未提供。
         </p>
         <div
@@ -549,6 +574,7 @@ async function compare(): Promise<void> {
         <textarea
           v-model="expr"
           data-field="expr"
+          name="expr"
           :disabled="!canPromql"
           rows="4"
         />
@@ -558,6 +584,7 @@ async function compare(): Promise<void> {
         <select
           v-model="severity"
           data-field="severity"
+          name="severity"
         >
           <option value="P1">
             P1
@@ -578,6 +605,7 @@ async function compare(): Promise<void> {
         <input
           v-model.number="forSeconds"
           data-field="for-seconds"
+          name="for-seconds"
           type="number"
           min="0"
           max="86400"
@@ -588,6 +616,7 @@ async function compare(): Promise<void> {
         <input
           v-model="promIds"
           data-field="prom-ids"
+          name="prom-ids"
         >
       </label>
       <label>
@@ -595,6 +624,7 @@ async function compare(): Promise<void> {
         <input
           v-model="resourceIds"
           data-field="resource-ids"
+          name="resource-ids"
         >
       </label>
       <label>
@@ -602,6 +632,7 @@ async function compare(): Promise<void> {
         <input
           v-model="enabled"
           data-field="enabled"
+          name="enabled"
           type="checkbox"
         >
       </label>
@@ -664,6 +695,7 @@ async function compare(): Promise<void> {
         <select
           v-model="leftVersion"
           data-field="diff-left"
+          name="diff-left"
         >
           <option
             v-for="version in versions"
@@ -679,6 +711,7 @@ async function compare(): Promise<void> {
         <select
           v-model="rightVersion"
           data-field="diff-right"
+          name="diff-right"
         >
           <option
             v-for="version in versions"
@@ -716,6 +749,7 @@ async function compare(): Promise<void> {
         <select
           v-model="rollbackVersion"
           data-field="rollback-version"
+          name="rollback-version"
         >
           <option
             v-for="version in versions"

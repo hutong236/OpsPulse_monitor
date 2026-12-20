@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onMounted, ref, watch } from "vue";
+import { formatDateTime } from "../../lib/format";
 import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
@@ -138,6 +139,7 @@ async function load(): Promise<void> {
       <select
         v-model="metric"
         data-field="metric"
+        name="metric"
       >
         <option
           v-for="(label, key) in METRIC_LABEL"
@@ -153,6 +155,7 @@ async function load(): Promise<void> {
       <select
         v-model="severity"
         data-field="severity"
+        name="severity"
       >
         <option value="">
           全部
@@ -173,6 +176,7 @@ async function load(): Promise<void> {
       <select
         v-model="reason"
         data-field="reason"
+        name="reason"
       >
         <option
           v-for="item in REASONS"
@@ -188,6 +192,7 @@ async function load(): Promise<void> {
       <input
         v-model="groupFilter"
         data-field="drill-group"
+        name="drill-group"
         placeholder="分组 uuid"
       >
     </label>
@@ -196,6 +201,7 @@ async function load(): Promise<void> {
       <input
         v-model="resourceFilter"
         data-field="drill-resource"
+        name="drill-resource"
         placeholder="资源 uuid"
       >
     </label>
@@ -211,43 +217,45 @@ async function load(): Promise<void> {
       title="没有事件"
       description="当前口径与筛选没有可显示的事件"
     />
-    <table v-if="items.length > 0">
-      <thead>
-        <tr>
-          <th>标题</th>
-          <th>级别</th>
-          <th>创建级别</th>
-          <th>状态</th>
-          <th>创建时间</th>
-          <th>关闭时间</th>
-          <th>关闭原因</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="item in items"
-          :key="item.id"
-          :data-event="item.id"
-        >
-          <td>{{ item.title }}</td>
-          <td>
-            <span
-              data-badge="severity"
-              :data-severity="item.severity"
-            >{{ item.severity }}</span>
-          </td>
-          <td>{{ item.created_severity }}</td>
-          <td>{{ STATUS_LABEL[item.lifecycle_status] }}</td>
-          <td>{{ new Date(item.created_at).toLocaleString() }}</td>
-          <td>
-            {{ item.closed_at ? new Date(item.closed_at).toLocaleString() : "—" }}
-          </td>
-          <td data-field="close-reason">
-            {{ item.close_reason == null ? "原因未知" : (CLOSE_REASON_LABEL[item.close_reason] ?? item.close_reason) }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="tablewrap">
+      <table v-if="items.length > 0">
+        <thead>
+          <tr>
+            <th>标题</th>
+            <th>级别</th>
+            <th>创建级别</th>
+            <th>状态</th>
+            <th>创建时间</th>
+            <th>关闭时间</th>
+            <th>关闭原因</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in items"
+            :key="item.id"
+            :data-event="item.id"
+          >
+            <td>{{ item.title }}</td>
+            <td>
+              <span
+                data-badge="severity"
+                :data-severity="item.severity"
+              >{{ item.severity }}</span>
+            </td>
+            <td>{{ item.created_severity }}</td>
+            <td>{{ STATUS_LABEL[item.lifecycle_status] }}</td>
+            <td>{{ formatDateTime(item.created_at) }}</td>
+            <td>
+              {{ item.closed_at ? formatDateTime(item.closed_at) : "—" }}
+            </td>
+            <td data-field="close-reason">
+              {{ item.close_reason == null ? "原因未知" : (CLOSE_REASON_LABEL[item.close_reason] ?? item.close_reason) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p data-field="drill-total">
       共 {{ total }} 条，第 {{ page }} 页
     </p>

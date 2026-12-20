@@ -8,6 +8,7 @@ import ConflictState from "../../components/ConflictState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
@@ -18,6 +19,9 @@ const api = inject(apiClientKey, null);
 const session = useSessionStore();
 const confirm = useConfirm();
 const users = ref<User[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = 20;
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const username = ref("");
@@ -27,13 +31,21 @@ const password = ref("");
 async function load(): Promise<void> {
   if (!api) return;
   try {
-    const page = await api.request<UserPage>("/api/v1/admin/users");
-    users.value = [...page.items];
+    const body = await api.request<UserPage>(
+      `/api/v1/admin/users?page=${page.value}&page_size=${pageSize}`,
+    );
+    users.value = [...body.items];
+    total.value = body.total;
     loaded.value = true;
     if (failure.value?.kind !== "conflict") failure.value = null;
   } catch (error) {
     failure.value = error instanceof ApiError ? error : failure.value;
   }
+}
+
+function changePage(next: number): void {
+  page.value = Math.max(1, next);
+  void load();
 }
 
 async function createUser(): Promise<void> {
@@ -155,6 +167,14 @@ onMounted(() => {
         </button>
       </li>
     </ul>
+    <PaginationBar
+      :page="page"
+      :page-size="pageSize"
+      :total="total"
+      name-prefix="users"
+      @prev="changePage(page - 1)"
+      @next="changePage(page + 1)"
+    />
   </section>
   <ConfirmDialog />
 </template>

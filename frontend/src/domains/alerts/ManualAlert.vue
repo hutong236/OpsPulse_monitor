@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import DetailDrawer from "../../components/DetailDrawer.vue";
 import { useSessionStore } from "../../stores/session";
 
 type Target = components["schemas"]["ManualTarget"];
@@ -19,6 +20,9 @@ const allowed = computed(() => {
 });
 const open = ref(false);
 const busy = ref(false);
+function closeManual(): void {
+  open.value = false;
+}
 const error = ref("");
 const title = ref("");
 const description = ref("");
@@ -103,101 +107,112 @@ async function register() {
       type="button"
       data-action="manual"
       :disabled="busy"
-      @click="open ? open = false : load(1)"
+      :aria-expanded="open"
+      @click="open ? (open = false) : load(1)"
     >
       {{ open ? "收起登记" : "人工登记告警" }}
     </button>
-    <form
-      v-if="open"
-      data-manual
-      @submit.prevent="register"
+    <DetailDrawer
+      :open="open"
+      @close="closeManual"
     >
-      <fieldset :disabled="busy">
-        <legend>人工告警</legend>
-        <label>标题 <input
-          v-model="title"
-          required
-          maxlength="256"
-          data-field="manual-title"
-        ></label>
-        <label>级别 <select v-model="severity">
-          <option
-            v-for="level in ['P1','P2','P3','P4']"
-            :key="level"
-          >{{ level }}</option>
-        </select></label>
-        <label>描述 <textarea
-          v-model="description"
-          maxlength="4096"
-        /></label>
-        <p>至少选择一个资源或节点，所有目标须属于同一业务域，最多选择 100 个节点。</p>
-        <input
-          v-model="search"
-          aria-label="目标名称"
-          maxlength="128"
-          @keydown.enter.prevent="load(1)"
-        >
-        <button
-          type="button"
-          @click="load(1)"
-        >
-          查询
-        </button>
-        <button
-          type="button"
-          :disabled="page === 1"
-          @click="load(page-1)"
-        >
-          上一页
-        </button>
-        <button
-          type="button"
-          :disabled="options.length < 100"
-          @click="load(page+1)"
-        >
-          下一页
-        </button>
-        <p v-if="!busy && !options.length">
-          没有可选目标
-        </p>
-        <div class="targets">
-          <label
-            v-for="target in options"
-            :key="target.kind+target.id"
+      <form
+        v-if="open"
+        data-manual
+        @submit.prevent="register"
+      >
+        <h2>人工登记告警</h2>
+        <fieldset :disabled="busy">
+          <legend>人工告警</legend>
+          <label>标题 <input
+            v-model="title"
+            required
+            maxlength="256"
+            data-field="manual-title"
+            name="manual-title"
+          ></label>
+          <label>级别 <select v-model="severity">
+            <option
+              v-for="level in ['P1','P2','P3','P4']"
+              :key="level"
+            >{{ level }}</option>
+          </select></label>
+          <label>描述 <textarea
+            v-model="description"
+            maxlength="4096"
+          /></label>
+          <p>至少选择一个资源或节点，所有目标须属于同一业务域，最多选择 100 个节点。</p>
+          <input
+            v-model="search"
+            aria-label="目标名称"
+            name="target-search"
+            autocomplete="off"
+            maxlength="128"
+            @keydown.enter.prevent="load(1)"
           >
-            <input
-              type="checkbox"
-              :data-field="'manual-'+target.kind"
-              :checked="contains(target)"
-              :disabled="(!!selected.length && selected[0]?.scope_id !== target.scope_id) || (target.kind === 'node' && nodeCount >= 100 && !contains(target))"
-              @change="toggle(target)"
+          <button
+            type="button"
+            @click="load(1)"
+          >
+            查询
+          </button>
+          <button
+            type="button"
+            :disabled="page === 1"
+            @click="load(page-1)"
+          >
+            上一页
+          </button>
+          <button
+            type="button"
+            :disabled="options.length < 100"
+            @click="load(page+1)"
+          >
+            下一页
+          </button>
+          <p v-if="!busy && !options.length">
+            没有可选目标
+          </p>
+          <div class="targets">
+            <label
+              v-for="target in options"
+              :key="target.kind+target.id"
             >
-            {{ target.kind === 'node' ? '节点' : '资源' }} · {{ target.name }} （{{ target.scope_id }}）
-          </label>
-        </div>
-        <button
-          v-for="item in selected"
-          :key="item.kind+item.id"
-          type="button"
-          @click="toggle(item)"
-        >
-          移除 {{ item.name }}
-        </button>
-        <p
-          v-if="error"
-          role="alert"
-        >
-          {{ error }}
-        </p>
-        <button
-          type="submit"
-          data-action="register"
-          :disabled="!valid || busy"
-        >
-          提交登记
-        </button>
-      </fieldset>
-    </form>
+              <input
+                type="checkbox"
+                :data-field="'manual-'+target.kind"
+                name="'manual-'+target.kind"
+                :checked="contains(target)"
+                :disabled="(!!selected.length && selected[0]?.scope_id !== target.scope_id) || (target.kind === 'node' && nodeCount >= 100 && !contains(target))"
+                @change="toggle(target)"
+              >
+              {{ target.kind === 'node' ? '节点' : '资源' }} · {{ target.name }} （{{ target.scope_id }}）
+            </label>
+          </div>
+          <button
+            v-for="item in selected"
+            :key="item.kind+item.id"
+            type="button"
+            @click="toggle(item)"
+          >
+            移除 {{ item.name }}
+          </button>
+          <p
+            v-if="error"
+            role="alert"
+          >
+            {{ error }}
+          </p>
+          <button
+            type="submit"
+            data-action="register"
+            :disabled="!valid || busy"
+          >
+            提交登记
+          </button>
+        </fieldset>
+      </form>
+    </DetailDrawer>
   </section>
 </template>
 

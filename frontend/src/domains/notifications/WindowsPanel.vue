@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref } from "vue";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type Schema = components["schemas"];
 type WindowInfo = Schema["WindowInfo"];
@@ -182,7 +183,7 @@ onMounted(() => run(() => load(1)));
         v-for="item in list.items"
         :key="item.id"
       >
-        {{ new Date(item.starts_at).toLocaleString() }} 至 {{ new Date(item.ends_at).toLocaleString() }}
+        {{ formatDateTime(item.starts_at) }} 至 {{ formatDateTime(item.ends_at) }}
         · {{ item.matchers.all_scope?'全域':item.matchers.severity }} {{ item.matchers.resource_id }}
         · {{ item.enabled?'已启用':'已停用' }}
         <button
@@ -221,6 +222,7 @@ onMounted(() => run(() => load(1)));
       <label>事件 ID<input
         v-model="event"
         data-field="preview-event"
+        name="preview-event"
         :disabled="busy"
         @input="report=null"
       ></label>
@@ -242,7 +244,7 @@ onMounted(() => run(() => load(1)));
           v-for="item in report.stages"
           :key="item.stage+item.interval_key"
         >
-          {{ item.stage }} · 到期 {{ new Date(item.due_at).toLocaleString() }} · {{ item.channels.join(' + ') }}
+          {{ item.stage }} · 到期 {{ formatDateTime(item.due_at) }} · {{ item.channels.join(' + ') }}
           {{ item.muted?'静默降级':'' }}
         </article>
       </template>

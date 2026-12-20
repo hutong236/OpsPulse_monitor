@@ -6,6 +6,7 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import DetailDrawer from "../../components/DetailDrawer.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
@@ -45,6 +46,12 @@ const router = useRouter();
 const session = useSessionStore();
 const refresh = useRefreshStore();
 const confirm = useConfirm();
+
+function closeDrawer(): void {
+  if (router.currentRoute.value.name === "alert-detail") {
+    void router.push({ name: "alerts" });
+  }
+}
 const detail = ref<Detail | null>(null);
 const annotations = ref<Annotation | null>(null);
 const members = ref<MemberPage["items"]>([]);
@@ -292,335 +299,348 @@ function labelText(labels: Record<string, string>): string {
 </script>
 
 <template>
-  <section data-page="alert-detail">
-    <button
-      type="button"
-      data-action="back-alerts"
-      @click="router.push('/alerts')"
-    >
-      返回列表
-    </button>
-    <p
-      v-if="failure"
-      role="alert"
-      data-field="page-error"
-    >
-      {{ failure.message }}
-    </p>
-    <template v-if="detail">
-      <h1>{{ detail.title }}</h1>
-      <p>
-        <span
-          data-badge="severity"
-          :data-severity="detail.severity"
-        >{{ detail.severity }}</span>
-        <span
-          data-badge="status"
-          :data-status="detail.lifecycle_status"
-        >{{ STATUS_LABEL[detail.lifecycle_status] }}</span>
-        <span
-          data-badge="mapping"
-          :data-mapping="detail.mapping_state"
-        >{{ MAPPING_LABEL[detail.mapping_state] }}</span>
-        <span
-          v-if="detail.source_residual"
-          data-badge="source-residual"
-        >关闭后源仍触发</span>
-        <span
-          v-else-if="detail.source_still_firing"
-          data-badge="source-still-firing"
-        >源仍在触发</span>
-      </p>
-      <p
-        v-if="detail.source_still_firing"
-        role="status"
-        data-banner="source-residual"
+  <DetailDrawer
+    open
+    @close="closeDrawer"
+  >
+    <section data-page="alert-detail">
+      <button
+        type="button"
+        class="btn"
+        data-action="back-alerts"
+        @click="closeDrawer"
       >
-        当前源端告警仍处于活动触发状态；直接关闭事件不会清除或伪造源端恢复。
-      </p>
+        返回列表
+      </button>
       <p
-        v-if="actionError"
+        v-if="failure"
         role="alert"
-        data-field="action-error"
-        :data-conflict="actionConflict ? 'true' : 'false'"
+        data-field="page-error"
       >
-        {{ actionError }}
+        {{ failure.message }}
       </p>
-      <dl>
-        <dt>创建级别</dt>
-        <dd data-field="created-severity">
-          {{ detail.created_severity }}
-        </dd>
-        <dt>当前版本</dt>
-        <dd data-field="version">
-          {{ detail.version }}
-        </dd>
-        <dt>认领人</dt>
-        <dd data-field="owner-id">
-          {{ detail.owner_id ?? "未认领" }}
-        </dd>
-        <dt>指派人</dt>
-        <dd data-field="assignee-id">
-          {{ detail.assignee_id ?? "未指派" }}
-        </dd>
-        <dt>关闭原因</dt>
-        <dd data-field="close-reason">
-          {{ detail.close_reason ? CLOSE_REASON_LABEL[detail.close_reason] : "—" }}
-        </dd>
-        <dt>来源</dt><dd>{{ detail.source_type === "MANUAL" ? "人工登记" : "自动告警" }}</dd>
-        <template v-if="detail.source_type === 'AUTO'">
-          <dt>重复次数</dt>
-          <dd data-field="repeat-count">
-            {{ detail.repeat_count }}
-          </dd>
-          <dt>alertname</dt>
-          <dd>{{ detail.alertname ?? "未命名告警" }}</dd>
-          <dt>fingerprint</dt>
-          <dd data-field="fingerprint">
-            {{ detail.fingerprint ?? detail.identity_key }}
-          </dd>
-          <dt>标签</dt>
-          <dd data-field="labels">
-            {{ labelText(detail.labels) || "无" }}
-          </dd>
-        </template><dt>资源</dt>
-        <dd>{{ detail.resource_name ?? "未绑定" }}</dd>
-        <template v-if="detail.source_type === 'MANUAL'">
-          <dt>人工登记描述</dt><dd>{{ detail.description || '无' }}</dd>
-          <dt>关联节点</dt><dd>{{ detail.node_names?.join('、') || '无可见节点' }}</dd>
-        </template>
-        <dt>最近触发</dt>
-        <dd>{{ detail.last_firing_at ?? "无" }}</dd>
-      </dl>
-
-      <section data-panel="disposal">
-        <h2>处置操作</h2>
-        <button
-          v-if="detail.source_type === 'MANUAL' && ['FIRING','PROCESSING'].includes(detail.lifecycle_status) && hasScopePerm('alert.recover')"
-          type="button"
-          data-action="recover"
-          :disabled="busy"
-          @click="onRecover"
-        >
-          确认恢复
-        </button>
-        <button
-          v-if="canClaim"
-          type="button"
-          data-action="claim"
-          :disabled="busy"
-          @click="onClaim"
-        >
-          认领告警
-        </button>
-
-        <form
-          v-if="canAssign"
-          data-form="assign"
-          @submit.prevent="onAssign"
-        >
-          <label>
-            指派人 ID
-            <input
-              v-model="assigneeId"
-              data-field="assign-target"
-              required
-            >
-          </label>
-          <label>
-            指派说明
-            <input
-              v-model="assignReason"
-              data-field="assign-reason"
-            >
-          </label>
-          <button
-            type="submit"
-            data-action="assign"
-            :disabled="busy"
-          >
-            指派
-          </button>
-        </form>
-
-        <form
-          v-if="canHandover"
-          data-form="handover"
-          @submit.prevent="onHandover"
-        >
-          <label>
-            交接目标 ID
-            <input
-              v-model="handoverOwnerId"
-              data-field="handover-target"
-              required
-            >
-          </label>
-          <label>
-            交接原因
-            <input
-              v-model="handoverReason"
-              data-field="handover-reason"
-              required
-            >
-          </label>
-          <button
-            type="submit"
-            data-action="handover"
-            :disabled="busy"
-          >
-            交接
-          </button>
-        </form>
-
-        <form
-          v-if="canNote"
-          data-form="note"
-          @submit.prevent="onAddNote"
-        >
-          <label>
-            处置备注
-            <textarea
-              v-model="noteBody"
-              data-field="note-body"
-              required
-            />
-          </label>
-          <button
-            type="submit"
-            data-action="add-note"
-            :disabled="busy"
-          >
-            添加备注
-          </button>
-        </form>
-
-        <form
-          v-if="canClose"
-          data-form="close"
-          @submit.prevent="onClose"
-        >
-          <label>
-            关闭原因
-            <select
-              v-model="closeReason"
-              data-field="close-reason-select"
-            >
-              <option value="RESOLVED_CONFIRMED">
-                已确认恢复
-              </option>
-              <option value="FALSE_POSITIVE">
-                误报
-              </option>
-              <option value="DUPLICATE">
-                重复告警
-              </option>
-              <option value="KNOWN_ISSUE">
-                已知问题
-              </option>
-              <option value="OTHER">
-                其他
-              </option>
-            </select>
-          </label>
-          <label>
-            关闭说明
-            <input
-              v-model="closeDescription"
-              data-field="close-description"
-              :required="detail.source_still_firing || (detail.source_type === 'MANUAL' && detail.lifecycle_status !== 'RECOVERED')"
-            >
-          </label>
-          <button
-            type="submit"
-            data-action="close"
-            :disabled="busy"
-          >
-            关闭告警
-          </button>
-        </form>
-      </section>
-
-      <section data-section="suggestions">
-        <h2>排查建议</h2>
-        <p data-field="suggestion-disclaimer">
-          {{ detail.suggestion_disclaimer }}
+      <template v-if="detail">
+        <h1>{{ detail.title }}</h1>
+        <p>
+          <span
+            data-badge="severity"
+            :data-severity="detail.severity"
+          >{{ detail.severity }}</span>
+          <span
+            data-badge="status"
+            :data-status="detail.lifecycle_status"
+          >{{ STATUS_LABEL[detail.lifecycle_status] }}</span>
+          <span
+            data-badge="mapping"
+            :data-mapping="detail.mapping_state"
+          >{{ MAPPING_LABEL[detail.mapping_state] }}</span>
+          <span
+            v-if="detail.source_residual"
+            data-badge="source-residual"
+          >关闭后源仍触发</span>
+          <span
+            v-else-if="detail.source_still_firing"
+            data-badge="source-still-firing"
+          >源仍在触发</span>
         </p>
+        <p
+          v-if="detail.source_still_firing"
+          role="status"
+          data-banner="source-residual"
+        >
+          当前源端告警仍处于活动触发状态；直接关闭事件不会清除或伪造源端恢复。
+        </p>
+        <p
+          v-if="actionError"
+          role="alert"
+          data-field="action-error"
+          :data-conflict="actionConflict ? 'true' : 'false'"
+        >
+          {{ actionError }}
+        </p>
+        <dl>
+          <dt>创建级别</dt>
+          <dd data-field="created-severity">
+            {{ detail.created_severity }}
+          </dd>
+          <dt>当前版本</dt>
+          <dd data-field="version">
+            {{ detail.version }}
+          </dd>
+          <dt>认领人</dt>
+          <dd data-field="owner-id">
+            {{ detail.owner_id ?? "未认领" }}
+          </dd>
+          <dt>指派人</dt>
+          <dd data-field="assignee-id">
+            {{ detail.assignee_id ?? "未指派" }}
+          </dd>
+          <dt>关闭原因</dt>
+          <dd data-field="close-reason">
+            {{ detail.close_reason ? CLOSE_REASON_LABEL[detail.close_reason] : "—" }}
+          </dd>
+          <dt>来源</dt><dd>{{ detail.source_type === "MANUAL" ? "人工登记" : "自动告警" }}</dd>
+          <template v-if="detail.source_type === 'AUTO'">
+            <dt>重复次数</dt>
+            <dd data-field="repeat-count">
+              {{ detail.repeat_count }}
+            </dd>
+            <dt>alertname</dt>
+            <dd>{{ detail.alertname ?? "未命名告警" }}</dd>
+            <dt>fingerprint</dt>
+            <dd data-field="fingerprint">
+              {{ detail.fingerprint ?? detail.identity_key }}
+            </dd>
+            <dt>标签</dt>
+            <dd data-field="labels">
+              {{ labelText(detail.labels) || "无" }}
+            </dd>
+          </template><dt>资源</dt>
+          <dd>{{ detail.resource_name ?? "未绑定" }}</dd>
+          <template v-if="detail.source_type === 'MANUAL'">
+            <dt>人工登记描述</dt><dd>{{ detail.description || '无' }}</dd>
+            <dt>关联节点</dt><dd>{{ detail.node_names?.join('、') || '无可见节点' }}</dd>
+          </template>
+          <dt>最近触发</dt>
+          <dd>{{ detail.last_firing_at ?? "无" }}</dd>
+        </dl>
+
+        <section data-panel="disposal">
+          <h2>处置操作</h2>
+          <button
+            v-if="detail.source_type === 'MANUAL' && ['FIRING','PROCESSING'].includes(detail.lifecycle_status) && hasScopePerm('alert.recover')"
+            type="button"
+            data-action="recover"
+            :disabled="busy"
+            @click="onRecover"
+          >
+            确认恢复
+          </button>
+          <button
+            v-if="canClaim"
+            type="button"
+            data-action="claim"
+            :disabled="busy"
+            @click="onClaim"
+          >
+            认领告警
+          </button>
+
+          <form
+            v-if="canAssign"
+            data-form="assign"
+            @submit.prevent="onAssign"
+          >
+            <label>
+              指派人 ID
+              <input
+                v-model="assigneeId"
+                data-field="assign-target"
+                name="assign-target"
+                required
+              >
+            </label>
+            <label>
+              指派说明
+              <input
+                v-model="assignReason"
+                data-field="assign-reason"
+                name="assign-reason"
+              >
+            </label>
+            <button
+              type="submit"
+              data-action="assign"
+              :disabled="busy"
+            >
+              指派
+            </button>
+          </form>
+
+          <form
+            v-if="canHandover"
+            data-form="handover"
+            @submit.prevent="onHandover"
+          >
+            <label>
+              交接目标 ID
+              <input
+                v-model="handoverOwnerId"
+                data-field="handover-target"
+                name="handover-target"
+                required
+              >
+            </label>
+            <label>
+              交接原因
+              <input
+                v-model="handoverReason"
+                data-field="handover-reason"
+                name="handover-reason"
+                required
+              >
+            </label>
+            <button
+              type="submit"
+              data-action="handover"
+              :disabled="busy"
+            >
+              交接
+            </button>
+          </form>
+
+          <form
+            v-if="canNote"
+            data-form="note"
+            @submit.prevent="onAddNote"
+          >
+            <label>
+              处置备注
+              <textarea
+                v-model="noteBody"
+                data-field="note-body"
+                name="note-body"
+                required
+              />
+            </label>
+            <button
+              type="submit"
+              data-action="add-note"
+              :disabled="busy"
+            >
+              添加备注
+            </button>
+          </form>
+
+          <form
+            v-if="canClose"
+            data-form="close"
+            @submit.prevent="onClose"
+          >
+            <label>
+              关闭原因
+              <select
+                v-model="closeReason"
+                data-field="close-reason-select"
+                name="close-reason-select"
+              >
+                <option value="RESOLVED_CONFIRMED">
+                  已确认恢复
+                </option>
+                <option value="FALSE_POSITIVE">
+                  误报
+                </option>
+                <option value="DUPLICATE">
+                  重复告警
+                </option>
+                <option value="KNOWN_ISSUE">
+                  已知问题
+                </option>
+                <option value="OTHER">
+                  其他
+                </option>
+              </select>
+            </label>
+            <label>
+              关闭说明
+              <input
+                v-model="closeDescription"
+                data-field="close-description"
+                name="close-description"
+                :required="detail.source_still_firing || (detail.source_type === 'MANUAL' && detail.lifecycle_status !== 'RECOVERED')"
+              >
+            </label>
+            <button
+              type="submit"
+              data-action="close"
+              :disabled="busy"
+            >
+              关闭告警
+            </button>
+          </form>
+        </section>
+
+        <section data-section="suggestions">
+          <h2>排查建议</h2>
+          <p data-field="suggestion-disclaimer">
+            {{ detail.suggestion_disclaimer }}
+          </p>
+          <ul>
+            <li
+              v-for="item in detail.suggestions"
+              :key="item.code"
+              data-field="suggestion-item"
+            >
+              <strong>{{ item.title }}</strong>
+              <ol>
+                <li
+                  v-for="(step, idx) in item.steps"
+                  :key="idx"
+                >
+                  {{ step }}
+                </li>
+              </ol>
+            </li>
+          </ul>
+        </section>
+
+        <h2>触发注解与规则快照</h2>
+        <p data-field="annotations">
+          {{ annotations ? labelText(annotations.annotations) || "无注解" : "无注解" }}
+        </p>
+        <p
+          data-field="expr-status"
+          :data-expr="detail.rule_snapshot.status"
+        >
+          <template v-if="detail.rule_snapshot.status === 'VERIFIED' && detail.expr">
+            {{ detail.expr }}
+            <span data-field="rule-version">{{ detail.rule_snapshot.version_id }}</span>
+            <span data-field="rule-severity">{{ detail.rule_snapshot.severity }}</span>
+            <span data-field="rule-for">{{ detail.rule_snapshot.for_seconds }} 秒</span>
+          </template>
+          <template v-else>
+            历史表达式未验证，不可用
+          </template>
+        </p>
+
+        <section data-section="notes">
+          <h2>处置备注</h2>
+          <ul v-if="notes.length > 0">
+            <li
+              v-for="note in notes"
+              :key="note.id"
+              data-field="note-item"
+            >
+              {{ note.author_display }}：{{ note.body }}（{{ note.created_at }}）
+            </li>
+          </ul>
+          <p v-else>
+            暂无备注
+          </p>
+        </section>
+
+        <h2>成员</h2>
         <ul>
           <li
-            v-for="item in detail.suggestions"
-            :key="item.code"
-            data-field="suggestion-item"
+            v-for="member in members"
+            :key="member.id"
+            data-field="member"
           >
-            <strong>{{ item.title }}</strong>
-            <ol>
-              <li
-                v-for="(step, idx) in item.steps"
-                :key="idx"
-              >
-                {{ step }}
-              </li>
-            </ol>
+            {{ member.source_state }} · {{ member.severity }} · {{ member.starts_at_exact }}
           </li>
         </ul>
-      </section>
-
-      <h2>触发注解与规则快照</h2>
-      <p data-field="annotations">
-        {{ annotations ? labelText(annotations.annotations) || "无注解" : "无注解" }}
-      </p>
-      <p
-        data-field="expr-status"
-        :data-expr="detail.rule_snapshot.status"
-      >
-        <template v-if="detail.rule_snapshot.status === 'VERIFIED' && detail.expr">
-          {{ detail.expr }}
-          <span data-field="rule-version">{{ detail.rule_snapshot.version_id }}</span>
-          <span data-field="rule-severity">{{ detail.rule_snapshot.severity }}</span>
-          <span data-field="rule-for">{{ detail.rule_snapshot.for_seconds }} 秒</span>
-        </template>
-        <template v-else>
-          历史表达式未验证，不可用
-        </template>
-      </p>
-
-      <section data-section="notes">
-        <h2>处置备注</h2>
-        <ul v-if="notes.length > 0">
+        <h2>时间线</h2>
+        <ol>
           <li
-            v-for="note in notes"
-            :key="note.id"
-            data-field="note-item"
+            v-for="item in timeline"
+            :key="item.id"
+            data-field="timeline"
           >
-            {{ note.author_display }}：{{ note.body }}（{{ note.created_at }}）
+            {{ item.seq }}. {{ item.action }} · {{ item.occurred_at }}
           </li>
-        </ul>
-        <p v-else>
-          暂无备注
-        </p>
-      </section>
-
-      <h2>成员</h2>
-      <ul>
-        <li
-          v-for="member in members"
-          :key="member.id"
-          data-field="member"
-        >
-          {{ member.source_state }} · {{ member.severity }} · {{ member.starts_at_exact }}
-        </li>
-      </ul>
-      <h2>时间线</h2>
-      <ol>
-        <li
-          v-for="item in timeline"
-          :key="item.id"
-          data-field="timeline"
-        >
-          {{ item.seq }}. {{ item.action }} · {{ item.occurred_at }}
-        </li>
-      </ol>
-    </template>
-  </section>
+        </ol>
+      </template>
+    </section>
+  </DetailDrawer>
   <ConfirmDialog />
 </template>

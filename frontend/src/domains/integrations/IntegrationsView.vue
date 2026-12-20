@@ -8,6 +8,7 @@ import ConflictState from "../../components/ConflictState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 
 type IntegrationPage = components["schemas"]["IntegrationPage"];
@@ -44,12 +45,19 @@ const amEndpoint = ref("");
 const tokenOnce = ref("");
 const receipts = ref<TestReceipt[]>([]);
 const promToBind = ref("");
+const clusterPage = ref(1);
+const amPage = ref(1);
+const clusterTotal = ref(0);
+const amTotal = ref(0);
 
 async function load(): Promise<void> {
   if (!api) return;
   try {
-    const page = await api.request<IntegrationPage>("/api/v1/integrations/prometheus");
+    const page = await api.request<IntegrationPage>(
+      `/api/v1/integrations/prometheus?page=${clusterPage.value}&page_size=20`,
+    );
     clusters.value = [...page.items];
+    clusterTotal.value = page.total ?? clusters.value.length;
     loaded.value = true;
     if (failure.value?.kind !== "conflict") failure.value = null;
     if (selected.value) {
@@ -65,15 +73,28 @@ async function load(): Promise<void> {
 
 async function loadAlertmanagers(): Promise<void> {
   if (!api) return;
-  const page = await api.request<AlertmanagerPage>("/api/v1/integrations/alertmanager");
+  const page = await api.request<AlertmanagerPage>(
+    `/api/v1/integrations/alertmanager?page=${amPage.value}&page_size=20`,
+  );
   alertmanagers.value = page.items.filter(
     (item) => typeof item.api_endpoint === "string" && item.api_endpoint.length > 0,
   );
+  amTotal.value = page.total ?? alertmanagers.value.length;
   if (selectedAm.value) {
     selectedAm.value =
       alertmanagers.value.find((item) => item.id === selectedAm.value?.id) ?? null;
     if (selectedAm.value) await loadReceipts(selectedAm.value.id);
   }
+}
+
+function changeClusterPage(next: number): void {
+  clusterPage.value = Math.max(1, next);
+  void load();
+}
+
+function changeAmPage(next: number): void {
+  amPage.value = Math.max(1, next);
+  void load();
 }
 
 async function createCluster(): Promise<void> {
@@ -445,6 +466,14 @@ onMounted(() => {
         <span v-else>ready {{ cluster.ready_epoch }}</span>
       </li>
     </ul>
+    <PaginationBar
+      :page="clusterPage"
+      :page-size="20"
+      :total="clusterTotal"
+      name-prefix="prom"
+      @prev="changeClusterPage(clusterPage - 1)"
+      @next="changeClusterPage(clusterPage + 1)"
+    />
     <section v-if="selected">
       <h2>当前集群</h2>
       <p>{{ selected.query_endpoint }}</p>
@@ -570,6 +599,14 @@ onMounted(() => {
           <span>am epoch {{ item.config_epoch }}</span>
         </li>
       </ul>
+      <PaginationBar
+        :page="amPage"
+        :page-size="20"
+        :total="amTotal"
+        name-prefix="am"
+        @prev="changeAmPage(amPage - 1)"
+        @next="changeAmPage(amPage + 1)"
+      />
       <section v-if="selectedAm">
         <h3>当前 Alertmanager</h3>
         <p>{{ selectedAm.status }}</p>

@@ -174,6 +174,7 @@ async function saveBinding(): Promise<void> {
         <input
           v-model="nodeName"
           data-field="node-name"
+          name="node-name"
           maxlength="256"
         >
       </label>
@@ -182,6 +183,7 @@ async function saveBinding(): Promise<void> {
         <input
           v-model="nodeType"
           data-field="node-type"
+          name="node-type"
           maxlength="64"
         >
       </label>
@@ -201,6 +203,7 @@ async function saveBinding(): Promise<void> {
         <select
           v-model="edgeFrom"
           data-field="edge-from"
+          name="edge-from"
         >
           <option value="">
             选择节点
@@ -219,6 +222,7 @@ async function saveBinding(): Promise<void> {
         <select
           v-model="edgeTo"
           data-field="edge-to"
+          name="edge-to"
         >
           <option value="">
             选择节点
@@ -290,6 +294,7 @@ async function saveBinding(): Promise<void> {
           <select
             v-model="bindingDraft"
             data-field="binding-select"
+            name="binding-select"
             multiple
           >
             <option

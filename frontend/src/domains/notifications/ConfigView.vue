@@ -385,6 +385,7 @@ async function save(){
           <label>测试发送联系人 user_id<input
             v-model="testContact"
             data-field="test-contact"
+            name="test-contact"
             placeholder="联系人 user uuid"
           ></label>
           <button
