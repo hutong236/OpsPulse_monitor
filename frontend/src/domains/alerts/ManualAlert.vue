@@ -6,6 +6,7 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import DetailDrawer from "../../components/DetailDrawer.vue";
 import { useSessionStore } from "../../stores/session";
+import { scopeLabelById } from "../../lib/scopes";
 
 type Target = components["schemas"]["ManualTarget"];
 type Manual = components["schemas"]["ManualInput"];
@@ -18,6 +19,12 @@ const allowed = computed(() => {
     g.permission === "alert.manual" && user.grants.some(r =>
       r.scope === g.scope && r.permission === "alert.read"));
 });
+// 目标旁的业务范围以名称展示；目录缺失（旧响应）回退原 ID
+function scopeLabel(scopeId: string): string {
+  const user = session.snapshot;
+  if (user.status !== "authenticated") return scopeId;
+  return scopeLabelById(user.businessScopes, scopeId) ?? scopeId;
+}
 const open = ref(false);
 const busy = ref(false);
 function closeManual(): void {
@@ -203,7 +210,7 @@ async function register() {
                 :disabled="(!!selected.length && selected[0]?.scope_id !== target.scope_id) || (target.kind === 'node' && nodeCount >= 100 && !contains(target))"
                 @change="toggle(target)"
               >
-              {{ target.kind === 'node' ? '节点' : '资源' }} · {{ target.name }} （{{ target.scope_id }}）
+              {{ target.kind === 'node' ? '节点' : '资源' }} · {{ target.name }}（{{ scopeLabel(target.scope_id) }}）
             </label>
           </div>
           <button

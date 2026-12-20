@@ -44,6 +44,7 @@ async function mountGroups(fetchImpl: typeof fetch) {
       permission,
       scope: SCOPE,
     })),
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     globalPermissions: [],
     csrfToken: "csrf-token",
   };

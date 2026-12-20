@@ -12,12 +12,19 @@ export type Grant = {
   scope: string;
 };
 
+export type BusinessScope = {
+  id: string;
+  name: string;
+  code: string;
+};
+
 export type SessionState =
   | { status: "anonymous" }
   | {
       status: "authenticated";
       subject: string;
       grants: readonly Grant[];
+      businessScopes?: readonly BusinessScope[];
       userId?: string;
       roleCodes?: readonly string[];
       globalPermissions?: readonly string[];
@@ -45,6 +52,12 @@ export function principalToSession(principal: Principal): SessionState {
     grants: principal.grants.map((grant) => ({
       permission: grant.permission,
       scope: grant.scope_id,
+    })),
+    // 旧后端响应可能缺少目录：安全降级为 undefined，展示层提示刷新
+    businessScopes: (principal.business_scopes ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      code: item.code,
     })),
     globalPermissions: principal.global_permissions,
     landingRoute: principal.landing_route,

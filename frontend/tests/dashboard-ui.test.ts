@@ -107,6 +107,7 @@ async function mountDashboard(fetchImpl: typeof fetch, path = "/dashboard") {
       { permission: "dashboard.read", scope: SCOPE },
       { permission: "alert.read", scope: SCOPE },
     ],
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     globalPermissions: [],
     csrfToken: "csrf-token",
   };
@@ -124,6 +125,52 @@ async function mountDashboard(fetchImpl: typeof fetch, path = "/dashboard") {
 }
 
 describe("dashboard ui", () => {
+  it("renders granted scope names as option labels bound to scope ids", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/v1/dashboard/summary")) return json(summary());
+      return json({}, 404);
+    });
+    const { wrapper } = await mountDashboard(fetchMock as unknown as typeof fetch);
+
+    const select = wrapper.find("select[data-field='scope-id']");
+    expect(select.exists()).toBe(true);
+    const option = select.find("option");
+    expect(option.attributes("value")).toBe(SCOPE);
+    expect(option.text()).toBe("订单系统");
+    // 请求仍以 scope_id 为准，展示层不改变授权键
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes(`scope_id=${SCOPE}`)),
+    ).toBe(true);
+  });
+
+  it("warns to refresh instead of falling back to raw uuids when the directory is missing", async () => {
+    const fetchMock = vi.fn(async () => json({}, 404));
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "值班甲",
+      grants: [{ permission: "dashboard.read", scope: SCOPE }],
+      // 模拟旧后端响应：无 business_scopes 目录
+      globalPermissions: [],
+      csrfToken: "csrf-token",
+    };
+    const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl: fetchMock as unknown as typeof fetch });
+    const router = createAppRouter({ history: createMemoryHistory(), getSession: () => session.snapshot });
+    await router.push("/dashboard");
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router], provide: { [apiClientKey as symbol]: api } },
+    });
+    await flushPromises();
+
+    const warning = wrapper.find("[data-field='scope-directory-missing']");
+    expect(warning.exists()).toBe(true);
+    expect(warning.text()).toContain("范围信息不可用");
+    // 不回退裸 UUID：下拉无选项
+    expect(wrapper.findAll("select[data-field='scope-id'] option").length).toBe(0);
+  });
+
   it("renders cards, keeps null health rate as no-data, and drills down with shared predicates", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -175,6 +222,7 @@ describe("dashboard ui", () => {
         { permission: "dashboard.read", scope: SCOPE },
         { permission: "alert.read", scope: SCOPE },
       ],
+      businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
       globalPermissions: [],
       csrfToken: "csrf-token",
     };

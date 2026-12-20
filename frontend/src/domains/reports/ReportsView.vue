@@ -12,6 +12,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type Report = components["schemas"]["AlertReport"];
 
@@ -56,12 +57,18 @@ let controller: AbortController | null = null;
 // 范围/口径变更回写 URL，刷新/分享后可还原
 useQueryWriteback({ scope_id: scopeId, day, group_by: groupBy });
 
-const scopes = computed<string[]>(() => {
+const scopeChoices = computed(() => {
   if (session.snapshot.status !== "authenticated") return [];
-  return session.snapshot.grants
-    .filter((grant) => grant.permission === "report.read")
-    .map((grant) => grant.scope);
+  return scopeChoicesFor(session.snapshot.grants, session.snapshot.businessScopes, [
+    "report.read",
+  ]);
 });
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () =>
+    session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 
 // 业务日边界由服务端 business_timezone（默认 Asia/Shanghai）解释；
 // 候选实现：前端按 +08:00 构造本地午夜，时区可配置化随 S7 增强。
@@ -87,7 +94,7 @@ function todayText(): string {
 
 onMounted(() => {
   day.value = todayText();
-  const candidates = scopes.value;
+  const candidates = scopeChoices.value.map((choice) => choice.id);
   const requested = new URLSearchParams(globalThis.location?.search ?? "").get("scope_id");
   if (requested && candidates.includes(requested)) scopeId.value = requested;
   else if (candidates.length > 0) scopeId.value = candidates[0] ?? "";
@@ -149,11 +156,11 @@ async function load(): Promise<void> {
         name="scope-id"
       >
         <option
-          v-for="scope in scopes"
-          :key="scope"
-          :value="scope"
+          v-for="choice in scopeChoices"
+          :key="choice.id"
+          :value="choice.id"
         >
-          {{ scope }}
+          {{ choice.label }}
         </option>
       </select>
     </label>
@@ -166,6 +173,13 @@ async function load(): Promise<void> {
         type="date"
       >
     </label>
+    <p
+      v-if="directoryMissing"
+      role="alert"
+      data-field="scope-directory-missing"
+    >
+      {{ SCOPE_DIRECTORY_MISSING_HINT }}
+    </p>
     <p
       v-if="failure"
       role="alert"

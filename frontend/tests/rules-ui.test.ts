@@ -75,6 +75,7 @@ async function mountRules(fetchImpl: typeof fetch, promql = true, extra: string[
     status: "authenticated",
     subject: "规则管理员",
     grants,
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     csrfToken: "csrf-token",
   };
   const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl });

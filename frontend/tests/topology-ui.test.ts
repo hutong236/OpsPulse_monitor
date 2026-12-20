@@ -76,6 +76,7 @@ async function mountTopology(
     status: "authenticated",
     subject: "值班甲",
     grants: permissions.map((permission) => ({ permission, scope: SCOPE })),
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     globalPermissions: [],
     csrfToken: "csrf-token",
   };

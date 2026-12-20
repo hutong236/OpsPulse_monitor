@@ -2712,6 +2712,18 @@ export type components = {
             readonly created: number;
             readonly key: components["schemas"]["BreakdownKey"];
         };
+        /** BusinessScopeModel */
+        readonly BusinessScopeModel: {
+            /** Code */
+            readonly code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Name */
+            readonly name: string;
+        };
         /**
          * ChannelInfo
          * @description 渠道输出：引用为掩码（设计 02 credential_ref_masked），不套输入 pattern。
@@ -3987,6 +3999,8 @@ export type components = {
         readonly PrincipalModel: {
             /** Auth Epoch */
             readonly auth_epoch: number;
+            /** Business Scopes */
+            readonly business_scopes: readonly components["schemas"]["BusinessScopeModel"][];
             /** Csrf Token */
             readonly csrf_token: string;
             /** Display Name */

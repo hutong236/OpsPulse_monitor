@@ -12,6 +12,7 @@ import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { formatDateTime } from "../../lib/format";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type Topology = components["schemas"]["Topology"];
 type TopologySummary = components["schemas"]["TopologySummary"];
@@ -49,12 +50,18 @@ async function createGraph(): Promise<void> {
   }
 }
 
-const scopes = computed<string[]>(() => {
+const scopeChoices = computed(() => {
   if (session.snapshot.status !== "authenticated") return [];
-  return session.snapshot.grants
-    .filter((grant) => grant.permission === "topology.read")
-    .map((grant) => grant.scope);
+  return scopeChoicesFor(session.snapshot.grants, session.snapshot.businessScopes, [
+    "topology.read",
+  ]);
 });
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () =>
+    session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 
 const canManage = computed(() => {
   if (session.snapshot.status !== "authenticated") return false;
@@ -67,7 +74,7 @@ const selectedNode = computed(() => {
 });
 
 onMounted(() => {
-  const candidates = scopes.value;
+  const candidates = scopeChoices.value.map((choice) => choice.id);
   const requested = new URLSearchParams(globalThis.location?.search ?? "").get("scope_id");
   if (requested && candidates.includes(requested)) scopeId.value = requested;
   else if (candidates.length > 0) scopeId.value = candidates[0] ?? "";
@@ -190,11 +197,11 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
         name="scope-id"
       >
         <option
-          v-for="scope in scopes"
-          :key="scope"
-          :value="scope"
+          v-for="choice in scopeChoices"
+          :key="choice.id"
+          :value="choice.id"
         >
-          {{ scope }}
+          {{ choice.label }}
         </option>
       </select>
     </label>
@@ -217,6 +224,13 @@ function onLayoutChange(nodeId: string, layout: { x: number; y: number }): void 
         </option>
       </select>
     </label>
+    <p
+      v-if="directoryMissing"
+      role="alert"
+      data-field="scope-directory-missing"
+    >
+      {{ SCOPE_DIRECTORY_MISSING_HINT }}
+    </p>
     <p
       v-if="failure"
       role="alert"

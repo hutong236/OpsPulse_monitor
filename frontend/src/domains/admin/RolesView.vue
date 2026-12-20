@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 
 import { ApiError, readCurrentVersion } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -7,6 +7,7 @@ import { apiClientKey } from "../../api/keys";
 import ConflictState from "../../components/ConflictState.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { annotateScopes } from "../../lib/scopes";
 
 type RolePage = components["schemas"]["RolePage"];
 type ScopePage = components["schemas"]["ScopePage"];
@@ -16,6 +17,8 @@ type Scope = components["schemas"]["ScopeModel"];
 const api = inject(apiClientKey, null);
 const roles = ref<Role[]>([]);
 const scopes = ref<Scope[]>([]);
+// 授权复选框按目录标注：同名范围显示"名称（唯一代码）"以区分
+const scopeChoices = computed(() => annotateScopes(scopes.value));
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const code = ref("");
@@ -179,15 +182,15 @@ onMounted(() => {
       <fieldset>
         <legend>授权范围</legend>
         <label
-          v-for="scope in scopes"
-          :key="scope.id"
+          v-for="choice in scopeChoices"
+          :key="choice.id"
         >
           <input
             v-model="selectedScopes"
             type="checkbox"
-            :value="scope.id"
+            :value="choice.id"
           >
-          {{ scope.name }}
+          {{ choice.label }}
         </label>
       </fieldset>
       <button
