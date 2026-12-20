@@ -154,3 +154,10 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 基线 8ae5ee1，CI 50618760250 的 layout.test.ts 退出超时，本地同时复现 shell.test.ts 和 layout.test.ts 的 happy-dom Fetch 中止与进程退出超时。两个用例挂载登录页后未注入 API 客户端，触发实际 CSRF 请求。计划在 frontend/tests/anonymousApp.ts 抽取匿名挂载环境，给两个用例注入隔离的 CSRF 响应，检查请求路径及次数、等待异步完成、卸载组件。探活用例单独初始化会话。不改变运行时代码、API、权限、数据库、测试门槛或超时时间。复跑定向及全量测试，检查 CI 日志中无 AbortError 和 worker 超时。回退本次测试修改即可。
 
 本地复核：定向复跑三次均 3/3 通过；全量 npm test 27 文件、132 项通过，未出现 AbortError 或工作进程退出超时。npm run typecheck、npm run lint -- --max-warnings 0、git diff --check 均通过。
+
+## 首页显示增补（issue/82-home-layout，main 7a9801d）
+
+- #88 已合并，#82 仍开放。依据设计 06 和 FR-TECH-02，优化 Vue 根页面的登录、常用入口和手动服务检查。沿用原导航与色彩，不改业务、FR 归属、原型或全局布局。
+- 审查发现 frontend/src/views/ShellView.vue 标题重复、按钮相邻，复查期间保留旧结果。复用 visibleModuleRoutes 过滤工作台、资源监控、告警中心，匿名跳转仍经守卫。认证后无可用入口时提示联系管理员。只用原有 /health/live，保留取消、禁用和失败重试，不自动请求。无依赖、数据库迁移、API 或权限变更。
+- 先补 frontend/tests/shell.test.ts，再改上述视图与局部样式。验收匿名跳转、授权过滤、检查状态切换和窄屏换行，运行前端测试、静态检查、构建与浏览器验证。风险为入口越权展示和旧结果误导。回退仅需还原视图与对应测试并重新构建。
+- 实测记录：独立审查发现失败后更换按钮会丢失焦点。改为原按钮切换重试，加载时 aria-disabled 配合函数防重。浏览器检查桌面与 390px 手机布局、匿名工作台跳转保留 return_to、已登录入口和本地服务响应 ok。失败重试使用合成响应测试。Node 24.3.0 下 npm test（134 项）、npm run typecheck、npm run lint、npm run build 通过。未验证指定 Node 22 环境及远端 CI，不计人工验收。
