@@ -1,0 +1,45 @@
+# S8-04 · #75 DD-05 默认收件人推断与恢复通知实现
+
+基线 main e41fdb5。依据：ADR 登记 §12 批准的 DD-05 语义（e41fdb5，所有者 2026-12-20 批准）+ 主归属 FR-NOTIFY-03/04（#21/#20 已交付）。通知域现状：`delivery.plan()` 为 local/test 专用合成入口（显式 user_id，无自动收件人选择）；EVENT_RECOVERED 意图已入箱但无消费者；升级 ROLES 常量不变。
+
+## 未决决策边界与解释钉定
+
+- §12 语义"FIRST_ONCALL→SECOND_OWNER→P1/P2 逐级 MANAGER→P1 终点 APP_OWNER，沿用既有升级阈值"钉定为：**收件人梯子**（取第一个有合格当值成员的层级），逐级顺序 FIRST_ONCALL→SECOND_OWNER→MANAGER→APP_OWNER 终点；升级阶段阈值（P1_UNCLAIMED_5/P2_UNCLAIMED_15 等）与 escalation ROLES 常量**不变**（"沿用既有阈值"= 不新增升级阶段）。此解释随本 Plan 在 #75 留评供所有者复核。
+- EVENT_RECOVERED 消费生成两类站内任务（INBOX only）：恢复通知（原始收件人集合）+ 待归档通知（resource owner，缺省 APP_OWNER）；收件人集合可重叠，去重靠 ON CONFLICT 键。产品若要求合并为单通知，随评审反馈调整。
+- 真实外发不在范围（供应商审批标记下次测试）；默认 ROUTES 不变；停机补发不做（DD-05 保留项）。
+- D04 已 Accepted：运行健康口径不变更。
+
+## 十维审查与步骤（要点）
+
+1. 需求。三块：①默认收件人梯子推断（生产入口，替代 local/test 专用 plan 的显式 user 限制）②EVENT_RECOVERED 消费 → 恢复通知（原始收件人集合，站内）③待归档通知（resource owner 缺省 APP_OWNER，站内）。
+2. 架构。新增 `notification/recipients.py`：`resolve_default_recipients(conn, scope_id, severity)`（梯子纯查询）+ `resolve_original_recipients(conn, event_id)`（INITIAL 任务去重收件人）+ `resolve_archive_recipient(conn, resource_id)`；`delivery.py` 增生产入口 `plan_default(engine, event_id)`（消费 EVENT_CREATED）与 `plan_recovery(engine, event_id)`（消费 EVENT_RECOVERED），复用 eligible 过滤与任务插入（stage 扩展 'RECOVERY'/'ARCHIVE'）。
+3. 模块。recipients.py 新增；delivery.py 增两入口与 stage 常量；worker/main.py 不改（process 循环直接覆盖新任务，claim 已按 simulated 过滤，INBOX 任务 simulation=False 才认领——生产 worker 认领站内任务确认现有语义）。intents 状态推进 CONSUMED（现枚举含 PENDING/CANCELLED，需迁移扩枚举或复用现有状态集——核对 0011 迁移 CHECK 约束后定，expand-only）。
+4. 数据。**零迁移**：alert_notification_intents.status 无 CHECK（0009 仅 server_default），标记 CONSUMED 直接 UPDATE；notification_jobs.stage 无值 CHECK（0011 仅 DEFAULT 'INITIAL'，0020 的 CHECK 仅约束 TEST⇔event_id NULL），'RECOVERY'/'ARCHIVE' 携 event_id 直接合法。
+5. API。零新增契约（收件人推断为系统行为，审计可追溯）；INBOX 任务经既有 inbox 接口可见。
+6. 安全。eligible 复用（alert.read/inbox.read 成对校验）；推断路径写审计（actor SYSTEM，含梯子命中层级）供追溯；无明文秘密。
+7. 并发。消费幂等：intent 按 dedupe_key 唯一，任务按 (event_id,stage,recipient,channel) 冲突跳过；FOR UPDATE OF e 沿用。
+8. 性能。梯子查询按 scope 索引；无新增高频路径。
+9. 测试。先写 `test_default_recipients.py`：梯子逐级回退表驱动（每级有/无合格成员）、终点 APP_OWNER、INBOX-only、恢复通知收件人集合=INITIAL 去重、待归档 owner 缺省 APP_OWNER、muted 事件跳过、重复消费幂等、非 local/test 环境拒绝入口（plan_default 为生产入口不做该限制——与 plan 区分）。真实 PG16。
+10. 回退。迁移降级恢复枚举（要求无 CONSUMED/RECOVERY/ARCHIVE 行）；recipients.py 独立可回退；交付后 plan() 保留不删（合成夹具兼容）。
+
+## 证据化审查（锚点）
+
+- delivery.py:1 docstring"无自动收件人选择"（本任务正是补齐该能力）；:63 plan() local/test 限制；:86 任务插入 ON CONFLICT；:28 eligible()
+- policy.py:580 resolve_initial / :597 resolve_stage（渠道解析复用，不动）
+- escalation.py:17-19 ROLES 常量（不变）
+- engine.py:784 EVENT_RECOVERED 入箱；intents.py:53 cancel 逻辑
+- 待归档口径：report/summary.py:51 pending_archive = RECOVERED
+- contacts/oncall 表：notification_groups(scope_id,role,user_id)（0011:15，CHECK 四角色），contacts(scope_id,user_id,enabled)
+- 现状缺口：无生产收件人推断入口；EVENT_RECOVERED 无消费者
+- 迁移核对结论：意图 status 无 CHECK（0009:159 仅 default）；jobs.stage 无值 CHECK（0011:33/0020 仅 TEST 约束）→ 零迁移
+
+## 验收
+
+- [ ] 梯子逐级回退与终点 APP_OWNER 表驱动测试全绿（真实 PG16）。
+- [ ] 恢复通知站内原收件人集合；待归档通知 owner 缺省 APP_OWNER；INBOX only。
+- [ ] 默认 ROUTES/升级阈值回归不变；重复消费幂等。
+- [ ] OpenAPI/TS 按需同步；迁移六点清单；CI 通过；Issue 保持开放挂 #25/#7。
+
+## 复核记录
+
+- （实施后补）
