@@ -104,7 +104,11 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
 
 
 def _claim_intent(conn: Connection, event_id: UUID, intent_type: str) -> dict[str, Any] | None:
-    """锁定 PENDING 意图（事件行共享锁防竞态）；无则返回 None。"""
+    """锁定 PENDING 意图（FOR UPDATE OF e 事件行排他锁串行化竞态）；无则返回 None。
+
+    CLOSED 事件可认领：消费侧对关闭事件置 CANCELLED 终态，避免 PENDING 意图
+    滞留饿死扫描窗口（评审 P1-1）。
+    """
     return (
         conn.execute(
             text(
@@ -112,7 +116,7 @@ def _claim_intent(conn: Connection, event_id: UUID, intent_type: str) -> dict[st
                 e.resource_id,e.lifecycle_status,i.id AS intent_id
                 FROM alert_events e JOIN alert_notification_intents i ON i.event_id=e.id
                 WHERE e.id=:event AND i.intent_type=:type AND i.status='PENDING'
-                AND e.lifecycle_status IN ('FIRING','PROCESSING','RECOVERED')
+                AND e.lifecycle_status IN ('FIRING','PROCESSING','RECOVERED','CLOSED')
                 FOR UPDATE OF e"""
             ),
             {"event": event_id, "type": intent_type},
@@ -178,6 +182,9 @@ def plan_default(engine: Engine, event_id: UUID) -> bool:
         event = _claim_intent(conn, event_id, "EVENT_CREATED")
         if event is None:
             return False
+        if event["lifecycle_status"] == "CLOSED":
+            _mark_intent(conn, event["intent_id"], "CANCELLED")
+            return False
         if event["notification_muted"]:
             _mark_intent(conn, event["intent_id"], "SKIPPED_MUTED")
             return False
@@ -233,6 +240,9 @@ def plan_recovery(engine: Engine, event_id: UUID) -> bool:
         event = _claim_intent(conn, event_id, "EVENT_RECOVERED")
         if event is None:
             return False
+        if event["lifecycle_status"] == "CLOSED":
+            _mark_intent(conn, event["intent_id"], "CANCELLED")
+            return False
         if event["notification_muted"]:
             _mark_intent(conn, event["intent_id"], "SKIPPED_MUTED")
             return False
@@ -271,6 +281,23 @@ def plan_recovery(engine: Engine, event_id: UUID) -> bool:
                     policy_version_id=None,
                 )
         _mark_intent(conn, event["intent_id"], "CONSUMED")
+        insert_audit(
+            conn,
+            scope_id=event["scope_id"],
+            actor_id=None,
+            actor_type="SYSTEM",
+            action="notification.recipients",
+            object_type="alert_event",
+            object_id=event_id,
+            request_id=uuid4(),
+            result="SUCCESS",
+            before=None,
+            after={
+                "originals": [str(u) for u in originals],
+                "archive": [str(u) for u in archive],
+                "resource_id": str(event["resource_id"]) if event["resource_id"] else None,
+            },
+        )
         return True
 
 

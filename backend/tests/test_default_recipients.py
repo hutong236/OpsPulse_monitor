@@ -277,3 +277,115 @@ def test_original_recipients_dedupes_initial_jobs(bench):
         )
     with engine.connect() as conn:
         assert resolve_original_recipients(conn, event) == [users["fo"]]
+
+
+def test_plan_default_empty_ladder_marks_no_recipient(bench):
+    engine = bench["engine"]
+    event = _create_event(bench)
+    assert delivery.plan_default(engine, event) is False
+    assert _intent_status(engine, event, "EVENT_CREATED") == "SKIPPED_NO_RECIPIENT"
+
+
+def test_plan_default_filters_ungranted_ladder_member(bench):
+    """梯子按“有当值成员”选层，授权过滤在其后：成员缺 inbox.read 则整层滤空。"""
+    engine, scope, users = bench["engine"], bench["scope_a"], bench["users"]
+    _groups(engine, scope, users, {"FIRST_ONCALL": ["fo"]})
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code='reader.a') "
+                "WHERE user_id=:u"
+            ),
+            {"u": users["fo"]},
+        )
+    event = _create_event(bench, severity="P3")
+    assert delivery.plan_default(engine, event) is False
+    assert _intent_status(engine, event, "EVENT_CREATED") == "SKIPPED_NO_RECIPIENT"
+
+
+def test_closed_event_intents_cancelled(bench):
+    """评审 P1-1 回归：关闭事件的滞留 PENDING 意图消费即 CANCELLED 终态。"""
+    engine = bench["engine"]
+    event = _create_event(bench)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE alert_events SET lifecycle_status='CLOSED', closed_at=clock_timestamp(), "
+                "close_reason='RESOLVED_CONFIRMED' WHERE id=:e"
+            ),
+            {"e": event},
+        )
+        enqueue_intent(
+            conn,
+            scope_id=bench["scope_a"],
+            event_id=event,
+            intent_type="EVENT_RECOVERED",
+            severity="P3",
+            lifecycle_status="CLOSED",
+            source_still_firing=False,
+            dedupe_key=f"recovered-test:{event}",
+            payload={"event_id": str(event)},
+        )
+    assert delivery.plan_default(engine, event) is False
+    assert delivery.plan_recovery(engine, event) is False
+    assert _intent_status(engine, event, "EVENT_CREATED") == "CANCELLED"
+    assert _intent_status(engine, event, "EVENT_RECOVERED") == "CANCELLED"
+
+
+def test_plan_recovery_skips_muted(bench):
+    engine, scope, users = bench["engine"], bench["scope_a"], bench["users"]
+    _groups(engine, scope, users, {"FIRST_ONCALL": ["fo"]})
+    event = _create_event(bench)
+    assert delivery.plan_default(engine, event) is True
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE alert_events SET lifecycle_status='RECOVERED', "
+                "resolved_at=clock_timestamp(), notification_muted=true WHERE id=:e"
+            ),
+            {"e": event},
+        )
+        enqueue_intent(
+            conn,
+            scope_id=scope,
+            event_id=event,
+            intent_type="EVENT_RECOVERED",
+            severity="P3",
+            lifecycle_status="RECOVERED",
+            source_still_firing=False,
+            dedupe_key=f"recovered-test:{event}",
+            payload={"event_id": str(event)},
+        )
+    assert delivery.plan_recovery(engine, event) is False
+    assert _intent_status(engine, event, "EVENT_RECOVERED") == "SKIPPED_MUTED"
+
+
+def test_consume_pending_intents_mixed_types(bench):
+    engine, scope, users = bench["engine"], bench["scope_a"], bench["users"]
+    _groups(engine, scope, users, {"FIRST_ONCALL": ["fo"]})
+    created = _create_event(bench)
+    recovered = _create_event(bench)
+    assert delivery.plan_default(engine, recovered) is True
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE alert_events SET lifecycle_status='RECOVERED', "
+                "resolved_at=clock_timestamp() WHERE id=:e"
+            ),
+            {"e": recovered},
+        )
+        enqueue_intent(
+            conn,
+            scope_id=scope,
+            event_id=recovered,
+            intent_type="EVENT_RECOVERED",
+            severity="P3",
+            lifecycle_status="RECOVERED",
+            source_still_firing=False,
+            dedupe_key=f"recovered-test:{recovered}",
+            payload={"event_id": str(recovered)},
+        )
+    assert delivery.consume_pending_intents(engine) == 2
+    assert _intent_status(engine, created, "EVENT_CREATED") == "CONSUMED"
+    assert _intent_status(engine, recovered, "EVENT_RECOVERED") == "CONSUMED"
+    assert delivery.consume_pending_intents(engine) == 0
