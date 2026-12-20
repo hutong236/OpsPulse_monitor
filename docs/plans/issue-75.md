@@ -42,4 +42,9 @@
 
 ## 复核记录
 
-- （实施后补）
+- 实测核对修正 §4：`alert_notification_intents.status` 实有 CHECK `ck_alert_intents_status`（0009:181，三值枚举）——初判"无 CHECK"有误；新增迁移 0021_recipient_intake expand-only 扩枚举（CONSUMED/SKIPPED_MUTED/SKIPPED_NO_RECIPIENT），降级守卫要求无新状态行；六点清单已走（HEAD/两处断言/rules 白名单/feishu roundtrip 断言/全仓 grep/CI）。
+- `ck_alert_events_recovered` 要求 RECOVERED 需 resolved_at 非空——测试种子里补 resolved_at。
+- 实现顺序调整：测试先行 7 例初跑暴露帮助函数缺陷（_groups 误插全量用户）与登录会话绑定语义（登录必须绑 BOOTSTRAP 会话，切用户需先登出）——均修正后全绿。
+- 收件人接口返回 (列表, 命中层级) 元组供审计；psycopg 自动解析 uuid 列，不再二次包装 UUID。
+- 消费入口 `consume_pending_intents` 接入 worker tick（main.py），PENDING 意图按创建顺序限量消费。
+- 回归：通知五族 40 例全绿 + OpenAPI/迁移/rules（promtool 两例本机 Linux 二进制限制，CI 为准）；make lint 全绿。

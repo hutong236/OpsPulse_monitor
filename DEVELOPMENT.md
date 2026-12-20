@@ -158,6 +158,10 @@ Prometheus 接入的计划见 [docs/plans/issue-12.md](docs/plans/issue-12.md)�
 
 回退：三项均为新增文件（工具 + 文档），revert 对应提交即回；无迁移、无 API 契约变更。
 
+## S8-04 DD-05 默认收件人与恢复通知（#75，不是生产完成）
+
+[计划](docs/plans/issue-75.md) 实现 ADR 登记 §12 批准语义：默认收件人梯子（FIRST_ONCALL→SECOND_OWNER→MANAGER→APP_OWNER 终点，取首个有合格当值成员的层级）、EVENT_RECOVERED 消费生成恢复通知（站内原收件人集合）与待归档通知（resource owner 缺省 APP_OWNER，仅站内）。生产入口 `plan_default/plan_recovery/consume_pending_intents`（worker tick 接入）；升级阈值、默认 ROUTES、真实外发边界不变。迁移 0021 扩意图状态枚举（expand-only，降级要求无新状态行）。测试 7 例真实 PG16（梯子回退/静音跳过/幂等/eligible 过滤/跨渠道去重）。回退：revert 提交 + 迁移降级（须无 CONSUMED/SKIPPED 行）。
+
 ## 前端骨架（S0-02，不是生产完成）
 
 计划与审查见 [docs/plans/issue-9.md](docs/plans/issue-9.md)。需要 Node.js 22.23 或同一主版本的更新修订，以及 npm 10。本环境验收使用 Node v22.23.4 与 npm 10.9.9。TypeScript 锁定 5.9.3，因为 `openapi-typescript` 与 `typescript-eslint` 还不接受 7.x。DD-09 仍为 Proposed。未安装组件库或 ECharts。

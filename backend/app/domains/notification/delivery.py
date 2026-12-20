@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -100,6 +101,199 @@ def plan(engine: Engine, event_id: UUID, user_id: UUID) -> None:
                 },
             ):
                 _log(conn, job, event.scope_id, "PENDING")
+
+
+def _claim_intent(conn: Connection, event_id: UUID, intent_type: str) -> dict[str, Any] | None:
+    """锁定 PENDING 意图（事件行共享锁防竞态）；无则返回 None。"""
+    return (
+        conn.execute(
+            text(
+                """SELECT e.scope_id,e.created_severity,e.notification_muted,
+                e.resource_id,e.lifecycle_status,i.id AS intent_id
+                FROM alert_events e JOIN alert_notification_intents i ON i.event_id=e.id
+                WHERE e.id=:event AND i.intent_type=:type AND i.status='PENDING'
+                AND e.lifecycle_status IN ('FIRING','PROCESSING','RECOVERED')
+                FOR UPDATE OF e"""
+            ),
+            {"event": event_id, "type": intent_type},
+        )
+        .mappings()
+        .first()
+    )
+
+
+def _mark_intent(conn: Connection, intent_id: UUID, status: str) -> None:
+    conn.execute(
+        text("UPDATE alert_notification_intents SET status=:s WHERE id=:id"),
+        {"s": status, "id": intent_id},
+    )
+
+
+def _insert_job(
+    conn: Connection,
+    *,
+    scope_id: UUID,
+    event_id: UUID,
+    stage: str,
+    recipient: UUID,
+    channel: str,
+    policy_version_id: UUID | None,
+) -> bool:
+    job = uuid4()
+    key = sha256(f"{job}{channel}".encode()).hexdigest()
+    inserted = conn.execute(
+        text(
+            """INSERT INTO notification_jobs
+            (id,scope_id,event_id,recipient_user_id,channel_kind,simulated,provider_key,
+             policy_version_id,stage)
+            VALUES (:id,:scope,:event,:user,:channel,:simulated,:key,:pvid,:stage)
+            ON CONFLICT(event_id,stage,recipient_user_id,channel_kind,interval_key)
+            DO NOTHING RETURNING id"""
+        ),
+        {
+            "id": job,
+            "scope": scope_id,
+            "event": event_id,
+            "user": recipient,
+            "channel": channel,
+            "simulated": channel != "INBOX",
+            "key": key,
+            "pvid": policy_version_id,
+            "stage": stage,
+        },
+    )
+    if inserted.scalar_one_or_none() is not None:
+        _log(conn, job, scope_id, "PENDING")
+        return True
+    return False
+
+
+def plan_default(engine: Engine, event_id: UUID) -> bool:
+    """生产入口：EVENT_CREATED 意图 → 默认收件人梯子 × 渠道解析。消费后置 CONSUMED。"""
+    # 延迟 import：policy 依赖本模块 ROUTES 常量，顶层互相引用会循环。
+    from app.domains.notification.policy import resolve_initial
+    from app.domains.notification.recipients import resolve_default_recipients
+
+    with engine.begin() as conn:
+        event = _claim_intent(conn, event_id, "EVENT_CREATED")
+        if event is None:
+            return False
+        if event["notification_muted"]:
+            _mark_intent(conn, event["intent_id"], "SKIPPED_MUTED")
+            return False
+        resolved = resolve_initial(conn, event["scope_id"], event["created_severity"])
+        channels, policy_version_id = (
+            resolved if resolved is not None else (list(ROUTES[event["created_severity"]]), None)
+        )
+        recipients, hit_role = resolve_default_recipients(conn, event["scope_id"])
+        eligible_users = [
+            user
+            for user in recipients
+            if eligible(conn, user, event["scope_id"], inbox="INBOX" in channels)
+        ]
+        if not eligible_users:
+            _mark_intent(conn, event["intent_id"], "SKIPPED_NO_RECIPIENT")
+            return False
+        for user in eligible_users:
+            for channel in channels:
+                _insert_job(
+                    conn,
+                    scope_id=event["scope_id"],
+                    event_id=event_id,
+                    stage="INITIAL",
+                    recipient=user,
+                    channel=channel,
+                    policy_version_id=policy_version_id,
+                )
+        _mark_intent(conn, event["intent_id"], "CONSUMED")
+        insert_audit(
+            conn,
+            scope_id=event["scope_id"],
+            actor_id=None,
+            actor_type="SYSTEM",
+            action="notification.recipients",
+            object_type="alert_event",
+            object_id=event_id,
+            request_id=uuid4(),
+            result="SUCCESS",
+            before=None,
+            after={"ladder_role": hit_role, "recipients": [str(u) for u in eligible_users]},
+        )
+        return True
+
+
+def plan_recovery(engine: Engine, event_id: UUID) -> bool:
+    """生产入口：EVENT_RECOVERED 意图 → 恢复通知（站内原收件人集合）+ 待归档通知（owner）。"""
+    from app.domains.notification.recipients import (
+        resolve_archive_recipients,
+        resolve_original_recipients,
+    )
+
+    with engine.begin() as conn:
+        event = _claim_intent(conn, event_id, "EVENT_RECOVERED")
+        if event is None:
+            return False
+        if event["notification_muted"]:
+            _mark_intent(conn, event["intent_id"], "SKIPPED_MUTED")
+            return False
+        originals = [
+            user
+            for user in resolve_original_recipients(conn, event_id)
+            if eligible(conn, user, event["scope_id"], inbox=True)
+        ]
+        archive = [
+            user
+            for user in resolve_archive_recipients(conn, event["scope_id"], event["resource_id"])
+            if eligible(conn, user, event["scope_id"], inbox=True)
+        ]
+        if not originals and not archive:
+            _mark_intent(conn, event["intent_id"], "SKIPPED_NO_RECIPIENT")
+            return False
+        for user in originals:
+            _insert_job(
+                conn,
+                scope_id=event["scope_id"],
+                event_id=event_id,
+                stage="RECOVERY",
+                recipient=user,
+                channel="INBOX",
+                policy_version_id=None,
+            )
+        for user in archive:
+            if user not in originals:
+                _insert_job(
+                    conn,
+                    scope_id=event["scope_id"],
+                    event_id=event_id,
+                    stage="ARCHIVE",
+                    recipient=user,
+                    channel="INBOX",
+                    policy_version_id=None,
+                )
+        _mark_intent(conn, event["intent_id"], "CONSUMED")
+        return True
+
+
+def consume_pending_intents(engine: Engine, *, limit: int = 50) -> int:
+    """Worker tick 入口：按创建顺序消费 PENDING 的初始/恢复意图。返回处理条数。"""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                """SELECT event_id,intent_type FROM alert_notification_intents
+                WHERE status='PENDING' AND intent_type IN ('EVENT_CREATED','EVENT_RECOVERED')
+                ORDER BY created_at,id LIMIT :limit"""
+            ),
+            {"limit": limit},
+        ).all()
+    handled = 0
+    for row in rows:
+        if row.intent_type == "EVENT_CREATED":
+            if plan_default(engine, row.event_id):
+                handled += 1
+        else:
+            if plan_recovery(engine, row.event_id):
+                handled += 1
+    return handled
 
 
 def _transition(

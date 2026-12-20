@@ -477,7 +477,7 @@ def test_migration_feishu_constraints_roundtrip(migrate_database_url):
     engine = create_engine(engine_url, poolclass=NullPool)
     with engine.begin() as db:
         version = db.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "0020_feishu_channel"
+        assert version == "0021_recipient_intake"
         db.execute(sa.text("DELETE FROM notification_jobs WHERE stage = 'TEST'"))
         db.execute(sa.text("DELETE FROM channels WHERE kind = 'FEISHU'"))
     engine.dispose()

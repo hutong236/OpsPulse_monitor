@@ -147,6 +147,7 @@ def test_rule_migration_downgrades_to_eventization(migrate_database_url: str) ->
         "0018_compound_rules",
         "0019_system_settings",
         "0020_feishu_channel",
+        "0021_recipient_intake",
     )
     assert permission == 1
     assert granted == 1
