@@ -315,6 +315,12 @@ async function onAddNote(): Promise<void> {
 
 async function onClose(): Promise<void> {
   if (!api || !detail.value) return;
+  const values = await confirm.ask({
+    title: "关闭告警",
+    message: "关闭为不可逆操作：事件将进入终态并终止处置流程；不会清除或伪造源端恢复状态。",
+    confirmLabel: "确认关闭",
+  });
+  if (!values) return;
   const eventId = detail.value.id;
   const body: components["schemas"]["AlertCloseRequest"] = {
     reason: closeReason.value,
@@ -363,14 +369,13 @@ function labelText(labels: Record<string, string>): string {
     @close="closeDrawer"
   >
     <section data-page="alert-detail">
-      <button
-        type="button"
+      <RouterLink
         class="btn"
         data-action="back-alerts"
-        @click="closeDrawer"
+        :to="{ name: 'alerts' }"
       >
         返回列表
-      </button>
+      </RouterLink>
       <p
         v-if="failure"
         role="alert"

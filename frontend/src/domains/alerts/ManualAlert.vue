@@ -198,7 +198,7 @@ async function register() {
               <input
                 type="checkbox"
                 :data-field="'manual-'+target.kind"
-                name="'manual-'+target.kind"
+                :name="'manual-'+target.kind"
                 :checked="contains(target)"
                 :disabled="(!!selected.length && selected[0]?.scope_id !== target.scope_id) || (target.kind === 'node' && nodeCount >= 100 && !contains(target))"
                 @change="toggle(target)"

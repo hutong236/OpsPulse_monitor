@@ -128,13 +128,52 @@ function onPointerUp(): void {
   panning.value = null;
   dragging.value = false;
 }
+
+// 手势的键盘替代：方向键平移画布；管理模式下方向键微调节点布局。
+// 内容坐标系：ArrowRight = x 增大
+const MOVE_KEYS: Record<string, [number, number]> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};
+
+function onPanKey(event: KeyboardEvent): void {
+  const direction = MOVE_KEYS[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const step = 40 * (900 / view.value.w);
+  // 与指针拖拽方向一致：内容随手势/按键方向滑动，视口反向移动
+  view.value = {
+    ...view.value,
+    x: view.value.x - direction[0] * step,
+    y: view.value.y - direction[1] * step,
+  };
+}
+
+function onNodeKey(event: KeyboardEvent, nodeId: string): void {
+  if (event.key === "Enter") {
+    emit("select", nodeId);
+    return;
+  }
+  const direction = MOVE_KEYS[event.key];
+  if (!direction || !props.manage) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const base = posOf(nodeId);
+  const next = { x: base.x + direction[0] * 10, y: base.y + direction[1] * 10 };
+  positions.value[nodeId] = next;
+  emit("layout", nodeId, next);
+}
+
+const isDragging = computed(() => Boolean(panning.value) || Boolean(dragNode.value));
 </script>
 
 <template>
   <section data-section="dependency-graph">
     <h2>服务依赖图</h2>
     <p class="legend-hint">
-      箭头表示故障可传播方向；节点状态为绑定资源与直接告警的最高严重度。
+      箭头表示故障可传播方向；节点状态为绑定资源与直接告警的最高严重度。画布聚焦后可用方向键平移；管理模式下节点聚焦后可用方向键微调布局。
     </p>
     <div class="graph-tools">
       <button
@@ -164,13 +203,16 @@ function onPointerUp(): void {
     </div>
     <div
       class="topograph"
+      :class="{ dragging: isDragging }"
       data-field="graph"
+      role="group"
+      aria-label="应用拓扑依赖图，画布聚焦后可用方向键平移"
       @wheel="onWheel"
     >
       <svg
         :viewBox="`${view.x} ${view.y} ${view.w} ${view.h}`"
-        role="img"
-        aria-label="应用拓扑依赖图"
+        tabindex="0"
+        @keydown="onPanKey"
         @pointerdown="onPointerDown($event)"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -219,7 +261,7 @@ function onPointerUp(): void {
           :aria-label="`${node.name} ${HEALTH_LABEL[node.health]}`"
           class="topo-node"
           @click="emit('select', node.id)"
-          @keydown.enter="emit('select', node.id)"
+          @keydown="onNodeKey($event, node.id)"
           @pointerdown.stop="onPointerDown($event, node.id)"
         >
           <rect
@@ -293,6 +335,17 @@ function onPointerUp(): void {
   width: 100%;
   display: block;
   cursor: grab;
+}
+
+.topograph.dragging {
+  cursor: grabbing;
+}
+
+/* 拖拽/平移期间禁止文本选择 */
+.topograph.dragging,
+.topograph.dragging text {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .topo-node {

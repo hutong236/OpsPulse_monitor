@@ -303,6 +303,7 @@ async function saveBinding(): Promise<void> {
             v-model="bindingDraft"
             data-field="binding-select"
             name="binding-select"
+            aria-label="选择要绑定的资源"
             multiple
           >
             <option

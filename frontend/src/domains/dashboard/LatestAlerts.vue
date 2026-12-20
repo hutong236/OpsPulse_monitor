@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useRouter } from "vue-router";
 import { formatDateTime } from "../../lib/format";
 
 import type { components } from "../../api/generated/openapi";
@@ -7,7 +6,6 @@ import type { components } from "../../api/generated/openapi";
 type LatestAlertItem = components["schemas"]["LatestAlertItem"];
 
 const props = defineProps<{ items: readonly LatestAlertItem[] }>();
-const router = useRouter();
 
 const SEVERITY_LABEL: Record<LatestAlertItem["severity"], string> = {
   P1: "P1 紧急",
@@ -22,10 +20,6 @@ const STATUS_LABEL: Record<LatestAlertItem["lifecycle_status"], string> = {
   RECOVERED: "已恢复",
   CLOSED: "已关闭",
 };
-
-function open(id: string): void {
-  void router.push({ name: "alert-detail", params: { eventId: id } });
-}
 </script>
 
 <template>
@@ -46,17 +40,16 @@ function open(id: string): void {
         :key="item.id"
         :data-alert="item.id"
       >
-        <button
-          type="button"
+        <RouterLink
+          :to="{ name: 'alert-detail', params: { eventId: item.id } }"
           :data-action="`open-${item.id}`"
-          @click="open(item.id)"
         >
           <span
             data-badge="severity"
             :data-severity="item.severity"
           >{{ SEVERITY_LABEL[item.severity] }}</span>
           {{ item.title }}
-        </button>
+        </RouterLink>
         <span data-field="latest-meta">
           {{ STATUS_LABEL[item.lifecycle_status] }} ·
           {{ item.resource_name ?? "未绑定" }} ·

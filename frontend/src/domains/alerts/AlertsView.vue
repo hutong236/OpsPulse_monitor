@@ -472,13 +472,12 @@ function applyView(key: string): void {
             :data-event="item.id"
           >
             <td>
-              <button
-                type="button"
+              <RouterLink
+                :to="{ name: 'alert-detail', params: { eventId: item.id } }"
                 :data-action="`open-${item.id}`"
-                @click="openDetail(item.id)"
               >
                 {{ item.title }}
-              </button>
+              </RouterLink>
             </td>
             <td>
               <span

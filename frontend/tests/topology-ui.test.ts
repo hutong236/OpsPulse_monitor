@@ -254,4 +254,49 @@ describe("topology ui", () => {
     const [, , w2] = after.split(" ");
     expect(Number(w2)).toBeLessThan(Number(w1));
   });
+
+  it("pans the canvas with arrow keys as a keyboard alternative to dragging", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/api/v1/topologies/${GRAPH}`)) return json(topology());
+      if (url.includes("/api/v1/topologies?")) return json({ items: [topology()], total: 1, page: 1, page_size: 100 });
+      return json({}, 404);
+    });
+    const { wrapper } = await mountTopology(fetchMock as unknown as typeof fetch);
+    const before = wrapper.find("svg").attributes("viewBox") ?? "";
+    await wrapper.find("svg").trigger("keydown", { key: "ArrowLeft" });
+    const after = wrapper.find("svg").attributes("viewBox") ?? "";
+    expect(after).not.toBe(before);
+    // ArrowLeft：视图向左平移，viewBox x 增大
+    expect(Number(after.split(" ")[0])).toBeGreaterThan(Number(before.split(" ")[0]));
+  });
+
+  it("moves a node with arrow keys in manage mode and issues a layout patch", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "PATCH" && url.endsWith(`/api/v1/topologies/${GRAPH}/nodes/${NODE_A}`)) {
+        return json({ ...topology(true).nodes[0], layout: { x: 130, y: 90 } });
+      }
+      if (url.endsWith(`/api/v1/topologies/${GRAPH}`)) return json(topology(true));
+      if (url.includes("/api/v1/topologies?")) return json({ items: [topology(true)], total: 1, page: 1, page_size: 100 });
+      return json({}, 404);
+    });
+    const { wrapper } = await mountTopology(fetchMock as unknown as typeof fetch, [
+      "topology.read",
+      "topology.manage",
+      "alert.read",
+    ]);
+
+    await wrapper.find(`[data-node="${NODE_A}"]`).trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    const patch = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith(`/api/v1/topologies/${GRAPH}/nodes/${NODE_A}`) &&
+        (init?.method ?? "GET") === "PATCH",
+    );
+    expect(patch).toBeTruthy();
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ layout: { x: 130, y: 90 } });
+    expect(new Headers(patch?.[1]?.headers as HeadersInit).get("If-Match")).toBe("3");
+  });
 });
