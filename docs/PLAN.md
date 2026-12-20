@@ -21,7 +21,7 @@
 | S5 | [#20](https://github.com/hutong236/OpsPulse_monitor/issues/20)、[#21](https://github.com/hutong236/OpsPulse_monitor/issues/21) | 默认渠道、站内、升级/静默、E2E-01全链，人工联验 |
 | S6 | [#22](https://github.com/hutong236/OpsPulse_monitor/issues/22)、[#23](https://github.com/hutong236/OpsPulse_monitor/issues/23)、[#24](https://github.com/hutong236/OpsPulse_monitor/issues/24)、[#25](https://github.com/hutong236/OpsPulse_monitor/issues/25) | 工作台、报表、拓扑P0、41 P0及前置P1实际验收 |
 | S7 | [#26](https://github.com/hutong236/OpsPulse_monitor/issues/26)、[#27](https://github.com/hutong236/OpsPulse_monitor/issues/27)、[#28](https://github.com/hutong236/OpsPulse_monitor/issues/28)、[#29](https://github.com/hutong236/OpsPulse_monitor/issues/29)、[#30](https://github.com/hutong236/OpsPulse_monitor/issues/30)、[#31](https://github.com/hutong236/OpsPulse_monitor/issues/31) | 维护、分组、报表、规则/拓扑/路由增强、完整审计日志 |
-| S8 | [#32](https://github.com/hutong236/OpsPulse_monitor/issues/32)、[#33](https://github.com/hutong236/OpsPulse_monitor/issues/33)、[#34](https://github.com/hutong236/OpsPulse_monitor/issues/34) | 系统配置、P2、容量安全灾备及生产评审 |
+| S8 | [#32](https://github.com/hutong236/OpsPulse_monitor/issues/32)、[#33](https://github.com/hutong236/OpsPulse_monitor/issues/33)、[#34](https://github.com/hutong236/OpsPulse_monitor/issues/34)、[#75](https://github.com/hutong236/OpsPulse_monitor/issues/75)（S8-04 DD-05 实现）、[#76](https://github.com/hutong236/OpsPulse_monitor/issues/76)（S8-05 DD-07 Operator 适配器） | 系统配置、P2、DD-05/DD-07 批准语义实现、容量安全灾备及生产评审 |
 
 ~~~mermaid
 flowchart TD
