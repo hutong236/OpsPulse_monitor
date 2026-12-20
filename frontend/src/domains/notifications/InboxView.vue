@@ -5,6 +5,7 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type Inbox = components["schemas"]["InboxPage"];
 const api = inject(apiClientKey, null);
@@ -85,7 +86,7 @@ async function mark(id:string) {
         v-for="item in result.items"
         :key="item.id"
       >
-        <time>{{ new Date(item.created_at).toLocaleString() }}</time>
+        <time>{{ formatDateTime(item.created_at) }}</time>
         <RouterLink :to="{name:'alert-detail', params:{eventId:item.event_id}}">
           {{ item.subject }}
         </RouterLink>

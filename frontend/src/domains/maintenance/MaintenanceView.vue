@@ -10,6 +10,7 @@ import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type MaintenanceWindow = components["schemas"]["MaintenanceWindow"];
 type MaintenancePreview = components["schemas"]["MaintenancePreview"];
@@ -228,6 +229,7 @@ onMounted(() => {
         <input
           v-model="scopeId"
           data-field="scope-id"
+          name="scope-id"
           placeholder="scope uuid"
         >
       </label>
@@ -249,6 +251,7 @@ onMounted(() => {
         <input
           v-model="form.starts_at"
           data-field="input-starts-at"
+          name="input-starts-at"
           type="datetime-local"
         >
       </label>
@@ -257,6 +260,7 @@ onMounted(() => {
         <input
           v-model="form.ends_at"
           data-field="input-ends-at"
+          name="input-ends-at"
           type="datetime-local"
         >
       </label>
@@ -265,6 +269,7 @@ onMounted(() => {
         <textarea
           v-model="form.resource_ids"
           data-field="input-resource-ids"
+          name="input-resource-ids"
           placeholder="逗号或空格分隔的资源 uuid"
         />
       </label>
@@ -341,10 +346,10 @@ onMounted(() => {
           :key="row.id"
           :data-window="row.id"
         >
-          <td>{{ new Date(row.created_at).toLocaleString() }}</td>
+          <td>{{ formatDateTime(row.created_at) }}</td>
           <td>
-            {{ new Date(row.starts_at).toLocaleString() }} ~
-            {{ new Date(row.ends_at).toLocaleString() }}
+            {{ formatDateTime(row.starts_at) }} ~
+            {{ formatDateTime(row.ends_at) }}
           </td>
           <td>
             <span

@@ -10,6 +10,7 @@ import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type Group = components["schemas"]["ResourceGroup"];
 
@@ -127,45 +128,89 @@ onMounted(() => {
   <section data-page="resource-groups">
     <h1>资源分组</h1>
     <p>按业务系统与环境组织资源；分组可用于列表过滤与报表下钻。</p>
-    <form data-form="group-scope" @submit.prevent="load()">
+    <form
+      data-form="group-scope"
+      @submit.prevent="load()"
+    >
       <label>
         业务域 ID
-        <input v-model="scopeId" data-field="group-scope-id" placeholder="scope uuid" />
+        <input
+          v-model="scopeId"
+          data-field="group-scope-id"
+          name="group-scope-id"
+          placeholder="scope uuid"
+        >
       </label>
-      <button type="submit" data-action="load-groups">加载</button>
+      <button
+        type="submit"
+        data-action="load-groups"
+      >
+        加载
+      </button>
     </form>
 
-    <form data-form="group-editor" @submit.prevent="submit()">
+    <form
+      data-form="group-editor"
+      @submit.prevent="submit()"
+    >
       <h2>{{ editing ? "编辑分组" : "新建分组" }}</h2>
       <label>
         分组名称
-        <input v-model="form.name" data-field="group-name" maxlength="128" />
+        <input
+          v-model="form.name"
+          data-field="group-name"
+          name="group-name"
+          maxlength="128"
+        >
       </label>
       <label>
         成员资源 ID
         <textarea
           v-model="form.resource_ids"
           data-field="group-members"
+          name="group-members"
           placeholder="逗号或空格分隔的资源 uuid"
         />
       </label>
-      <button type="submit" data-action="save-group">
+      <button
+        type="submit"
+        data-action="save-group"
+      >
         {{ editing ? "保存修改" : "创建分组" }}
       </button>
-      <button v-if="editing" type="button" data-action="cancel-edit" @click="resetForm()">
+      <button
+        v-if="editing"
+        type="button"
+        data-action="cancel-edit"
+        @click="resetForm()"
+      >
         取消编辑
       </button>
     </form>
 
     <ForbiddenState v-if="failure?.kind === 'forbidden'" />
-    <p v-else-if="failure" role="alert" data-field="page-error">{{ failure.message }}</p>
-    <p v-if="notice" data-field="notice">{{ notice }}</p>
+    <p
+      v-else-if="failure"
+      role="alert"
+      data-field="page-error"
+    >
+      {{ failure.message }}
+    </p>
+    <p
+      v-if="notice"
+      data-field="notice"
+    >
+      {{ notice }}
+    </p>
     <EmptyState
       v-else-if="loaded && groups.length === 0"
       title="没有资源分组"
       description="当前业务域还没有分组"
     />
-    <table v-if="groups.length > 0" data-table="groups">
+    <table
+      v-if="groups.length > 0"
+      data-table="groups"
+    >
       <thead>
         <tr>
           <th>名称</th>
@@ -175,12 +220,20 @@ onMounted(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="group in groups" :key="group.id" :data-group="group.id">
+        <tr
+          v-for="group in groups"
+          :key="group.id"
+          :data-group="group.id"
+        >
           <td>{{ group.name }}</td>
           <td>{{ group.member_count }}</td>
-          <td>{{ new Date(group.created_at).toLocaleString() }}</td>
+          <td>{{ formatDateTime(group.created_at) }}</td>
           <td>
-            <button type="button" :data-action="`edit-${group.id}`" @click="startEdit(group)">
+            <button
+              type="button"
+              :data-action="`edit-${group.id}`"
+              @click="startEdit(group)"
+            >
               编辑
             </button>
             <button

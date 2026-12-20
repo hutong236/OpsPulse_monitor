@@ -62,6 +62,7 @@ function submit(): void {
             :required="field.required"
             :placeholder="field.placeholder"
             :data-field="`confirm-${field.key}`"
+            name="`confirm-${field.key}`"
           >
         </label>
         <div class="confirm-actions">

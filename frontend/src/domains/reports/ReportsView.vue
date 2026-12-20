@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from "vue";
+import { formatDateTime } from "../../lib/format";
 
 import RawDeliveries from "./RawDeliveries.vue";
 import ReportCards from "./ReportCards.vue";
@@ -141,6 +142,7 @@ async function load(): Promise<void> {
       <select
         v-model="scopeId"
         data-field="scope-id"
+        name="scope-id"
       >
         <option
           v-for="scope in scopes"
@@ -156,6 +158,7 @@ async function load(): Promise<void> {
       <input
         v-model="day"
         data-field="report-day"
+        name="report-day"
         type="date"
       >
     </label>
@@ -187,7 +190,12 @@ async function load(): Promise<void> {
         <h3>多维下钻</h3>
         <label>
           聚合维度
-          <select v-model="groupBy" data-field="group-by" @change="load()">
+          <select
+            v-model="groupBy"
+            data-field="group-by"
+            @change="load()"
+          >
+            name="group-by"
             <option value="day,severity">时间 + 级别</option>
             <option value="day">时间</option>
             <option value="severity">级别</option>
@@ -196,36 +204,48 @@ async function load(): Promise<void> {
             <option value="group,severity">分组 + 级别</option>
           </select>
         </label>
-        <table
+        <div
           v-if="report && (report.breakdown?.length ?? 0) > 0"
-          data-table="breakdown"
+          class="tablewrap"
         >
-          <thead>
-            <tr>
-              <th v-for="column in breakdownColumns" :key="column.key">
-                {{ column.label }}
-              </th>
-              <th>创建数</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in report.breakdown ?? []"
-              :key="JSON.stringify(row.key)"
-              :data-breakdown="`${row.key.day ?? row.key.severity ?? row.key.group_name ?? row.key.resource_name ?? ''}`"
-            >
-              <td
-                v-for="column in breakdownColumns"
-                :key="column.key"
-                :data-dimension="column.key"
+          <table
+            data-table="breakdown"
+          >
+            <thead>
+              <tr>
+                <th
+                  v-for="column in breakdownColumns"
+                  :key="column.key"
+                >
+                  {{ column.label }}
+                </th>
+                <th>创建数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in report.breakdown ?? []"
+                :key="JSON.stringify(row.key)"
+                :data-breakdown="`${row.key.day ?? row.key.severity ?? row.key.group_name ?? row.key.resource_name ?? ''}`"
               >
-                {{ cellValue(row.key, column.key) }}
-              </td>
-              <td>{{ row.created }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else data-field="no-breakdown">当前维度没有样本。</p>
+                <td
+                  v-for="column in breakdownColumns"
+                  :key="column.key"
+                  :data-dimension="column.key"
+                >
+                  {{ cellValue(row.key, column.key) }}
+                </td>
+                <td>{{ row.created }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p
+          v-else
+          data-field="no-breakdown"
+        >
+          当前维度没有样本。
+        </p>
       </section>
       <ReportDrilldown
         :scope-id="scopeId"
@@ -240,7 +260,7 @@ async function load(): Promise<void> {
         :window="reportWindow ?? { start: '', end: '' }"
       />
       <p data-field="as-of">
-        快照时间 {{ new Date(report.as_of).toLocaleString() }}（{{
+        快照时间 {{ formatDateTime(report.as_of) }}（{{
           report.business_timezone
         }}）
       </p>

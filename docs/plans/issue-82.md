@@ -97,3 +97,17 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 接线：8 个视图（规则发布/回滚/对账、接入轮换 token/隔离/停用/发布/测试回执、禁用用户含吊销会话与自身提示、结束维护、删除分组/拓扑图/节点/边、确认恢复、策略启停/测试发送）挂载视图级 `<ConfirmDialog />` 并先确认后执行。设计取舍：ConfirmDialog 由使用方视图挂载而非 AppLayout 全局——`integrations-ui` 等测试独立挂载视图，全局实例会缺失。
 - 测试：新增 `confirm-dialog.test.ts`（4 用例：确认/取消/必填/抢占）、`format.test.ts`（3 用例）；7 处既有用例补确认提交步骤。门禁：typecheck 通过、lint 0 error（main 既有 33 条 warning 不变）、vitest 27 文件 132 用例全过、build + check:dist ok。
 - 时序说明：`ask()` 必须在 ConfirmDialog 挂载后调用（视图事件路径天然满足）；happy-dom 下 Escape 取消路径不触发（无 requestClose 实现），取消按钮路径已覆盖，Escape 仅在真实浏览器生效。
+
+### PR2b（2026-12-20，分支 issue/82-pr2b-interaction）
+
+- 告警详情抽屉：`/alerts/:eventId` 改为 `/alerts` 子路由（路由名与 meta 保留），新增 `components/DetailDrawer.vue`（原生 dialog + showModal：焦点陷阱/Escape/背景 inert 由浏览器提供）；AlertsView 挂 `<RouterView />`，列表在抽屉下层保持筛选。「返回列表」改为关闭抽屉回列表。
+- 人工登记弹窗：ManualAlert 改用 DetailDrawer，触发按钮补 `aria-expanded`；`?manual=1` 深链保持。
+- 分页：新增 `components/PaginationBar.vue`（data-action 由 namePrefix 派生，兼容 audit-next 等既有契约）；接入告警/资源/规则/用户/接入集群与 AM/审计（补上一页）。
+- URL 同步：`composables/useListQuery.ts`（toRef 绑定 + router.replace 回写）；接入告警（13 字段）、资源（补 environment）、规则（页码）、审计（筛选+页码）。
+- 审计页顺带修复既有缺陷：object_id/action_prefix 筛选值此前未随请求发送；补 request_id 筛选（FRS §4.11）；时间范围改 datetime-local。
+- 时间格式：全站 toLocaleString 直出替换为 `lib/format` 的 Intl 渲染（19 处）；工作台/报表按响应 business_timezone 转换；告警与审计时间筛选改 datetime-local。
+- 表格容器：10 张表包 `tablewrap` 局部滚动；表单 name：约 117 个控件补齐（含既有 SystemSettings 语义名保留）。
+- 测试更新：resources/integrations mock URL 匹配适配分页参数；采集时间断言改为 Intl 渲染格式。门禁：typecheck 0 error、lint 0 error 0 warning（--fix 顺带清了 main 既有 33 条格式告警）、vitest 27 文件 132 用例全过、build + check:dist ok。
+- 教训记录：批量正则注入 name 属性首次实现用 `[^>]*` 跨行匹配被 `:disabled="a > b"` 表达式截断，且两轮扫描叠加产生重复属性，曾致 15 个测试文件编译失败；已改为逐行注入 + 相邻去重修复。tablewrap 包裹 `v-else` 表格会拆断条件链（HealthView/ReportsView 两处），条件已上移到容器 div。
+- 未做（移入 PR3）：详情页成员/时间线/备注三张子表分页；InboxView/WindowsPanel/ConfigView 既有翻页按钮的统一样式。
+- 抽屉弹出修复：DetailDrawer 以 open=true 直接挂载时（深链/路由直达）watch 不会触发，补 onMounted 兜底弹出。浏览器实测：路由直达抽屉自动弹出（open 属性 ✓、内容 ✓）、关闭按钮回列表 ✓、URL 回写 ✓；Escape 与背景 inert 为浏览器顶层实现，合成事件无法模拟，留人工键盘走查。

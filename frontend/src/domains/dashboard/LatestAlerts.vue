@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
+import { formatDateTime } from "../../lib/format";
 
 import type { components } from "../../api/generated/openapi";
 
@@ -59,7 +60,7 @@ function open(id: string): void {
         <span data-field="latest-meta">
           {{ STATUS_LABEL[item.lifecycle_status] }} ·
           {{ item.resource_name ?? "未绑定" }} ·
-          {{ new Date(item.created_at).toLocaleString() }}
+          {{ formatDateTime(item.created_at) }}
         </span>
       </li>
     </ul>

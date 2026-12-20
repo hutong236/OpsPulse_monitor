@@ -13,6 +13,7 @@ import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { formatDateTime } from "../../lib/format";
 
 type Summary = components["schemas"]["DashboardSummary"];
 
@@ -91,6 +92,7 @@ async function load(): Promise<void> {
       <select
         v-model="scopeId"
         data-field="scope-id"
+        name="scope-id"
       >
         <option
           v-for="scope in scopes"
@@ -135,7 +137,7 @@ async function load(): Promise<void> {
       />
       <LatestAlerts :items="summary.latest_alerts" />
       <p data-field="as-of">
-        快照时间 {{ new Date(summary.as_of).toLocaleString() }}（{{
+        快照时间 {{ formatDateTime(summary.as_of, summary.business_timezone) }}（{{
           summary.business_timezone
         }}）
       </p>

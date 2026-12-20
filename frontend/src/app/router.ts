@@ -63,20 +63,26 @@ export function createAppRouter(options: {
   const records: RouteRecordRaw[] = [
     { path: "/", name: "shell", component: ShellView },
     { path: "/login", name: "login", component: LoginView },
-    {
-      path: "/alerts/:eventId",
-      name: "alert-detail",
-      component: AlertDetailView,
-      meta: {
-        requiresAuth: true,
-        title: "告警详情",
-        delivered: true,
-        permission: "alert.read",
-        access: "any-scope",
-      },
-    },
     ...moduleRoutes.map((route): RouteRecordRaw => {
       const delivered = route.name in deliveredViews;
+      // 告警详情以抽屉呈现（PRD §11）：作为 /alerts 的子路由，列表保持在下层。
+      const children =
+        route.name === "alerts"
+          ? [
+              {
+                path: ":eventId",
+                name: "alert-detail",
+                component: AlertDetailView,
+                meta: {
+                  requiresAuth: true,
+                  title: "告警详情",
+                  delivered: true,
+                  permission: "alert.read",
+                  access: "any-scope",
+                },
+              },
+            ]
+          : undefined;
       return {
         path: route.path,
         name: route.name,
@@ -90,6 +96,7 @@ export function createAppRouter(options: {
           permission: route.permission,
           access: route.access,
         },
+        ...(children ? { children } : {}),
       };
     }),
     ...(options.routes ?? []),

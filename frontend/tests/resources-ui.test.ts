@@ -118,7 +118,9 @@ describe("resource monitoring page", () => {
     );
     expect(wrapper.text()).toContain("web-edge");
     expect(wrapper.text()).toContain("未知");
-    expect(wrapper.text()).toContain("陈旧 2026-12-17T00:40:00Z");
+    // 采集时间改为按业务时区渲染（formatDateTime），不再直出 ISO 字符串
+    expect(wrapper.text()).toContain("陈旧");
+    expect(wrapper.text()).toContain("2026/12/17");
     expect(wrapper.text()).toContain("暂无数据");
     expect(wrapper.text()).toContain("刷新失败，展示最后成功值");
     expect(wrapper.text()).toContain("值班甲");

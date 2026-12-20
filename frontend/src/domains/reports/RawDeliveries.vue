@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onMounted, ref, watch } from "vue";
+import { formatDateTime } from "../../lib/format";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -86,6 +87,7 @@ function loadMore(): void {
       <select
         v-model="bucket"
         data-field="raw-bucket"
+        name="raw-bucket"
       >
         <option value="">
           全部
@@ -111,37 +113,39 @@ function loadMore(): void {
       title="没有原始投递"
       description="当前窗口与筛选没有可显示的投递"
     />
-    <table v-if="items.length > 0">
-      <thead>
-        <tr>
-          <th>接收时间</th>
-          <th>来源</th>
-          <th>状态</th>
-          <th>级别</th>
-          <th>分桶</th>
-          <th>关联事件</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="item in items"
-          :key="item.id"
-          :data-raw="item.id"
-        >
-          <td>{{ new Date(item.received_at).toLocaleString() }}</td>
-          <td>{{ item.source_key }}</td>
-          <td>{{ item.source_status }}</td>
-          <td>{{ item.severity }}</td>
-          <td>
-            <span
-              data-badge="bucket"
-              :data-bucket="item.bucket"
-            >{{ item.bucket }}</span>
-          </td>
-          <td>{{ item.event_id ?? "—" }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="tablewrap">
+      <table v-if="items.length > 0">
+        <thead>
+          <tr>
+            <th>接收时间</th>
+            <th>来源</th>
+            <th>状态</th>
+            <th>级别</th>
+            <th>分桶</th>
+            <th>关联事件</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in items"
+            :key="item.id"
+            :data-raw="item.id"
+          >
+            <td>{{ formatDateTime(item.received_at) }}</td>
+            <td>{{ item.source_key }}</td>
+            <td>{{ item.source_status }}</td>
+            <td>{{ item.severity }}</td>
+            <td>
+              <span
+                data-badge="bucket"
+                :data-bucket="item.bucket"
+              >{{ item.bucket }}</span>
+            </td>
+            <td>{{ item.event_id ?? "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <button
       v-if="cursor"
       type="button"

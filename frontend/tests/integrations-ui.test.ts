@@ -230,7 +230,7 @@ describe("alertmanager integration page", () => {
           body,
           match: new Headers(init?.headers).get("If-Match"),
         });
-        if (url.endsWith("/integrations/alertmanager") && method === "GET") {
+        if (url.includes("/integrations/alertmanager") && method === "GET" && !url.includes("/test-receipts")) {
           return json({
             items: [alertmanager()],
             total: 1,
@@ -262,7 +262,7 @@ describe("alertmanager integration page", () => {
             ],
           });
         }
-        if (url.endsWith("/integrations/prometheus") && method === "GET") {
+        if (url.includes("/integrations/prometheus") && method === "GET" && !url.includes("/targets")) {
           return json({
             items: [],
             total: 0,
