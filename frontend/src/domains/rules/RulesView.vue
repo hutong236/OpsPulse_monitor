@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -8,6 +9,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 
 type RulePage = components["schemas"]["RulePage"];
@@ -25,6 +27,10 @@ const confirm = useConfirm();
 const items = ref<Rule[]>([]);
 const total = ref(0);
 const page = ref(1);
+const route = useRoute();
+const requestedPage = Number(route.query.page);
+if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
+useQueryWriteback({ page });
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
 const selectedId = ref("");

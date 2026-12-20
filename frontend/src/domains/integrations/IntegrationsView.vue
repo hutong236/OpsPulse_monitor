@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -10,6 +11,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 
 type IntegrationPage = components["schemas"]["IntegrationPage"];
 type Integration = components["schemas"]["IntegrationModel"];
@@ -51,6 +53,12 @@ const clusterTotal = ref(0);
 const amTotal = ref(0);
 const checkBusy = ref<string | null>(null);
 const busy = ref(false);
+const route = useRoute();
+const requestedClusterPage = Number(route?.query.cluster_page);
+if (Number.isInteger(requestedClusterPage) && requestedClusterPage > 1) clusterPage.value = requestedClusterPage;
+const requestedAmPage = Number(route?.query.am_page);
+if (Number.isInteger(requestedAmPage) && requestedAmPage > 1) amPage.value = requestedAmPage;
+useQueryWriteback({ cluster_page: clusterPage, am_page: amPage });
 
 // 设计 06 IntegrationWizard：四步核验来自响应 checks[]（同一 config_epoch），就绪看 ready_epoch。
 const CHECK_STEPS = [

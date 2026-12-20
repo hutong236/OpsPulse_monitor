@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { inject, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { formatDateTime } from "../../lib/format";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import { useQueryWriteback } from "../../composables/useListQuery";
 
 type RawPage = components["schemas"]["RawDeliveryPage"];
 type RawItem = components["schemas"]["RawDeliveryItem"];
@@ -22,11 +24,14 @@ const BUCKETS = [
 ];
 
 const api = inject(apiClientKey, null);
+const route = useRoute();
 const props = defineProps<{
   scopeId: string;
   window: { start: string; end: string };
 }>();
-const bucket = ref("");
+// bucket 支持 URL 还原；cursor 是会过期的服务端游标，有意不入 URL
+const bucket = ref(typeof route.query.bucket === "string" ? route.query.bucket : "");
+useQueryWriteback({ bucket });
 const items = ref<RawItem[]>([]);
 const cursor = ref<string | null>(null);
 const loaded = ref(false);

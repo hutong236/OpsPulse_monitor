@@ -9,6 +9,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
 
@@ -29,6 +30,7 @@ function firstGrantedScope(): string {
 }
 
 const scopeId = ref(String(route.query.scope_id ?? firstGrantedScope()));
+useQueryWriteback({ scope_id: scopeId });
 const groups = ref<Group[]>([]);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
 
@@ -22,6 +24,10 @@ const severity = ref<Schema["WindowMatchers"]["severity"] | "">("");
 const all = ref(false);
 const selected = ref<WindowInfo|null>(null);
 const page = ref(1);
+const route = useRoute();
+const requestedWindowPage = Number(route?.query.window_page);
+if (Number.isInteger(requestedWindowPage) && requestedWindowPage > 1) page.value = requestedWindowPage;
+useQueryWriteback({ window_page: page });
 const list = ref<Schema["WindowsPage"] | null>(null);
 const busy = ref(false);
 const error = ref("");
@@ -123,7 +129,7 @@ function preview(){
       {method:"POST"});
   });
 }
-onMounted(() => run(() => load(1)));
+onMounted(() => run(() => load(page.value)));
 </script>
 <template>
   <section>

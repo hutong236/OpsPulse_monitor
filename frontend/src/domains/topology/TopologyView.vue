@@ -10,6 +10,7 @@ import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { formatDateTime } from "../../lib/format";
 
 type Topology = components["schemas"]["Topology"];
@@ -28,6 +29,9 @@ const failure = ref<ApiError | null>(null);
 const newGraphName = ref("");
 const createError = ref("");
 let controller: AbortController | null = null;
+
+// 范围与所选拓扑图回写 URL，刷新/分享后可还原
+useQueryWriteback({ scope_id: scopeId, graph_id: graphId });
 
 async function createGraph(): Promise<void> {
   if (!api || !scopeId.value || !newGraphName.value.trim()) return;

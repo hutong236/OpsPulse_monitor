@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 
 import { ApiError, readCurrentVersion } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -10,6 +11,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 
 type UserPage = components["schemas"]["UserPage"];
@@ -28,6 +30,10 @@ const username = ref("");
 const displayName = ref("");
 const password = ref("");
 const busy = ref(false);
+const route = useRoute();
+const requestedPage = Number(route?.query.page);
+if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
+useQueryWriteback({ page });
 
 async function load(): Promise<void> {
   if (!api) return;

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { inject, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { computed, inject, ref, watch } from "vue";
+import { RouterLink, useRoute } from "vue-router";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
@@ -11,8 +12,13 @@ type Inbox = components["schemas"]["InboxPage"];
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
 const refresh = useRefreshStore();
+const route = useRoute();
 const page = ref(1);
 const unread = ref(false);
+const unreadParam = computed(() => (unread.value ? "true" : ""));
+const requestedPage = Number(route.query.page);
+if (Number.isInteger(requestedPage) && requestedPage > 1) page.value = requestedPage;
+useQueryWriteback({ page, unread: unreadParam });
 const result = ref<Inbox|null>(null);
 const busy = ref(false);
 const error = ref("");

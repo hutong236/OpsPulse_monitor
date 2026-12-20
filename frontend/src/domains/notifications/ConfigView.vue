@@ -6,6 +6,7 @@ import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import { useConfirm } from "../../composables/useConfirm";
+import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 
 type Schema = components["schemas"];
@@ -87,6 +88,7 @@ const scopes = computed(() => {
   return user.grants.filter(g=>g.permission===code).map(g=>g.scope);
 });
 const scope=ref("");
+useQueryWriteback({ scope_id: scope });
 const page=ref(1);
 const contacts=ref<Schema["ContactsPage"]|null>(null);
 const channels=ref<readonly Channel[]>([]);
