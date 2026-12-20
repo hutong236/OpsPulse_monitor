@@ -1073,11 +1073,16 @@ def principal_payload(principal: Principal, csrf_token: str) -> dict[str, Any]:
             principal.grant_pairs, key=lambda item: (item[0], str(item[1]))
         )
     ]
+    business_scopes = [
+        {"id": str(item.id), "code": item.code, "name": item.name}
+        for item in sorted(principal.business_scopes, key=lambda item: (item.code, str(item.id)))
+    ]
     return {
         "user_id": str(principal.user_id),
         "display_name": principal.display_name,
         "role_codes": list(principal.role_codes),
         "grants": grants,
+        "business_scopes": business_scopes,
         "global_permissions": sorted(principal.global_permissions),
         "landing_route": principal.landing_route,
         "auth_epoch": principal.auth_epoch,

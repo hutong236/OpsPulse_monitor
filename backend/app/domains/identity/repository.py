@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from app.domains.identity.authz import Principal, landing_route
+from app.domains.identity.authz import BusinessScopeRef, Principal, landing_route
 
 
 @dataclass(frozen=True)
@@ -403,7 +403,7 @@ def load_principal(conn: Connection, user_id: UUID) -> Principal | None:
         conn.execute(
             text(
                 """
-            SELECT rs.role_id, s.id AS scope_id, s.kind, s.enabled
+            SELECT rs.role_id, s.id AS scope_id, s.code, s.name, s.kind, s.enabled
             FROM user_roles ur
             JOIN role_scopes rs ON rs.role_id = ur.role_id
             JOIN scopes s ON s.id = rs.scope_id
@@ -418,14 +418,15 @@ def load_principal(conn: Connection, user_id: UUID) -> Principal | None:
     perms_by_role: dict[UUID, list[tuple[str, str]]] = {}
     for row in perm_rows:
         perms_by_role.setdefault(row["role_id"], []).append((row["code"], row["binding"]))
-    scopes_by_role: dict[UUID, list[tuple[UUID, str, bool]]] = {}
+    scopes_by_role: dict[UUID, list[tuple[UUID, str, str, str, bool]]] = {}
     for row in scope_rows:
         scopes_by_role.setdefault(row["role_id"], []).append(
-            (row["scope_id"], row["kind"], bool(row["enabled"]))
+            (row["scope_id"], row["code"], row["name"], row["kind"], bool(row["enabled"]))
         )
     pairs: set[tuple[str, UUID]] = set()
     globals_: set[str] = set()
     held: set[str] = set()
+    business: dict[UUID, BusinessScopeRef] = {}
     for role in role_rows:
         role_perms = perms_by_role.get(role["id"], [])
         role_scopes = scopes_by_role.get(role["id"], [])
@@ -434,9 +435,12 @@ def load_principal(conn: Connection, user_id: UUID) -> Principal | None:
             if binding == "GLOBAL":
                 globals_.add(code)
                 continue
-            for scope_id, kind, enabled in role_scopes:
+            for scope_id, scope_code, scope_name, kind, enabled in role_scopes:
                 if enabled and kind == "BUSINESS":
                     pairs.add((code, scope_id))
+                    business.setdefault(
+                        scope_id, BusinessScopeRef(id=scope_id, code=scope_code, name=scope_name)
+                    )
     codes = {row["code"] for row in role_rows}
     return Principal(
         user_id=user.id,
@@ -451,6 +455,7 @@ def load_principal(conn: Connection, user_id: UUID) -> Principal | None:
         global_permissions=frozenset(globals_),
         held_permission_codes=frozenset(held),
         landing_route=landing_route(codes, pairs, globals_),
+        business_scopes=tuple(business.values()),
     )
 
 

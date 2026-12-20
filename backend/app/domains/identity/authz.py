@@ -10,6 +10,13 @@ _REDACTED = {"password", "password_hash", "token", "csrf", "csrf_token", "secret
 
 
 @dataclass(frozen=True)
+class BusinessScopeRef:
+    id: UUID
+    code: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Principal:
     user_id: UUID
     username: str
@@ -23,6 +30,7 @@ class Principal:
     global_permissions: frozenset[str]
     held_permission_codes: frozenset[str]
     landing_route: str
+    business_scopes: tuple[BusinessScopeRef, ...] = ()
 
 
 def allows(principal: Principal, permission: str, scope_id: UUID | None = None) -> bool:

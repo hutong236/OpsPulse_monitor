@@ -188,6 +188,68 @@ def _role_id(client: TestClient, code: str) -> str:
     raise AssertionError(code)
 
 
+def _create_scope(client: TestClient, csrf: str, code: str, name: str) -> dict:
+    response = client.post(
+        "/api/v1/admin/scopes",
+        json={"code": code, "name": name},
+        headers=_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _create_scoped_role(
+    client: TestClient,
+    csrf: str,
+    code: str,
+    name: str,
+    permission_codes: list[str],
+    scope_ids: list[str],
+) -> dict:
+    response = client.post(
+        "/api/v1/admin/roles",
+        json={
+            "code": code,
+            "name": name,
+            "permission_codes": permission_codes,
+            "scope_ids": scope_ids,
+        },
+        headers=_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _create_scoped_user(client: TestClient, csrf: str, username: str, role_ids: list[str]) -> dict:
+    response = client.post(
+        "/api/v1/admin/users",
+        json={
+            "username": username,
+            "display_name": username,
+            "password": PASSWORD,
+            "role_ids": role_ids,
+        },
+        headers=_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+_RESOURCE_BODY = {
+    "name": "web-node-1",
+    "type": "node",
+    "ip": "10.20.0.10",
+    "owner_id": None,
+    "environment": "prod",
+    "enabled": True,
+    "target_id": None,
+}
+
+
+def _resource_body(scope_id: str) -> dict:
+    return {"scope_id": scope_id, **_RESOURCE_BODY}
+
+
 def test_login_cookie_csrf_and_missing_session(identity) -> None:
     client, engine = identity
     _bootstrap(engine)
@@ -734,3 +796,166 @@ def test_manager_cannot_write(identity) -> None:
         headers=_headers(manager.json()["csrf_token"]),
     )
     assert denied.status_code == 403
+
+
+def test_business_scopes_login_and_me_consistent(identity) -> None:
+    client, engine = identity
+    _bootstrap(engine)
+    admin = _login(client, "root.admin")
+    csrf = admin.json()["csrf_token"]
+    assert admin.json()["business_scopes"] == []
+    prod = _create_scope(client, csrf, "order-prod", "订单系统")
+    staging = _create_scope(client, csrf, "order-test", "订单系统")
+    pay = _create_scope(client, csrf, "pay-prod", "支付系统")
+    read_role = _create_scoped_role(
+        client,
+        csrf,
+        "view.orders",
+        "订单只读",
+        ["dashboard.read"],
+        [prod["id"], staging["id"]],
+    )
+    write_role = _create_scoped_role(
+        client, csrf, "ops.pay", "支付运维", ["resource.manage"], [pay["id"]]
+    )
+    _create_scoped_user(client, csrf, "scope.viewer", [read_role["id"], write_role["id"]])
+    client.cookies.clear()
+
+    login = _login(client, "scope.viewer")
+    assert login.status_code == 200, login.text
+    scopes = login.json()["business_scopes"]
+    assert [item["code"] for item in scopes] == ["order-prod", "order-test", "pay-prod"]
+    assert {item["id"] for item in scopes} == {prod["id"], staging["id"], pay["id"]}
+    assert {item["name"] for item in scopes} == {"订单系统", "支付系统"}
+    assert all(item.keys() == {"id", "code", "name"} for item in scopes)
+
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["business_scopes"] == scopes
+
+
+def test_business_scopes_excludes_disabled_quarantine_and_tracks_changes(identity) -> None:
+    client, engine = identity
+    _bootstrap(engine)
+    admin = _login(client, "root.admin")
+    csrf = admin.json()["csrf_token"]
+    scope = _create_scope(client, csrf, "order-prod", "订单系统")
+    role = _create_scoped_role(
+        client, csrf, "view.orders", "订单只读", ["dashboard.read"], [scope["id"]]
+    )
+    _create_scoped_user(client, csrf, "scope.viewer", [role["id"]])
+
+    def login_viewer():
+        client.cookies.clear()
+        response = _login(client, "scope.viewer")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert login_viewer()["business_scopes"] == [
+        {"id": scope["id"], "code": "order-prod", "name": "订单系统"}
+    ]
+
+    # 隔离域即使被绑到角色也不进入目录
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO role_scopes (role_id, scope_id)
+                SELECT :role_id, id FROM scopes WHERE kind = 'QUARANTINE'
+                """
+            ),
+            {"role_id": role["id"]},
+        )
+    assert login_viewer()["business_scopes"] == [
+        {"id": scope["id"], "code": "order-prod", "name": "订单系统"}
+    ]
+
+    # 禁用后不再出现在目录
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE scopes SET enabled = false WHERE code = 'order-prod'"))
+    assert login_viewer()["business_scopes"] == []
+
+    # 重新启用并改名后反映新名称
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE scopes SET enabled = true, name = '订单中台' WHERE code = 'order-prod'")
+        )
+    assert login_viewer()["business_scopes"] == [
+        {"id": scope["id"], "code": "order-prod", "name": "订单中台"}
+    ]
+
+    # 角色收回范围授权后重新登录不再返回，grants 同步收紧
+    client.cookies.clear()
+    admin_again = _login(client, "root.admin")
+    cleared = client.put(
+        f"/api/v1/admin/roles/{role['id']}/scopes",
+        json={"scope_ids": []},
+        headers=_headers(admin_again.json()["csrf_token"], version=role["version"]),
+    )
+    assert cleared.status_code == 200, cleared.text
+    revoked = login_viewer()
+    assert revoked["business_scopes"] == []
+    assert revoked["grants"] == []
+
+
+def test_business_scopes_do_not_leak_and_writes_stay_checked(identity) -> None:
+    client, engine = identity
+    _bootstrap(engine)
+    admin = _login(client, "root.admin")
+    csrf = admin.json()["csrf_token"]
+    scope = _create_scope(client, csrf, "order-prod", "订单系统")
+    read_role = _create_scoped_role(
+        client, csrf, "view.orders", "订单只读", ["dashboard.read"], [scope["id"]]
+    )
+    write_role = _create_scoped_role(
+        client, csrf, "ops.orders", "订单运维", ["resource.manage"], [scope["id"]]
+    )
+    _create_scoped_user(client, csrf, "scope.reader", [read_role["id"]])
+    _create_scoped_user(client, csrf, "scope.writer", [write_role["id"]])
+    duty_role = _role_id(client, "duty")
+    _create_scoped_user(client, csrf, "scope.stranger", [duty_role])
+    client.cookies.clear()
+
+    reader = _login(client, "scope.reader")
+    assert reader.json()["business_scopes"] == [
+        {"id": scope["id"], "code": "order-prod", "name": "订单系统"}
+    ]
+
+    # 未授权账号：目录为空，管理目录、越权读取与伪造写入全部拒绝
+    client.cookies.clear()
+    stranger = _login(client, "scope.stranger")
+    assert stranger.json()["business_scopes"] == []
+    stranger_csrf = stranger.json()["csrf_token"]
+    assert client.get("/api/v1/admin/scopes", headers=_headers(stranger_csrf)).status_code == 403
+    denied_summary = client.get(
+        "/api/v1/dashboard/summary",
+        params={"scope_id": scope["id"]},
+        headers=_headers(stranger_csrf),
+    )
+    assert denied_summary.status_code == 403
+    denied_write = client.post(
+        "/api/v1/resources",
+        json=_resource_body(scope["id"]),
+        headers=_headers(stranger_csrf),
+    )
+    assert denied_write.status_code == 403
+
+    # 可写账号真实写入成功
+    client.cookies.clear()
+    writer = _login(client, "scope.writer")
+    created = client.post(
+        "/api/v1/resources",
+        json=_resource_body(scope["id"]),
+        headers=_headers(writer.json()["csrf_token"]),
+    )
+    assert created.status_code == 201, created.text
+
+    # 只读账号对同一范围的写入被拒绝
+    client.cookies.clear()
+    reader_again = _login(client, "scope.reader")
+    read_only_write = client.post(
+        "/api/v1/resources",
+        json=_resource_body(scope["id"]),
+        headers=_headers(reader_again.json()["csrf_token"]),
+    )
+    assert read_only_write.status_code == 403
