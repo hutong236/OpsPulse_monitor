@@ -82,4 +82,33 @@ Issue：[#93](https://github.com/hutong236/OpsPulse_monitor/issues/93)。分支�
 
 ## 10. 实测记录
 
-（实现后回填）
+### 实现提交（2026-12-20，分支 issue/93-business-scope-labels，基线 origin/main @ debb332）
+
+实现提交：`b5434cf`（后端）、`4c3f45d`（前端）。Plan 原提交因并行会话重置工作区丢失，已从 reflog 恢复为 `f024fb0` 并 rebase 到最新 origin/main（#95 合入后的 debb332，纯前端批次，与本项无文件冲突）。
+
+后端（真实 PostgreSQL，backend/.venv/bin/pytest）：
+
+- 先补失败测试（`test_business_scopes_*` 三例 KeyError 红灯），再实现 `BusinessScopeRef`/`Principal.business_scopes`、`load_principal` 增量 SELECT、`principal_payload` 输出、`BusinessScopeModel`。
+- test_identity_security.py 16 例全过：登录与 /auth/me 一致、空/单/多/跨角色去重/同名、仅全局与无授权为空、隔离域不进目录、禁用域退出目录、改名后反映新名称、角色收回授权后 grants 与目录同步收紧、未授权账号管理目录 403 与伪造写入 403、可写账号真实创建资源 201、只读账号写入 403。
+- test_openapi.py 5 例全过（openapi.json 已重新导出）；全量 267 passed / 26 failed，失败集与 main 本地基线完全一致（本机无 promtool/真实服务的 26 例已知失败）。
+- `make lint`（ruff check + format）通过。
+
+前端：
+
+- `npm run generate:types` 再生成；`npm run check:types` ok；`vue-tsc --noEmit` 通过；`eslint .` 0 error；`vite build` + `check:dist` ok；`npm test` 31 文件 153 用例全过（含新增 scopes.test.ts 7 例、session 映射 2 例、dashboard 下拉 option/目录缺失提示 2 例、rules 编辑回显锁定断言）。
+- 受影响的 11 个测试夹具补 `businessScopes` 注入；integrations 两例补 session 注入与 select 定位；断言未削弱。
+
+浏览器走查（UAT：API :8000 本分支代码重启 + preview :4173 最新 dist，hash index-CLCfSae7.js；合成账号 issue93.walk 绑定 UAT 业务域的 dashboard/report/topology/resource×2/rule/maintenance 授权）：
+
+- 登录后工作台"业务范围"下拉显示「UAT 业务域」，摘要/趋势/最新告警正常加载；刷新后保持名称。
+- 报表页下拉名称、统计卡片与多维下钻正常；事件下钻区显示"没有权限"（该账号无 alert.read，符合权限矩阵）。
+- 资源监控登记表单为下拉（option 文本「UAT 业务域」、value 为授权 UUID）；真实写入 `issue93-walk-node` 成功，API 复核 scope_id 归属正确。
+- 资源分组页、维护窗口页范围选择均显示名称；规则页新建草稿下拉名称、非编辑态可选。
+- 通知策略页"没有权限"（无 policy.manage，符合权限矩阵；通知下拉逻辑由 Vitest 覆盖）。
+- 越权深链 `/dashboard?scope_id=<未授权域>`：选项不注入该域，回落授权范围，无名称泄漏。
+- 未执行：通知下拉在浏览器验证（UAT 无 policy.manage 授权账号）；规则编辑回显锁定在浏览器实测（UAT 当前范围无既有规则），由 Vitest disabled 断言覆盖。
+
+遗留与说明：
+
+- 走查后合成账号 `issue93.walk`、角色 `issue93.walk` 与资源 `issue93-walk-node` 保留在 UAT 库供人工验收复用；不需要时可经管理界面禁用/删除。
+- 走查期间发现并行会话重置本仓库工作区导致一次未提交改动丢失，已全部重做并小步提交；合并前请确认无其他会话同时操作本仓库。
