@@ -6,7 +6,9 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
 type Group = components["schemas"]["ResourceGroup"];
@@ -14,6 +16,7 @@ type Group = components["schemas"]["ResourceGroup"];
 const api = inject(apiClientKey, null);
 const route = useRoute();
 const session = useSessionStore();
+const confirm = useConfirm();
 
 function firstGrantedScope(): string {
   const snapshot = session.snapshot;
@@ -97,6 +100,13 @@ async function submit(): Promise<void> {
 
 async function remove(group: Group): Promise<void> {
   if (!api) return;
+  const values = await confirm.ask({
+    title: "删除资源分组",
+    message: `将删除分组「${group.name}」。删除后不可恢复。`,
+    confirmLabel: "删除",
+    danger: true,
+  });
+  if (!values) return;
   notice.value = "";
   try {
     await api.request(`/api/v1/resource-groups/${group.id}`, { method: "DELETE" });
@@ -186,4 +196,5 @@ onMounted(() => {
       </tbody>
     </table>
   </section>
+  <ConfirmDialog />
 </template>

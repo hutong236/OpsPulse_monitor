@@ -90,3 +90,10 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
   - 断点：390px 下 app-shell 转单列、侧栏静态全宽、分组标签隐藏、无溢出；1280px 恢复 222px 侧栏。
   - 限制：IAB 截图接口在当前访客窗口持续失败（capture failed for guest），视觉确认以 DOM 快照 + 页内对比度/几何脚本代替；键盘焦点环走查留待后续人工复核。
 - 未执行：CI（GitHub Actions）在 PR 打开后观察；nginx CSP 下的内联样式实测（本机无 nginx）。
+
+### PR2a（2026-12-20，同分支顺序提交）
+
+- 新增：`stores/ui.ts`（确认/Toast 状态）、`components/ConfirmDialog.vue`（原生 dialog + showModal，必填字段拦截）、`ToastHost.vue`（role=status）、`LoadingState.vue`、`StateTag.vue`、`composables/useConfirm.ts`、`useAction.ts`、`lib/format.ts`（Intl 时间/数字/百分数，按业务时区缓存 formatter）。
+- 接线：8 个视图（规则发布/回滚/对账、接入轮换 token/隔离/停用/发布/测试回执、禁用用户含吊销会话与自身提示、结束维护、删除分组/拓扑图/节点/边、确认恢复、策略启停/测试发送）挂载视图级 `<ConfirmDialog />` 并先确认后执行。设计取舍：ConfirmDialog 由使用方视图挂载而非 AppLayout 全局——`integrations-ui` 等测试独立挂载视图，全局实例会缺失。
+- 测试：新增 `confirm-dialog.test.ts`（4 用例：确认/取消/必填/抢占）、`format.test.ts`（3 用例）；7 处既有用例补确认提交步骤。门禁：typecheck 通过、lint 0 error（main 既有 33 条 warning 不变）、vitest 27 文件 132 用例全过、build + check:dist ok。
+- 时序说明：`ask()` 必须在 ConfirmDialog 挂载后调用（视图事件路径天然满足）；happy-dom 下 Escape 取消路径不触发（无 requestClose 实现），取消按钮路径已覆盖，Escape 仅在真实浏览器生效。

@@ -5,8 +5,10 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import ConflictState from "../../components/ConflictState.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import EmptyState from "../../components/EmptyState.vue";
 import ForbiddenState from "../../components/ForbiddenState.vue";
+import { useConfirm } from "../../composables/useConfirm";
 
 type IntegrationPage = components["schemas"]["IntegrationPage"];
 type Integration = components["schemas"]["IntegrationModel"];
@@ -19,6 +21,7 @@ type TestReceiptPage = components["schemas"]["TestReceiptPage"];
 type TestReceipt = components["schemas"]["TestReceiptModel"];
 
 const api = inject(apiClientKey, null);
+const confirm = useConfirm();
 const clusters = ref<Integration[]>([]);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
@@ -208,13 +211,28 @@ async function loadReceipts(amId: string): Promise<void> {
 
 async function rotateToken(): Promise<void> {
   if (!api || !selectedAm.value) return;
+  const values = await confirm.ask({
+    title: "轮换 Alertmanager token",
+    message: "轮换会生成新 token，旧 token 在重叠期后失效；只显示一次，请立即保存。",
+    confirmLabel: "轮换",
+    danger: true,
+    fields: [
+      { key: "reason", label: "轮换原因", required: true, initial: "页面轮换" },
+      { key: "overlap", label: "旧 token 重叠秒数", type: "number", initial: "300" },
+    ],
+  });
+  if (!values) return;
+  const overlapSeconds = Number(values.overlap);
   try {
     const rotated = await api.request<RotateTokenResult>(
       `/api/v1/integrations/alertmanager/${selectedAm.value.id}/rotate-token`,
       {
         method: "POST",
         headers: { "If-Match": String(selectedAm.value.version) },
-        body: { overlap_seconds: 300, reason: "页面轮换" },
+        body: {
+          overlap_seconds: Number.isFinite(overlapSeconds) ? overlapSeconds : 300,
+          reason: (values.reason ?? "").trim(),
+        },
       },
     );
     tokenOnce.value = rotated.token_once;
@@ -227,6 +245,20 @@ async function rotateToken(): Promise<void> {
 
 async function setAmStatus(status: string): Promise<void> {
   if (!api || !selectedAm.value) return;
+  if (status !== "ACTIVE") {
+    const label = status === "ISOLATED" ? "隔离" : "停用";
+    const effect =
+      status === "ISOLATED"
+        ? "隔离后该 Alertmanager 不再接收 webhook，告警投递会被阻断。"
+        : "停用后该 Alertmanager 不参与投递。";
+    const values = await confirm.ask({
+      title: `${label} Alertmanager`,
+      message: `将${label}「${selectedAm.value.name}」。${effect}`,
+      confirmLabel: label,
+      danger: true,
+    });
+    if (!values) return;
+  }
   try {
     const updated = await api.request<Alertmanager>(
       `/api/v1/integrations/alertmanager/${selectedAm.value.id}`,
@@ -266,6 +298,12 @@ async function bindProm(): Promise<void> {
 
 async function sendTestReceipt(): Promise<void> {
   if (!api || !selectedAm.value || selectedAm.value.prom_ids.length === 0) return;
+  const values = await confirm.ask({
+    title: "发送测试回执",
+    message: "将向 Alertmanager 发送一次测试投递并等待回执，用于验证 webhook 链路。",
+    confirmLabel: "发送",
+  });
+  if (!values) return;
   try {
     await api.request(`/api/v1/integrations/alertmanager/${selectedAm.value.id}/test`, {
       method: "POST",
@@ -284,6 +322,13 @@ async function sendTestReceipt(): Promise<void> {
 
 async function publish(): Promise<void> {
   if (!api || !selected.value) return;
+  const values = await confirm.ask({
+    title: "发布接入配置",
+    message: "将把最小 scrape 配置写入目标 Prometheus，并执行实际核验；失败会保留上一版制品。",
+    confirmLabel: "发布",
+    danger: true,
+  });
+  if (!values) return;
   try {
     const updated = await api.request<Integration>(
       `/api/v1/integrations/prometheus/${selected.value.id}/publish`,
@@ -585,4 +630,5 @@ onMounted(() => {
       </section>
     </section>
   </section>
+  <ConfirmDialog />
 </template>

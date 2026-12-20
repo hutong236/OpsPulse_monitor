@@ -5,6 +5,8 @@ import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
 import EmptyState from "../../components/EmptyState.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
 type RulePage = components["schemas"]["RulePage"];
@@ -18,6 +20,7 @@ type ReleasePage = components["schemas"]["ReleasePage"];
 
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
+const confirm = useConfirm();
 const items = ref<Rule[]>([]);
 const total = ref(0);
 const loaded = ref(false);
@@ -231,6 +234,13 @@ async function publishRule(): Promise<void> {
   if (!api || !selectedId.value) return;
   const current = items.value.find((item) => item.id === selectedId.value);
   if (!current) return;
+  const values = await confirm.ask({
+    title: "发布规则",
+    message: `将发布「${current.name}」的草稿版本并下发到目标 Prometheus，发布经过外部栅栏、reload 与逐目标核验。`,
+    confirmLabel: "发布",
+    danger: true,
+  });
+  if (!values) return;
   try {
     release.value = await api.request<Release>(`/api/v1/rules/${current.id}/publish`, {
       method: "POST",
@@ -253,6 +263,13 @@ async function publishRule(): Promise<void> {
 
 async function rollbackRule(): Promise<void> {
   if (!api || !selectedId.value || !rollbackVersion.value) return;
+  const values = await confirm.ask({
+    title: "回滚规则",
+    message: "将把已生效版本切换为所选历史版本，并逐目标核验。",
+    confirmLabel: "回滚",
+    danger: true,
+  });
+  if (!values) return;
   try {
     release.value = await api.request<Release>(`/api/v1/rules/${selectedId.value}/rollback`, {
       method: "POST",
@@ -272,6 +289,12 @@ async function rollbackRule(): Promise<void> {
 
 async function reconcileRelease(): Promise<void> {
   if (!api || !release.value) return;
+  const values = await confirm.ask({
+    title: "对账 UNKNOWN 目标",
+    message: "将对 UNKNOWN 状态的目标重新核验外部实际状态。",
+    confirmLabel: "对账",
+  });
+  if (!values) return;
   try {
     release.value = await api.request<Release>(`/api/v1/releases/${release.value.id}/reconcile`, {
       method: "POST",
@@ -740,4 +763,5 @@ async function compare(): Promise<void> {
       </ul>
     </section>
   </section>
+  <ConfirmDialog />
 </template>

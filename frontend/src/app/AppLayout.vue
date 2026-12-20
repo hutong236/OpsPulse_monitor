@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from "vue-router";
 import { apiClientKey } from "../api/keys";
 import InboxBadge from "../domains/notifications/InboxBadge.vue";
 import GlobalRefresh from "../components/GlobalRefresh.vue";
+import ToastHost from "../components/ToastHost.vue";
 import { useSessionStore } from "../stores/session";
 import { visibleModuleRoutes } from "./navigation";
 
@@ -132,5 +133,6 @@ async function logout(): Promise<void> {
         <slot />
       </main>
     </div>
+    <ToastHost />
   </div>
 </template>

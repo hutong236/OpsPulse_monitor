@@ -5,6 +5,8 @@ import { ApiError } from "../../api/errors";
 import type { Method } from "../../api/client";
 import type { components } from "../../api/generated/openapi";
 import { apiClientKey } from "../../api/keys";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import { useConfirm } from "../../composables/useConfirm";
 import { useSessionStore } from "../../stores/session";
 
 type Topology = components["schemas"]["Topology"];
@@ -19,6 +21,7 @@ const emit = defineEmits<{ changed: [] }>();
 
 const api = inject(apiClientKey, null);
 const session = useSessionStore();
+const confirm = useConfirm();
 const nodeName = ref("");
 const nodeType = ref("service");
 const edgeFrom = ref("");
@@ -80,14 +83,35 @@ async function addEdge(): Promise<void> {
 }
 
 async function removeNode(node: TopologyNode): Promise<void> {
+  const values = await confirm.ask({
+    title: "删除节点",
+    message: `将删除节点「${node.name}」及其关联依赖边。`,
+    confirmLabel: "删除",
+    danger: true,
+  });
+  if (!values) return;
   await call(`/api/v1/topologies/${props.graphId}/nodes/${node.id}`, "DELETE", null, node.version);
 }
 
 async function removeEdge(edge: { id: string; version: number }): Promise<void> {
+  const values = await confirm.ask({
+    title: "删除依赖边",
+    message: "将删除这条依赖方向，受影响分析将不再经过该边。",
+    confirmLabel: "删除",
+    danger: true,
+  });
+  if (!values) return;
   await call(`/api/v1/topologies/${props.graphId}/edges/${edge.id}`, "DELETE", null, edge.version);
 }
 
 async function removeGraph(): Promise<void> {
+  const values = await confirm.ask({
+    title: "删除拓扑图",
+    message: "将删除整张拓扑图及全部节点与依赖边，删除后不可恢复。",
+    confirmLabel: "删除",
+    danger: true,
+  });
+  if (!values) return;
   const ok = await call(
     `/api/v1/topologies/${props.graphId}`,
     "DELETE",
@@ -287,4 +311,5 @@ async function saveBinding(): Promise<void> {
       </li>
     </ul>
   </section>
+  <ConfirmDialog />
 </template>
