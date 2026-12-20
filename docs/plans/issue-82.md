@@ -78,4 +78,15 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 
 ## 10. 实测记录
 
-（实现后回填，不预写。）
+### PR1（2026-12-20，分支头 ef35a4f）
+
+- 原型令牌修正后本机 Chromium 17 项用例：`python3 prototype/uat/browser/test_browser.py -v`，17/17 OK（5.9s）。
+- 前端门禁：`npm run lint` 0 error（AppLayout 本次改动 0 warning；ResourceGroupView/ReportsView 共 33 条 main 既有 warning 未动）、`vue-tsc --noEmit` 通过、`vitest` 25 文件 125 用例全过（含新增 layout.test.ts）、`vite build` 通过、`check:dist` ok。
+- 浏览器实测（UAT preview :4173 + API :8000，已登录监控管理员会话）：
+  - DOM 结构：侧栏两组导航（运维工作空间 6 项、管理与审计 12 项，操作审计按当前账号权限隐藏）、消息中心计数并入导航项、skip link、顶栏标题/会话/新增告警/刷新/退出，均按预期渲染。
+  - 选中态：点击「工作台」后 `.navitem.router-link-active` 命中且 `aria-current="page"`。
+  - 对比度（页内脚本，含有效背景合成）：12 项全部达标——侧栏导航 11.41、选中项 8.96、分组标签 5.98、脚注 6.9、未读徽标 8.45、品牌名 14.99、顶栏标题/正文/会话 12.02、新增告警按钮文字 5.91、下拉框边界 3.33。
+  - 几何：侧栏 222px 于 x=0，主内容 x=222 宽 972，无横向溢出；顶栏因 flex-wrap 折为两行（预期行为）。
+  - 断点：390px 下 app-shell 转单列、侧栏静态全宽、分组标签隐藏、无溢出；1280px 恢复 222px 侧栏。
+  - 限制：IAB 截图接口在当前访客窗口持续失败（capture failed for guest），视觉确认以 DOM 快照 + 页内对比度/几何脚本代替；键盘焦点环走查留待后续人工复核。
+- 未执行：CI（GitHub Actions）在 PR 打开后观察；nginx CSP 下的内联样式实测（本机无 nginx）。
