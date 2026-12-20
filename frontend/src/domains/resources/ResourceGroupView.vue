@@ -198,6 +198,7 @@ onMounted(() => {
     </p>
     <p
       v-if="notice"
+      role="status"
       data-field="notice"
     >
       {{ notice }}

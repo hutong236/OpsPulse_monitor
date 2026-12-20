@@ -39,6 +39,7 @@ const creating = ref(false);
 
 const detail = ref<MaintenanceWindow | null>(null);
 const detailFailure = ref("");
+const actionBusy = ref(false);
 
 // 幂等键按「一次提交意图」生成：网络失败后重试复用同键，服务端按键重放而非重复执行。
 const createKey = ref("");
@@ -161,7 +162,8 @@ function openDetail(row: MaintenanceWindow): void {
 }
 
 async function retryWindow(): Promise<void> {
-  if (!api || !detail.value) return;
+  if (!api || !detail.value || actionBusy.value) return;
+  actionBusy.value = true;
   const windowId = detail.value.id;
   detailFailure.value = "";
   try {
@@ -178,11 +180,13 @@ async function retryWindow(): Promise<void> {
     await loadDetail(windowId);
   } catch (error) {
     detailFailure.value = error instanceof ApiError ? error.message : "重试失败";
+  } finally {
+    actionBusy.value = false;
   }
 }
 
 async function endWindow(): Promise<void> {
-  if (!api || !detail.value) return;
+  if (!api || !detail.value || actionBusy.value) return;
   const values = await confirm.ask({
     title: "结束维护窗口",
     message: "将提前结束本次维护并删除对应 Silence；在途告警不会被自动恢复。",
@@ -190,6 +194,7 @@ async function endWindow(): Promise<void> {
     danger: true,
   });
   if (!values) return;
+  actionBusy.value = true;
   const windowId = detail.value.id;
   detailFailure.value = "";
   try {
@@ -206,6 +211,8 @@ async function endWindow(): Promise<void> {
     await loadDetail(windowId);
   } catch (error) {
     detailFailure.value = error instanceof ApiError ? error.message : "结束失败";
+  } finally {
+    actionBusy.value = false;
   }
 }
 
@@ -319,6 +326,7 @@ onMounted(() => {
     </p>
     <p
       v-if="notice"
+      role="status"
       data-field="notice"
     >
       {{ notice }}
@@ -419,6 +427,7 @@ onMounted(() => {
         v-if="detail.state === 'PARTIAL' || detail.state === 'FAILED'"
         type="button"
         data-action="retry"
+        :disabled="actionBusy"
         @click="retryWindow()"
       >
         重试失败目标
@@ -427,6 +436,7 @@ onMounted(() => {
         v-if="detail.state === 'ACTIVE' || detail.state === 'PARTIAL'"
         type="button"
         data-action="end"
+        :disabled="actionBusy"
         @click="endWindow()"
       >
         结束维护

@@ -20,6 +20,7 @@ const policy = ref<{
   can_enable?: boolean;
 } | null>(null);
 const policyNotice = ref("");
+const policyBusy = ref(false);
 
 async function loadPolicy(): Promise<void> {
   // 只读加载：不在此创建草稿（空路由策略违背"无收件人不显示就绪"语义）。
@@ -36,7 +37,8 @@ async function loadPolicy(): Promise<void> {
 }
 
 async function policyAction(action: "validate" | "enable" | "disable"): Promise<void> {
-  if (!api || !policy.value) return;
+  if (!api || !policy.value || policyBusy.value) return;
+  policyBusy.value = true;
   policyNotice.value = "";
   try {
     if (action === "validate") {
@@ -66,6 +68,8 @@ async function policyAction(action: "validate" | "enable" | "disable"): Promise<
     policyNotice.value = action === "enable" ? "策略已启用。" : "策略已停用。";
   } catch (error) {
     policyNotice.value = error instanceof Error ? error.message : "操作失败";
+  } finally {
+    policyBusy.value = false;
   }
 }
 
@@ -298,6 +302,7 @@ async function save(){
           <button
             type="button"
             data-action="policy-validate"
+            :disabled="policyBusy"
             @click="policyAction('validate')"
           >
             预检
@@ -306,7 +311,7 @@ async function save(){
             v-if="policy && !policy.enabled"
             type="button"
             data-action="policy-enable"
-            :disabled="policy.latest_number == null"
+            :disabled="policyBusy || policy.latest_number == null"
             @click="policyAction('enable')"
           >
             启用
@@ -315,6 +320,7 @@ async function save(){
             v-if="policy && policy.enabled"
             type="button"
             data-action="policy-disable"
+            :disabled="policyBusy"
             @click="policyAction('disable')"
           >
             停用
@@ -333,6 +339,7 @@ async function save(){
         </ul>
         <p
           v-if="policyNotice"
+          role="status"
           data-field="policy-notice"
         >
           {{ policyNotice }}
@@ -398,6 +405,7 @@ async function save(){
           </button>
           <p
             v-if="testResult"
+            role="status"
             data-field="test-result"
           >
             测试任务已创建：{{ testResult }}

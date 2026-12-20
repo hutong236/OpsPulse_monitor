@@ -50,6 +50,7 @@ const amPage = ref(1);
 const clusterTotal = ref(0);
 const amTotal = ref(0);
 const checkBusy = ref<string | null>(null);
+const busy = ref(false);
 
 // 设计 06 IntegrationWizard：四步核验来自响应 checks[]（同一 config_epoch），就绪看 ready_epoch。
 const CHECK_STEPS = [
@@ -133,7 +134,8 @@ function changeAmPage(next: number): void {
 }
 
 async function createCluster(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     await api.request("/api/v1/integrations/prometheus", {
       method: "POST",
@@ -152,6 +154,8 @@ async function createCluster(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -171,7 +175,8 @@ async function choose(cluster: Integration): Promise<void> {
 }
 
 async function saveEndpoint(): Promise<void> {
-  if (!api || !selected.value) return;
+  if (!api || !selected.value || busy.value) return;
+  busy.value = true;
   try {
     const updated = await api.request<Integration>(
       `/api/v1/integrations/prometheus/${selected.value.id}`,
@@ -186,11 +191,14 @@ async function saveEndpoint(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function addTarget(): Promise<void> {
-  if (!api || !selected.value) return;
+  if (!api || !selected.value || busy.value) return;
+  busy.value = true;
   try {
     const created = await api.request<Target>(
       `/api/v1/integrations/prometheus/${selected.value.id}/targets`,
@@ -209,6 +217,8 @@ async function addTarget(): Promise<void> {
     if (selected.value) await choose(selected.value);
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -230,7 +240,8 @@ async function runCheck(step: string): Promise<void> {
 }
 
 async function createAlertmanager(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     const created = await api.request<AlertmanagerCreated>("/api/v1/integrations/alertmanager", {
       method: "POST",
@@ -247,6 +258,8 @@ async function createAlertmanager(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -269,7 +282,7 @@ async function loadReceipts(amId: string): Promise<void> {
 }
 
 async function rotateToken(): Promise<void> {
-  if (!api || !selectedAm.value) return;
+  if (!api || !selectedAm.value || busy.value) return;
   const values = await confirm.ask({
     title: "轮换 Alertmanager token",
     message: "轮换会生成新 token，旧 token 在重叠期后失效；只显示一次，请立即保存。",
@@ -282,6 +295,7 @@ async function rotateToken(): Promise<void> {
   });
   if (!values) return;
   const overlapSeconds = Number(values.overlap);
+  busy.value = true;
   try {
     const rotated = await api.request<RotateTokenResult>(
       `/api/v1/integrations/alertmanager/${selectedAm.value.id}/rotate-token`,
@@ -299,11 +313,13 @@ async function rotateToken(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function setAmStatus(status: string): Promise<void> {
-  if (!api || !selectedAm.value) return;
+  if (!api || !selectedAm.value || busy.value) return;
   if (status !== "ACTIVE") {
     const label = status === "ISOLATED" ? "隔离" : "停用";
     const effect =
@@ -318,6 +334,7 @@ async function setAmStatus(status: string): Promise<void> {
     });
     if (!values) return;
   }
+  busy.value = true;
   try {
     const updated = await api.request<Alertmanager>(
       `/api/v1/integrations/alertmanager/${selectedAm.value.id}`,
@@ -332,11 +349,14 @@ async function setAmStatus(status: string): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function bindProm(): Promise<void> {
-  if (!api || !selectedAm.value || promToBind.value === "") return;
+  if (!api || !selectedAm.value || promToBind.value === "" || busy.value) return;
+  busy.value = true;
   try {
     const updated = await api.request<Alertmanager>(
       `/api/v1/integrations/alertmanager/${selectedAm.value.id}/prometheus`,
@@ -352,17 +372,20 @@ async function bindProm(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function sendTestReceipt(): Promise<void> {
-  if (!api || !selectedAm.value || selectedAm.value.prom_ids.length === 0) return;
+  if (!api || !selectedAm.value || selectedAm.value.prom_ids.length === 0 || busy.value) return;
   const values = await confirm.ask({
     title: "发送测试回执",
     message: "将向 Alertmanager 发送一次测试投递并等待回执，用于验证 webhook 链路。",
     confirmLabel: "发送",
   });
   if (!values) return;
+  busy.value = true;
   try {
     await api.request(`/api/v1/integrations/alertmanager/${selectedAm.value.id}/test`, {
       method: "POST",
@@ -376,11 +399,13 @@ async function sendTestReceipt(): Promise<void> {
     await loadReceipts(selectedAm.value.id);
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function publish(): Promise<void> {
-  if (!api || !selected.value) return;
+  if (!api || !selected.value || busy.value) return;
   const values = await confirm.ask({
     title: "发布接入配置",
     message: "将把最小 scrape 配置写入目标 Prometheus，并执行实际核验；失败会保留上一版制品。",
@@ -388,6 +413,7 @@ async function publish(): Promise<void> {
     danger: true,
   });
   if (!values) return;
+  busy.value = true;
   try {
     const updated = await api.request<Integration>(
       `/api/v1/integrations/prometheus/${selected.value.id}/publish`,
@@ -405,6 +431,8 @@ async function publish(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -477,7 +505,10 @@ onMounted(() => {
           required
         >
       </label>
-      <button type="submit">
+      <button
+        type="submit"
+        :disabled="busy"
+      >
         登记
       </button>
     </form>
@@ -527,7 +558,10 @@ onMounted(() => {
             required
           >
         </label>
-        <button type="submit">
+        <button
+          type="submit"
+          :disabled="busy"
+        >
           保存并失效检查
         </button>
       </form>
@@ -560,7 +594,10 @@ onMounted(() => {
             required
           >
         </label>
-        <button type="submit">
+        <button
+          type="submit"
+          :disabled="busy"
+        >
           添加映射
         </button>
       </form>
@@ -610,7 +647,7 @@ onMounted(() => {
           type="button"
           class="btn primary"
           data-action="publish"
-          :disabled="endpointDirty || checkBusy !== null"
+          :disabled="endpointDirty || checkBusy !== null || busy"
           @click="publish"
         >
           发布并核验
@@ -649,7 +686,10 @@ onMounted(() => {
             required
           >
         </label>
-        <button type="submit">
+        <button
+          type="submit"
+          :disabled="busy"
+        >
           登记 Alertmanager
         </button>
       </form>
@@ -696,36 +736,44 @@ onMounted(() => {
               required
             >
           </label>
-          <button type="submit">
+          <button
+            type="submit"
+            :disabled="busy"
+          >
             绑定 Prometheus
           </button>
         </form>
         <button
           type="button"
+          :disabled="busy"
           @click="rotateToken"
         >
           轮换 token
         </button>
         <button
           type="button"
+          :disabled="busy"
           @click="setAmStatus('ISOLATED')"
         >
           隔离
         </button>
         <button
           type="button"
+          :disabled="busy"
           @click="setAmStatus('DISABLED')"
         >
           停用
         </button>
         <button
           type="button"
+          :disabled="busy"
           @click="setAmStatus('ACTIVE')"
         >
           启用
         </button>
         <button
           type="button"
+          :disabled="busy"
           @click="sendTestReceipt"
         >
           发送测试回执

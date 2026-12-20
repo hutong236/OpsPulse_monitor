@@ -22,6 +22,7 @@ const code = ref("");
 const name = ref("");
 const selectedRole = ref("");
 const selectedScopes = ref<string[]>([]);
+const busy = ref(false);
 
 function syncSelectedScopes(): void {
   const role = roles.value.find((item) => item.id === selectedRole.value);
@@ -46,7 +47,8 @@ async function load(): Promise<void> {
 }
 
 async function createScope(): Promise<void> {
-  if (!api) return;
+  if (!api || busy.value) return;
+  busy.value = true;
   try {
     await api.request("/api/v1/admin/scopes", {
       method: "POST",
@@ -58,13 +60,16 @@ async function createScope(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
 async function saveScopes(): Promise<void> {
-  if (!api || selectedRole.value === "") return;
+  if (!api || busy.value || selectedRole.value === "") return;
   const role = roles.value.find((item) => item.id === selectedRole.value);
   if (!role) return;
+  busy.value = true;
   try {
     await api.request(`/api/v1/admin/roles/${role.id}/scopes`, {
       method: "PUT",
@@ -75,6 +80,8 @@ async function saveScopes(): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -118,7 +125,10 @@ onMounted(() => {
           required
         >
       </label>
-      <button type="submit">
+      <button
+        type="submit"
+        :disabled="busy"
+      >
         创建范围
       </button>
     </form>
@@ -173,7 +183,7 @@ onMounted(() => {
       </fieldset>
       <button
         type="submit"
-        :disabled="selectedRole === ''"
+        :disabled="busy"
       >
         保存范围
       </button>
