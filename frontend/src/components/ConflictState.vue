@@ -19,11 +19,11 @@ defineProps<{
       错误码：{{ code }}
     </p>
     <p v-if="requestId">
-      request_id：{{ requestId }}
+      请求编号：{{ requestId }}
     </p>
     <p v-if="currentVersion !== null">
-      服务端当前版本：{{ currentVersion }}
+      最新版本：{{ currentVersion }}
     </p>
-    <p>不会自动用服务端内容覆盖当前内容。</p>
+    <p>当前编辑内容已保留，请核对最新版本后再提交。</p>
   </section>
 </template>

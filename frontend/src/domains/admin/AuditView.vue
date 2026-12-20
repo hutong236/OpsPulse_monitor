@@ -114,7 +114,6 @@ onMounted(() => {
 <template>
   <section data-page="audit">
     <h1>操作审计</h1>
-    <p>审计记录只读，不能在这里修改。</p>
     <form
       data-form="audit-filters"
       @submit.prevent="onFilter"

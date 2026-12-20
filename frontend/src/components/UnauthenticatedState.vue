@@ -10,7 +10,7 @@ withDefaults(defineProps<{ returnTo: string | null; asPage?: boolean }>(), { asP
     <h2 v-else>
       需要身份认证
     </h2>
-    <p>当前没有会话。页面不收集密码，也没有角色开关。</p>
+    <p>请重新登录后继续。</p>
     <p v-if="returnTo">
       原先请求的站内路径：{{ returnTo }}
     </p>

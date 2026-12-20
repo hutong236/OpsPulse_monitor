@@ -164,7 +164,7 @@ describe("resource monitoring page", () => {
     expect(button.attributes("disabled")).toBeDefined();
     gate.resolve(json({ items: [], failures: [] }));
     await flushPromises();
-    expect(wrapper.text()).toContain("最近成功");
+    expect(wrapper.get("[data-field=last-success]").text()).toMatch(/最近刷新.*09:02:00$/);
     expect(button.attributes("disabled")).toBeUndefined();
 
     await button.trigger("click");

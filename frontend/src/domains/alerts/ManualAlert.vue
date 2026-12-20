@@ -92,6 +92,7 @@ async function register() {
     }
     const event = await api.request<components["schemas"]["AlertEventDetail"]>(
       "/api/v1/alerts/manual", { method: "POST", body, idempotencyKey: key });
+    closeManual();
     emit("created", event.id);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "登记失败，请重试。";
@@ -121,9 +122,21 @@ async function register() {
         data-manual
         @submit.prevent="register"
       >
-        <h2>人工登记告警</h2>
+        <div class="cardhead">
+          <h2>人工登记告警</h2>
+          <button
+            type="button"
+            data-action="close-manual"
+            :disabled="busy"
+            @click="closeManual"
+          >
+            关闭
+          </button>
+        </div>
         <fieldset :disabled="busy">
-          <legend>人工告警</legend>
+          <legend class="visually-hidden">
+            人工告警
+          </legend>
           <label>标题 <input
             v-model="title"
             required
@@ -142,34 +155,38 @@ async function register() {
             maxlength="4096"
           /></label>
           <p>至少选择一个资源或节点，所有目标须属于同一业务域，最多选择 100 个节点。</p>
-          <input
-            v-model="search"
-            aria-label="目标名称"
-            name="target-search"
-            autocomplete="off"
-            maxlength="128"
-            @keydown.enter.prevent="load(1)"
-          >
-          <button
-            type="button"
-            @click="load(1)"
-          >
-            查询
-          </button>
-          <button
-            type="button"
-            :disabled="page === 1"
-            @click="load(page-1)"
-          >
-            上一页
-          </button>
-          <button
-            type="button"
-            :disabled="options.length < 100"
-            @click="load(page+1)"
-          >
-            下一页
-          </button>
+          <div class="filters target-controls">
+            <input
+              v-model="search"
+              aria-label="目标名称"
+              name="target-search"
+              autocomplete="off"
+              maxlength="128"
+              @keydown.enter.prevent="load(1)"
+            >
+            <button
+              type="button"
+              @click="load(1)"
+            >
+              查询
+            </button>
+            <div class="target-pages">
+              <button
+                type="button"
+                :disabled="page === 1"
+                @click="load(page-1)"
+              >
+                上一页
+              </button>
+              <button
+                type="button"
+                :disabled="options.length < 100"
+                @click="load(page+1)"
+              >
+                下一页
+              </button>
+            </div>
+          </div>
           <p v-if="!busy && !options.length">
             没有可选目标
           </p>
@@ -217,7 +234,9 @@ async function register() {
 </template>
 
 <style scoped>
-fieldset { margin-block: 1rem; padding: 1rem; }
-label { display: inline-flex; align-items: center; gap: .5rem; margin: .4rem; }
+fieldset { padding: 0; border: 0; }
+label { margin-bottom: .75rem; }
+.target-controls input { flex: 1 1 150px; }
+.target-pages { display: flex; gap: 8px; margin-left: auto; }
 .targets { display: grid; max-height: 16rem; overflow: auto; margin-block: .6rem; }
 </style>

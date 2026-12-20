@@ -545,11 +545,12 @@ it("requires a target and sends a key for manual registration", async () => {
   const {wrapper}=await mountAlerts(vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url=String(input);
     if (url.includes("/manual/targets")) return json([{kind:"node",id:EVENT,scope_id:SCOPE,name:"Gateway"}]);
+    if (url.endsWith(EVENT) || url.endsWith("/annotations")) return json(detail({ source_type: "MANUAL" }));
     if (url.endsWith("/manual")) {
       keys.push(new Headers(init?.headers).get("Idempotency-Key") ?? "");
-      return json({},500);
+      return keys.length === 1 ? json({},500) : json(detail({ source_type: "MANUAL" }));
     }
-    return json(page());
+    return json(page([]));
   }),"/alerts",["alert.read","alert.manual","topology.read"]);
   await wrapper.get('[data-action="manual"]').trigger("click");
   await flushPromises();
@@ -562,6 +563,7 @@ it("requires a target and sends a key for manual registration", async () => {
   }
   expect(keys[0]).toBeTruthy();
   expect(keys[0]).toBe(keys[1]);
+  expect(wrapper.find("form[data-manual]").exists()).toBe(false);
 });
 
 it("shows manual source as inapplicable and opens registration from the toolbar", async () => {
@@ -573,6 +575,8 @@ it("shows manual source as inapplicable and opens registration from the toolbar"
   await wrapper.get('a[href="/alerts?manual=1"]').trigger("click");
   await flushPromises();
   expect(wrapper.find("form[data-manual]").exists()).toBe(true);
+  await wrapper.get('[data-action="close-manual"]').trigger("click");
+  expect(wrapper.find("form[data-manual]").exists()).toBe(false);
 });
 
 it("opens only the authorized inbox and marks the selected message", async () => {

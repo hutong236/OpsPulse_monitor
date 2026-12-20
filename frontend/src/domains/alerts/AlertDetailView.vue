@@ -135,7 +135,7 @@ async function load(): Promise<void> {
     noteTotal.value = noteBodyPage.total ?? notes.value.length;
     detailTimezone.value = memberBody.business_timezone ?? undefined;
     failure.value = null;
-    refresh.lastSuccessAt = eventBody.created_at;
+    refresh.recordSuccess(new Date().toISOString(), detailTimezone.value);
   } catch (error) {
     failure.value = error instanceof ApiError ? error : null;
     refresh.error = failure.value?.message ?? "告警详情加载失败";
@@ -417,7 +417,7 @@ function labelText(labels: Record<string, string>): string {
         >
           {{ actionError }}
         </p>
-        <dl>
+        <dl class="keyval">
           <dt>创建级别</dt>
           <dd data-field="created-severity">
             {{ detail.created_severity }}

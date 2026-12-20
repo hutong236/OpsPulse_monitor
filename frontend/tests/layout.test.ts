@@ -32,5 +32,9 @@ describe("app layout", () => {
     expect(hrefs.filter((href) => href === "/inbox")).toHaveLength(1);
     expect(hrefs.filter((href) => href === "/settings/audit")).toHaveLength(1);
     expect(wrapper.find("input").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("服务端仍会单独校验");
+    await router.push("/login");
+    expect(wrapper.find("main form").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("角色开关");
   });
 });

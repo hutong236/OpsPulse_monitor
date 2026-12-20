@@ -55,9 +55,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section>
+  <section class="card login-panel">
     <h1>登录</h1>
-    <p>使用服务端会话。这里没有角色开关。</p>
     <form @submit.prevent="submit">
       <label>
         用户名
@@ -81,6 +80,7 @@ async function submit(): Promise<void> {
       </label>
       <button
         type="submit"
+        class="btn primary"
         :disabled="submitting"
       >
         {{ submitting ? "登录中…" : "登录" }}

@@ -31,12 +31,12 @@ describe("state components", () => {
     expect(wrapper.emitted("retry")).toHaveLength(1);
   });
 
-  it("explains a missing request id", () => {
+  it("omits a missing request id", () => {
     const wrapper = mount(ErrorState, {
       props: { title: "请求失败", message: "网络不可达", requestId: null },
     });
 
-    expect(wrapper.text()).toContain("没有服务端编号");
+    expect(wrapper.text()).not.toContain("没有服务端编号");
   });
 
   it("renders 401 without a credential control", () => {
@@ -68,7 +68,7 @@ describe("state components", () => {
     expect(wrapper.text()).toContain("VERSION_CONFLICT");
     expect(wrapper.text()).toContain(REQUEST_ID);
     expect(wrapper.text()).toContain("4");
-    expect(wrapper.text()).toContain("不会自动用服务端内容覆盖");
+    expect(wrapper.text()).toContain("当前编辑内容已保留");
     expect(wrapper.find("button").exists()).toBe(false);
   });
 });
