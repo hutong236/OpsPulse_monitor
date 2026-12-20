@@ -421,10 +421,7 @@ def test_recovery_jobs_delivered_on_recovered_event(bench):
     delivery.process(engine)
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT stage,status FROM notification_jobs WHERE event_id=:e "
-                "ORDER BY stage"
-            ),
+            text("SELECT stage,status FROM notification_jobs WHERE event_id=:e ORDER BY stage"),
             {"e": event},
         ).all()
     by_stage = {row.stage: row.status for row in rows}
