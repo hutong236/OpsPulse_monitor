@@ -111,3 +111,11 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 教训记录：批量正则注入 name 属性首次实现用 `[^>]*` 跨行匹配被 `:disabled="a > b"` 表达式截断，且两轮扫描叠加产生重复属性，曾致 15 个测试文件编译失败；已改为逐行注入 + 相邻去重修复。tablewrap 包裹 `v-else` 表格会拆断条件链（HealthView/ReportsView 两处），条件已上移到容器 div。
 - 未做（移入 PR3）：详情页成员/时间线/备注三张子表分页；InboxView/WindowsPanel/ConfigView 既有翻页按钮的统一样式。
 - 抽屉弹出修复：DetailDrawer 以 open=true 直接挂载时（深链/路由直达）watch 不会触发，补 onMounted 兜底弹出。浏览器实测：路由直达抽屉自动弹出（open 属性 ✓、内容 ✓）、关闭按钮回列表 ✓、URL 回写 ✓；Escape 与背景 inert 为浏览器顶层实现，合成事件无法模拟，留人工键盘走查。
+
+### PR3a（2026-12-20，分支 issue/82-pr3-pages）
+
+- 工作台：摘要卡对齐基线 metric 卡（27px 等宽数字、语义色 ok/warn/danger、副标题说明、hover 边框），保留 data-card/data-field 与链接契约；趋势图零计数不再画 4px 柱（数值标签仍显示）；切换业务范围先清空上一范围摘要。
+- 告警中心：新增状态页签（全部/未恢复/需响应/静默活动/待归档/源残留），映射到现有 lifecycle/muted/residual 查询参数，页签不显示计数（后端无分组计数接口），原筛选保留。
+- 接入向导：按响应 checks[]（当前 config_epoch）渲染四步核验进度（连通性/映射/发布/采集 up），补齐 mapping/publish/scrape_up 三个核验入口按钮；Query API 有未保存修改时禁用全部核验与发布并显示 callout；状态区 aria-live。
+- 详情子表：成员/时间线/备注拆分为独立分页 fetch（page/page_size），各挂 PaginationBar；成员/时间线/备注/最近触发时间统一 Intl 渲染并按业务时区；空态文案补齐。
+- 测试更新：接入页连通检查按钮文案断言改为「核验 连通性」。门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。

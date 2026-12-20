@@ -11,7 +11,7 @@ const maxValue = computed(() => Math.max(...props.days.map((day) => day.created)
 const hasSample = computed(() => maxValue.value > 0);
 
 function barHeight(day: TrendDay): number {
-  if (maxValue.value === 0) return 0;
+  if (maxValue.value === 0 || day.created === 0) return 0;
   return Math.max(4, Math.round((day.created / maxValue.value) * 96));
 }
 </script>

@@ -51,7 +51,11 @@ watch(
 );
 
 watch(scopeId, (value, previous) => {
-  if (value && value !== previous) void load();
+  if (value && value !== previous) {
+    // 切换范围先清空上一范围摘要，避免卡片短暂显示旧范围数据
+    summary.value = null;
+    void load();
+  }
   if (!value) loaded.value = true;
 });
 

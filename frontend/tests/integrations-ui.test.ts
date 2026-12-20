@@ -182,7 +182,7 @@ describe("prometheus integration page", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("MAPPING_CONFLICT");
 
-    const check = wrapper.findAll("button").find((button) => button.text() === "连通检查");
+    const check = wrapper.findAll("button").find((button) => button.text() === "核验 连通性");
     await check?.trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("STALE_EPOCH");

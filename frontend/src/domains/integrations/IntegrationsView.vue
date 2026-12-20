@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref } from "vue";
+import { computed, inject, onMounted, ref } from "vue";
 
 import { ApiError } from "../../api/errors";
 import type { components } from "../../api/generated/openapi";
@@ -49,6 +49,41 @@ const clusterPage = ref(1);
 const amPage = ref(1);
 const clusterTotal = ref(0);
 const amTotal = ref(0);
+const checkBusy = ref<string | null>(null);
+
+// 设计 06 IntegrationWizard：四步核验来自响应 checks[]（同一 config_epoch），就绪看 ready_epoch。
+const CHECK_STEPS = [
+  { key: "connectivity", label: "连通性" },
+  { key: "mapping", label: "映射" },
+  { key: "publish", label: "发布" },
+  { key: "scrape_up", label: "采集 up" },
+] as const;
+
+const endpointDirty = computed(
+  () => !!selected.value && endpointDraft.value !== selected.value.query_endpoint,
+);
+
+const stepStates = computed(() => {
+  const current = selected.value;
+  if (!current) return [];
+  return CHECK_STEPS.map((step) => {
+    const check = current.checks.find(
+      (item) => item.epoch === current.config_epoch && item.step === step.key,
+    );
+    const done = check?.ok === true;
+    const failed = check != null && check.ok === false;
+    return {
+      ...step,
+      done,
+      failed,
+      state: done ? "通过" : failed ? `失败 ${check?.error_code ?? ""}` : "未核验",
+    };
+  });
+});
+
+const ready = computed(
+  () => !!selected.value && selected.value.ready_epoch === selected.value.config_epoch,
+);
 
 async function load(): Promise<void> {
   if (!api) return;
@@ -179,6 +214,7 @@ async function addTarget(): Promise<void> {
 
 async function runCheck(step: string): Promise<void> {
   if (!api || !selected.value) return;
+  checkBusy.value = step;
   try {
     await api.request(`/api/v1/integrations/prometheus/${selected.value.id}/check`, {
       method: "POST",
@@ -188,6 +224,8 @@ async function runCheck(step: string): Promise<void> {
     await load();
   } catch (error) {
     if (error instanceof ApiError) failure.value = error;
+  } finally {
+    checkBusy.value = null;
   }
 }
 
@@ -536,18 +574,56 @@ onMounted(() => {
           <span v-if="target.mapping">{{ target.mapping.source_key }}</span>
         </li>
       </ul>
-      <button
-        type="button"
-        @click="runCheck('connectivity')"
+      <div
+        class="steps"
+        data-section="check-steps"
+        aria-live="polite"
       >
-        连通检查
-      </button>
-      <button
-        type="button"
-        @click="publish"
+        <div
+          v-for="step in stepStates"
+          :key="step.key"
+          :class="{ done: step.done }"
+        >
+          <span>{{ step.done ? "✓" : "·" }}</span>
+          <b>{{ step.label }}：{{ step.state }}</b>
+        </div>
+      </div>
+      <p
+        v-if="ready"
+        data-field="prom-ready"
+        role="status"
       >
-        发布并核验
-      </button>
+        当前配置已全部核验（epoch {{ selected?.config_epoch }}）。
+      </p>
+      <div class="filters">
+        <button
+          v-for="step in CHECK_STEPS"
+          :key="step.key"
+          type="button"
+          class="btn"
+          :data-action="`check-${step.key}`"
+          :disabled="endpointDirty || checkBusy !== null"
+          @click="runCheck(step.key)"
+        >
+          {{ checkBusy === step.key ? "核验中…" : `核验 ${step.label}` }}
+        </button>
+        <button
+          type="button"
+          class="btn primary"
+          data-action="publish"
+          :disabled="endpointDirty || checkBusy !== null"
+          @click="publish"
+        >
+          发布并核验
+        </button>
+      </div>
+      <p
+        v-if="endpointDirty"
+        class="callout error"
+        data-field="endpoint-dirty"
+      >
+        Query API 有未保存修改，保存后才能继续核验或发布。
+      </p>
     </section>
     <section>
       <h2>Alertmanager</h2>
