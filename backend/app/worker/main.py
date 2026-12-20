@@ -50,13 +50,21 @@ def main(argv: list[str] | None = None) -> int:
     def _tick() -> None:
         if engine is None:
             return
+        # 各阶段独立隔离：单一阶段失败不阻断后续（通知消费排在告警处理之后、
+        # reconcile 之前——UAT 环境曾因 reconcile 异常吞掉整轮消费）。
         try:
             process_available(engine)
-            reconcile_pending(engine, settings, RealTlsProbe())
-            reconcile_maintenance(engine, settings, RealTlsProbe())
+        except Exception as exc:
+            logger.warning("worker_alert_process_failed error_type=%s", type(exc).__name__)
+        try:
             consume_pending_intents(engine)
         except Exception as exc:
-            logger.warning("worker_tick_failed error_type=%s", type(exc).__name__)
+            logger.warning("worker_intent_consume_failed error_type=%s", type(exc).__name__)
+        try:
+            reconcile_pending(engine, settings, RealTlsProbe())
+            reconcile_maintenance(engine, settings, RealTlsProbe())
+        except Exception as exc:
+            logger.warning("worker_reconcile_failed error_type=%s", type(exc).__name__)
 
         try:
             deliver(engine)
