@@ -110,3 +110,4 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 测试更新：resources/integrations mock URL 匹配适配分页参数；采集时间断言改为 Intl 渲染格式。门禁：typecheck 0 error、lint 0 error 0 warning（--fix 顺带清了 main 既有 33 条格式告警）、vitest 27 文件 132 用例全过、build + check:dist ok。
 - 教训记录：批量正则注入 name 属性首次实现用 `[^>]*` 跨行匹配被 `:disabled="a > b"` 表达式截断，且两轮扫描叠加产生重复属性，曾致 15 个测试文件编译失败；已改为逐行注入 + 相邻去重修复。tablewrap 包裹 `v-else` 表格会拆断条件链（HealthView/ReportsView 两处），条件已上移到容器 div。
 - 未做（移入 PR3）：详情页成员/时间线/备注三张子表分页；InboxView/WindowsPanel/ConfigView 既有翻页按钮的统一样式。
+- 抽屉弹出修复：DetailDrawer 以 open=true 直接挂载时（深链/路由直达）watch 不会触发，补 onMounted 兜底弹出。浏览器实测：路由直达抽屉自动弹出（open 属性 ✓、内容 ✓）、关闭按钮回列表 ✓、URL 回写 ✓；Escape 与背景 inert 为浏览器顶层实现，合成事件无法模拟，留人工键盘走查。
