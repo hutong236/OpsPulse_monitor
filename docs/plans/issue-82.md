@@ -134,3 +134,23 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 - 修复 PR2b 扫描遗留的 2 处游离 name 损伤：RulesView 组合条件提示 `<p>` 与 ReportsView 聚合维度 `<select>` 内出现游离文本行（name 注入到已闭合标签后）。已修复并新增全局排查脚本检查（按「name= 行上一行以 > 结尾」模式扫描全 src，仅此 2 处）。
 - 页面卡片化（对齐基线 card 容器）：报表四块（统计卡/分桶对账/原因分布/多维下钻/原始投递/下钻）、运行状态（运行摘要卡/死信列表）、系统配置（渠道密钥/影响预览）、拓扑编辑器、维护窗口（预览结果/窗口详情）、资源分组（查询/编辑表单/分组表）、消息中心（列表容器）。全部保留 data-* 契约。
 - 门禁：typecheck 0 error、lint 0 error 0 warning、vitest 27 文件 132 用例全过、build + check:dist ok。
+
+## 追加走查整改（issue/82-ui-polish，基线 ec66915）
+
+依赖 #83、#84、#86 已合入，main CI 50613999443 成功。FR-TECH-02、FR-GLOBAL-02 等沿用原映射，63 项主归属不变。4173 实测管理员 18 个入口，1410px 下顶栏高 144px，刷新区受全局 label 网格影响，工作台保留列表圆点，筛选表单受 24rem 限制。修复这些问题和内部说明，保留风险提示及所有鉴权、业务操作。
+
+先补 frontend/tests/layout.test.ts、resources-ui.test.ts，再改 frontend/src/app/AppLayout.vue、components/GlobalRefresh.vue、styles/components.css、views 下登录与入口页、状态组件和各领域表单。沿用 formatDateTime。复核刷新时间来源，避免详情创建时间误作刷新时间。无后端、权限、接口、数据库迁移或并发写入变化。注意窄屏溢出、长标识、抽屉焦点及错误可见性。运行 Vitest、lint、类型检查、构建，4173 逐页复验桌面及窄屏，人工验收仍单列。回退本次前端差异并重新构建即可。
+
+### 追加复核结果
+
+- 在 4173 Vue 预览与本机后端上，管理员 18 项菜单逐页检查，1410px 和 390px 两轮均无整页水平溢出。桌面顶栏由 144px 降至 64px，四个操作控件 offsetTop 均为 14px、高度均为 36px。复核登录、经理五页、刷新及切换间隔、人工登记开关、详情返回。六个测试身份均无操作审计菜单，该页未做有权实测。未执行真实业务提交或通知。
+- 浏览器揭示未打开的 dialog 被 flex 样式强制显示，已限定 [open]，复测关闭后宽度为零。独立差异审查指出首页登录入口、刷新时区和登记成功后抽屉重叠，已按会话显示入口、随响应记录时区并在成功后关闭登记；无时区的拓扑使用浏览器时区。登记成功及失败重试由组件测试覆盖。
+- frontend 下 npm test 27 文件 132 项通过，npm run typecheck、build、check:dist 通过，npm run lint 0 错误、42 项格式警告。git diff --check 通过。仅本地验证，未替代 CI、人工 UAT 或完整角色验收。
+
+- 后续清理 5 个 Vue 模板的缩进与属性换行，npm run lint -- --max-warnings 0 通过。复跑 132 项通过，退出码 0，本地 shell 与 layout 测试的 Vitest 工作进程退出超时。
+
+### PR #88 测试退出问题
+
+基线 8ae5ee1，CI 50618760250 的 layout.test.ts 退出超时，本地同时复现 shell.test.ts 和 layout.test.ts 的 happy-dom Fetch 中止与进程退出超时。两个用例挂载登录页后未注入 API 客户端，触发实际 CSRF 请求。计划在 frontend/tests/anonymousApp.ts 抽取匿名挂载环境，给两个用例注入隔离的 CSRF 响应，检查请求路径及次数、等待异步完成、卸载组件。探活用例单独初始化会话。不改变运行时代码、API、权限、数据库、测试门槛或超时时间。复跑定向及全量测试，检查 CI 日志中无 AbortError 和 worker 超时。回退本次测试修改即可。
+
+本地复核：定向复跑三次均 3/3 通过；全量 npm test 27 文件、132 项通过，未出现 AbortError 或工作进程退出超时。npm run typecheck、npm run lint -- --max-warnings 0、git diff --check 均通过。

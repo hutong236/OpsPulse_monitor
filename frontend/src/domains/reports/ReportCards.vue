@@ -91,15 +91,22 @@ const cards = computed(() => [
 </script>
 
 <template>
-  <section class="card" data-section="report-cards">
+  <section
+    class="card"
+    data-section="report-cards"
+  >
     <h2>统计卡片</h2>
     <p data-field="settled">
       结算状态：{{ settledText }}
     </p>
-    <ul data-list="report-cards">
+    <ul
+      class="metrics"
+      data-list="report-cards"
+    >
       <li
         v-for="card in cards"
         :key="card.key"
+        class="metric"
         :data-card="card.key"
       >
         <span
@@ -126,7 +133,10 @@ const cards = computed(() => [
         >下钻</router-link>
       </li>
     </ul>
-    <section class="card" data-section="bucket-reconciliation">
+    <section
+      class="card"
+      data-section="bucket-reconciliation"
+    >
       <h3>原始投递分桶对账（firing，按接收日）</h3>
       <ul data-list="buckets">
         <li
@@ -138,7 +148,10 @@ const cards = computed(() => [
         </li>
       </ul>
     </section>
-    <section class="card" data-section="close-reasons">
+    <section
+      class="card"
+      data-section="close-reasons"
+    >
       <h3>关闭原因分布（按关闭日）</h3>
       <p
         v-if="(props.report.close_reasons?.length ?? 0) === 0"

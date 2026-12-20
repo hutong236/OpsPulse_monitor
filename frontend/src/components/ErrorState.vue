@@ -16,10 +16,7 @@ const emit = defineEmits<{ retry: [] }>();
     <h2>{{ title }}</h2>
     <p>{{ message }}</p>
     <p v-if="requestId">
-      request_id：{{ requestId }}
-    </p>
-    <p v-else>
-      本次没有服务端编号
+      请求编号：{{ requestId }}
     </p>
     <button
       type="button"

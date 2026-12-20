@@ -171,7 +171,7 @@ async function load(): Promise<void> {
     }
     loaded.value = true;
     failure.value = null;
-    refresh.lastSuccessAt = body.as_of;
+    refresh.recordSuccess(body.as_of, body.business_timezone);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return;
     failure.value = error instanceof ApiError ? error : null;
@@ -233,8 +233,10 @@ function applyView(key: string): void {
 
 <template>
   <section data-page="alerts">
-    <h1>告警中心</h1>
-    <ManualAlert @created="openDetail" />
+    <div class="cardhead">
+      <h1>告警中心</h1>
+      <ManualAlert @created="openDetail" />
+    </div>
     <div
       class="tabs"
       data-section="alert-tabs"

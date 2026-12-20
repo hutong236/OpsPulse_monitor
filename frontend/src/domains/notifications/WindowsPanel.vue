@@ -253,6 +253,6 @@ onMounted(() => run(() => load(1)));
 </template>
 <style scoped>
 fieldset { display:flex; gap:1rem; flex-wrap:wrap; align-items:center; padding:1rem; }
-label { display:inline-flex; gap:.4rem; align-items:center; }
+label { max-width:100%; }
 article { padding:.7rem; border-bottom:1px solid #dce3ef; }
 </style>

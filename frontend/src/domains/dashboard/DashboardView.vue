@@ -75,7 +75,7 @@ async function load(): Promise<void> {
     summary.value = body;
     loaded.value = true;
     failure.value = null;
-    refresh.lastSuccessAt = body.as_of;
+    refresh.recordSuccess(body.as_of, body.business_timezone);
   } catch (error) {
     // 本请求已被新请求取消：静默让位，避免覆盖新请求的状态
     if (signal.aborted) return;

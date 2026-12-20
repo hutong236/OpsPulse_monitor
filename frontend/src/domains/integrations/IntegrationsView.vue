@@ -416,7 +416,6 @@ onMounted(() => {
 <template>
   <section>
     <h1>Prometheus 接入</h1>
-    <p>登记集群、目标映射，并发布最小 scrape 配置。规则编排不在此页。</p>
     <ForbiddenState v-if="failure?.kind === 'forbidden'" />
     <ConflictState
       v-else-if="failure?.kind === 'conflict'"

@@ -4,7 +4,9 @@ import { onUnmounted, ref } from "vue";
 import { createApiClient } from "../api/client";
 import { ApiError } from "../api/errors";
 import ErrorState from "../components/ErrorState.vue";
+import { useSessionStore } from "../stores/session";
 
+const session = useSessionStore();
 const client = createApiClient();
 const liveStatus = ref<string | null>(null);
 const failure = ref<ApiError | null>(null);
@@ -45,9 +47,13 @@ async function checkLive(): Promise<void> {
 </script>
 
 <template>
-  <section>
+  <section class="card">
     <h1>OpsPulse Monitor</h1>
-    <p>当前会话没有可显示的业务页面。可以用下面的探活检查确认服务进程状态。</p>
+    <RouterLink
+      v-if="session.snapshot.status !== 'authenticated'"
+      class="btn primary"
+      to="/login"
+    >登录</RouterLink>
     <button
       type="button"
       class="btn"
@@ -55,17 +61,17 @@ async function checkLive(): Promise<void> {
       :disabled="loading"
       @click="checkLive"
     >
-      {{ loading ? "检查中…" : "检查进程存活" }}
+      {{ loading ? "检查中…" : "检查服务状态" }}
     </button>
     <p
       v-if="liveStatus"
       role="status"
     >
-      进程状态：{{ liveStatus }}
+      服务状态：{{ liveStatus }}
     </p>
     <ErrorState
       v-if="failure"
-      title="探活失败"
+      title="服务状态检查失败"
       :message="failure.message"
       :request-id="failure.requestId"
       @retry="checkLive"

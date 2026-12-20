@@ -150,7 +150,10 @@ onMounted(() => {
       title="没有用户"
       description="当前还没有可显示的账号"
     />
-    <ul v-if="failure?.kind !== 'forbidden'">
+    <ul
+      v-if="failure?.kind !== 'forbidden'"
+      class="user-list"
+    >
       <li
         v-for="user in users"
         :key="user.id"

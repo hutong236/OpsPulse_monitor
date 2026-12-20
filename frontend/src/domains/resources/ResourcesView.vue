@@ -124,7 +124,7 @@ async function load(refreshProjection: boolean): Promise<void> {
     timezone.value = body.business_timezone;
     loaded.value = true;
     failure.value = null;
-    if (refreshProjection) refresh.lastSuccessAt = body.as_of;
+    if (refreshProjection) refresh.recordSuccess(body.as_of, body.business_timezone);
     await query.syncToQuery();
   } catch (error) {
     if (signal.aborted) return;

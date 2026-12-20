@@ -293,7 +293,7 @@ async function save(){
         </p>
         <div
           v-if="policy"
-          style="display:flex; gap:8px;"
+          class="filters"
         >
           <button
             type="button"
@@ -382,11 +382,11 @@ async function save(){
             v-model="endpoint"
             required
           ></label>
-          <label>测试发送联系人 user_id<input
+          <label>测试联系人 ID<input
             v-model="testContact"
             data-field="test-contact"
             name="test-contact"
-            placeholder="联系人 user uuid"
+            placeholder="用户 UUID"
           ></label>
           <button
             type="button"
@@ -465,7 +465,8 @@ async function save(){
   <ConfirmDialog />
 </template>
 <style scoped>
-fieldset { padding:1rem; margin-top:1rem; }
-label { display:flex; gap:.5rem; margin:.7rem 0; align-items:center; }
-input:not([type=checkbox]) { width:min(28rem,75%); }
+fieldset { padding:0; border:0; }
+form { margin-top: 1rem; }
+label { max-width: 32rem; }
+label { margin:.7rem 0; }
 </style>

@@ -96,9 +96,6 @@ async function logout(): Promise<void> {
           >{{ item.title }}</RouterLink>
         </template>
       </nav>
-      <p class="sidefoot">
-        菜单按会话权限显示。服务端仍会单独校验。
-      </p>
     </aside>
     <div class="main">
       <header class="topbar">

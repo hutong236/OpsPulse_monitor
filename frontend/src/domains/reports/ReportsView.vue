@@ -123,7 +123,7 @@ async function load(): Promise<void> {
     report.value = body;
     loaded.value = true;
     failure.value = null;
-    refresh.lastSuccessAt = body.as_of;
+    refresh.recordSuccess(body.as_of, body.business_timezone);
   } catch (error) {
     if (signal.aborted) return;
     failure.value = error instanceof ApiError ? error : null;
@@ -186,7 +186,10 @@ async function load(): Promise<void> {
         :scope-id="scopeId"
         :window="reportWindow ?? { start: '', end: '' }"
       />
-      <section class="card" data-section="breakdown">
+      <section
+        class="card"
+        data-section="breakdown"
+      >
         <h3>多维下钻</h3>
         <label>
           聚合维度

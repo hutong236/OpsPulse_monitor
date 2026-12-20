@@ -1,25 +1,11 @@
-import { mount } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
+import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
-import { createMemoryHistory } from "vue-router";
 
-import App from "../src/App.vue";
-import { createAppRouter } from "../src/app/router";
-import { anonymousSessionSource, useSessionStore } from "../src/stores/session";
+import { mountAnonymousApp } from "./anonymousApp";
 
 describe("app layout", () => {
   it("renders sidebar navigation groups with a skip link and one entry per module", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const session = useSessionStore();
-    await session.load(anonymousSessionSource);
-    const router = createAppRouter({
-      history: createMemoryHistory(),
-      getSession: () => session.snapshot,
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(App, { global: { plugins: [pinia, router] } });
+    const { wrapper, router, fetchImpl } = await mountAnonymousApp();
 
     expect(wrapper.get("a.skip-link").attributes("href")).toBe("#main");
     expect(wrapper.find("main#main").exists()).toBe(true);
@@ -32,5 +18,12 @@ describe("app layout", () => {
     expect(hrefs.filter((href) => href === "/inbox")).toHaveLength(1);
     expect(hrefs.filter((href) => href === "/settings/audit")).toHaveLength(1);
     expect(wrapper.find("input").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("服务端仍会单独校验");
+    await router.push("/login");
+    await flushPromises();
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith("/api/v1/auth/csrf", expect.objectContaining({ method: "GET" }));
+    expect(wrapper.find("main [role=alert]").exists()).toBe(false);
+    expect(wrapper.find("main form").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("角色开关");
   });
 });

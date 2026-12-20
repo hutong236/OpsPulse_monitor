@@ -74,26 +74,47 @@ onMounted(() => {
       description="当前账号没有可显示的运行状态"
     />
     <template v-if="health">
-      <section class="card" data-section="health-cards">
+      <section
+        class="card"
+        data-section="health-cards"
+      >
         <h2>健康摘要</h2>
-        <ul data-list="health-cards">
-          <li data-card="queue_lag">
+        <ul
+          class="metrics"
+          data-list="health-cards"
+        >
+          <li
+            class="metric"
+            data-card="queue_lag"
+          >
             <span>队列延迟（秒）</span>
             <strong>{{ health.queue_lag_seconds ?? "暂无数据" }}</strong>
           </li>
-          <li data-card="dead_letters">
+          <li
+            class="metric"
+            data-card="dead_letters"
+          >
             <span>死信数量</span>
             <strong>{{ health.dead_letters }}</strong>
           </li>
-          <li data-card="notification_failed">
+          <li
+            class="metric"
+            data-card="notification_failed"
+          >
             <span>发送失败</span>
             <strong>{{ health.notification_failures.failed }}</strong>
           </li>
-          <li data-card="notification_unknown">
+          <li
+            class="metric"
+            data-card="notification_unknown"
+          >
             <span>发送未知</span>
             <strong>{{ health.notification_failures.unknown }}</strong>
           </li>
-          <li data-card="drift">
+          <li
+            class="metric"
+            data-card="drift"
+          >
             <span>未生效目标</span>
             <strong>{{ health.drift.targets_not_applied }}</strong>
           </li>

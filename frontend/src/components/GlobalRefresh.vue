@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, watch } from "vue";
 
+import { formatDateTime } from "../lib/format";
 import { useRefreshStore } from "../stores/refresh";
 import { useSessionStore } from "../stores/session";
 
@@ -47,6 +48,7 @@ function onInterval(event: Event): void {
   >
     <button
       type="button"
+      class="btn"
       data-action="global-refresh"
       :disabled="refresh.inflight"
       @click="refresh.request()"
@@ -79,7 +81,7 @@ function onInterval(event: Event): void {
       v-if="refresh.lastSuccessAt"
       data-field="last-success"
     >
-      最近成功 {{ refresh.lastSuccessAt }}
+      最近刷新 {{ formatDateTime(refresh.lastSuccessAt, refresh.lastTimezone) }}
     </p>
     <p
       v-if="refresh.error"

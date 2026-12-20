@@ -131,7 +131,7 @@ async function loadSnapshot(): Promise<void> {
     selected.value = null;
     loaded.value = true;
     failure.value = null;
-    refresh.lastSuccessAt = body.as_of;
+    refresh.recordSuccess(body.as_of);
   } catch (error) {
     if (signal.aborted) return;
     failure.value = error instanceof ApiError ? error : null;
