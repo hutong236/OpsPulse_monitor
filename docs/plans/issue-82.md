@@ -152,3 +152,5 @@ PR2 若差异超过约 1500 行，先停下商量是否再拆分。
 ### PR #88 测试退出问题
 
 基线 8ae5ee1，CI 50618760250 的 layout.test.ts 退出超时，本地同时复现 shell.test.ts 和 layout.test.ts 的 happy-dom Fetch 中止与进程退出超时。两个用例挂载登录页后未注入 API 客户端，触发实际 CSRF 请求。计划在 frontend/tests/anonymousApp.ts 抽取匿名挂载环境，给两个用例注入隔离的 CSRF 响应，检查请求路径及次数、等待异步完成、卸载组件。探活用例单独初始化会话。不改变运行时代码、API、权限、数据库、测试门槛或超时时间。复跑定向及全量测试，检查 CI 日志中无 AbortError 和 worker 超时。回退本次测试修改即可。
+
+本地复核：定向复跑三次均 3/3 通过；全量 npm test 27 文件、132 项通过，未出现 AbortError 或工作进程退出超时。npm run typecheck、npm run lint -- --max-warnings 0、git diff --check 均通过。

@@ -1,12 +1,7 @@
-import { flushPromises, mount } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
+import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryHistory } from "vue-router";
 
-import App from "../src/App.vue";
-import { createAppRouter } from "../src/app/router";
-import { anonymousSessionSource, useSessionStore } from "../src/stores/session";
-import ShellView from "../src/views/ShellView.vue";
+import { mountAnonymousApp } from "./anonymousApp";
 
 const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
 
@@ -17,17 +12,7 @@ afterEach(() => {
 
 describe("shell", () => {
   it("shows the anonymous layout and no identity switch", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const session = useSessionStore();
-    await session.load(anonymousSessionSource);
-    const router = createAppRouter({
-      history: createMemoryHistory(),
-      getSession: () => session.snapshot,
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(App, { global: { plugins: [pinia, router] } });
+    const { wrapper, router, fetchImpl } = await mountAnonymousApp();
 
     expect(wrapper.text()).toContain("未认证");
     expect(wrapper.text()).toContain("工作台");
@@ -36,6 +21,8 @@ describe("shell", () => {
 
     await wrapper.get("a[href='/dashboard']").trigger("click");
     await flushPromises();
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith("/api/v1/auth/csrf", expect.objectContaining({ method: "GET" }));
+    expect(wrapper.find("main [role=alert]").exists()).toBe(false);
 
     expect(router.currentRoute.value.name).toBe("login");
   });
@@ -51,7 +38,7 @@ describe("shell", () => {
         });
       }),
     );
-    const wrapper = mount(ShellView);
+    const { wrapper } = await mountAnonymousApp();
 
     await wrapper.get("[data-action='health-live']").trigger("click");
     await flushPromises();
