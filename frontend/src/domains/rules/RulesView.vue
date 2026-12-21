@@ -12,6 +12,7 @@ import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type RulePage = components["schemas"]["RulePage"];
 type Rule = components["schemas"]["RuleModel"];
@@ -67,6 +68,19 @@ const canRelease = computed(() => hasPermission("release.manage"));
 const release = ref<Release | null>(null);
 const rollbackVersion = ref("");
 const busy = ref(false);
+
+// 新建草稿的业务范围候选：rule.manage 授权范围，按名称展示；编辑态锁定不可改
+const ruleScopeChoices = computed(() => {
+  if (session.snapshot.status !== "authenticated") return [];
+  return scopeChoicesFor(session.snapshot.grants, session.snapshot.businessScopes, [
+    "rule.manage",
+  ]);
+});
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () => session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 
 function hasPermission(permission: string): boolean {
   if (session.snapshot.status !== "authenticated") return false;
@@ -441,14 +455,36 @@ async function compare(): Promise<void> {
       @submit.prevent="save"
     >
       <h2>{{ selectedId ? "编辑草稿" : "新建草稿" }}</h2>
+      <p
+        v-if="directoryMissing"
+        role="alert"
+        data-field="scope-directory-missing"
+      >
+        {{ SCOPE_DIRECTORY_MISSING_HINT }}
+      </p>
       <label>
         业务范围
-        <input
+        <select
           v-model="scopeId"
           data-field="scope-id"
           name="scope-id"
           required
+          :disabled="!!selectedId"
         >
+          <option
+            value=""
+            disabled
+          >
+            请选择业务范围
+          </option>
+          <option
+            v-for="choice in ruleScopeChoices"
+            :key="choice.id"
+            :value="choice.id"
+          >
+            {{ choice.label }}
+          </option>
+        </select>
       </label>
       <label>
         名称

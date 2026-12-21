@@ -75,6 +75,7 @@ async function mountRules(fetchImpl: typeof fetch, promql = true, extra: string[
     status: "authenticated",
     subject: "规则管理员",
     grants,
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     csrfToken: "csrf-token",
   };
   const api = createApiClient({ csrfToken: () => "csrf-token", fetchImpl });
@@ -120,6 +121,10 @@ describe("rules page", () => {
     expect(wrapper.text()).toContain("P1");
     await wrapper.get("[data-action='open-00000000-0000-4000-8000-0000000000c1']").trigger("click");
     await flushPromises();
+    // 编辑回显：范围选择锁定为规则所属范围且按名称显示，不得借编辑移动对象
+    const editorSelect = wrapper.get("[data-field='scope-id']");
+    expect(editorSelect.attributes("disabled")).toBeDefined();
+    expect(editorSelect.text()).toContain("订单系统");
     await wrapper.get("[data-field='scope-id']").setValue(SCOPE);
     await wrapper.get("[data-field='name']").setValue("cpu-high");
     await wrapper.get("[data-field='prom-ids']").setValue(PROM);

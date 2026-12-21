@@ -15,6 +15,7 @@ import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { formatDateTime } from "../../lib/format";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type Summary = components["schemas"]["DashboardSummary"];
 
@@ -28,19 +29,27 @@ const failure = ref<ApiError | null>(null);
 const scopeId = ref("");
 let controller: AbortController | null = null;
 
-const scopes = computed<string[]>(() => {
+const scopeChoices = computed(() => {
   if (session.snapshot.status !== "authenticated") return [];
-  return session.snapshot.grants
-    .filter((grant) => grant.permission === "dashboard.read")
-    .map((grant) => grant.scope);
+  return scopeChoicesFor(
+    session.snapshot.grants,
+    session.snapshot.businessScopes,
+    ["dashboard.read"],
+  );
 });
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () =>
+    session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 
 // 范围变更回写 URL，刷新/分享后可还原
 useQueryWriteback({ scope_id: scopeId });
 
 onMounted(() => {
   const requested = route.query.scope_id;
-  const candidates = scopes.value;
+  const candidates = scopeChoices.value.map((choice) => choice.id);
   if (typeof requested === "string" && candidates.includes(requested)) scopeId.value = requested;
   else if (candidates.length > 0) scopeId.value = candidates[0] ?? "";
   else loaded.value = true;
@@ -103,14 +112,21 @@ async function load(): Promise<void> {
         name="scope-id"
       >
         <option
-          v-for="scope in scopes"
-          :key="scope"
-          :value="scope"
+          v-for="choice in scopeChoices"
+          :key="choice.id"
+          :value="choice.id"
         >
-          {{ scope }}
+          {{ choice.label }}
         </option>
       </select>
     </label>
+    <p
+      v-if="directoryMissing"
+      role="alert"
+      data-field="scope-directory-missing"
+    >
+      {{ SCOPE_DIRECTORY_MISSING_HINT }}
+    </p>
     <p
       v-if="failure"
       role="alert"

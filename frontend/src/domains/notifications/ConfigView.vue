@@ -9,6 +9,7 @@ import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
 import { useSessionStore } from "../../stores/session";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type Schema = components["schemas"];
 type Channel = Schema["ChannelInfo"];
@@ -82,12 +83,16 @@ const session = useSessionStore();
 const route = useRoute();
 const confirm = useConfirm();
 const mode = computed(() => route.name);
-const scopes = computed(() => {
+const scopeChoices = computed(() => {
   const user = session.snapshot;
   if (user.status !== "authenticated") return [];
   const code = mode.value === "settings-oncall" ? "contact.manage" : "policy.manage";
-  return user.grants.filter(g=>g.permission===code).map(g=>g.scope);
+  return scopeChoicesFor(user.grants, user.businessScopes, [code]);
 });
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () => session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 const scope=ref("");
 useQueryWriteback({ scope_id: scope });
 const page=ref(1);
@@ -160,7 +165,7 @@ async function load(){
   }
 }
 watch([mode,()=>session.snapshot],()=>{
-  scope.value=scopes.value[0]??"";
+  scope.value=scopeChoices.value[0]?.id??"";
   page.value=1;
   success.value="";
   void load();
@@ -253,13 +258,20 @@ async function save(){
       @change="page=1;load()"
     >
       <option
-        v-for="id in scopes"
-        :key="id"
-        :value="id"
+        v-for="choice in scopeChoices"
+        :key="choice.id"
+        :value="choice.id"
       >
-        {{ id }}
+        {{ choice.label }}
       </option>
     </select>
+    <p
+      v-if="directoryMissing && mode!=='settings-channels'"
+      role="alert"
+      data-field="scope-directory-missing"
+    >
+      {{ SCOPE_DIRECTORY_MISSING_HINT }}
+    </p>
     <button
       type="button"
       :disabled="busy"

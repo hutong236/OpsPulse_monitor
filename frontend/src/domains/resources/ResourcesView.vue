@@ -8,6 +8,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import PaginationBar from "../../components/PaginationBar.vue";
 import { useListQuery } from "../../composables/useListQuery";
 import { formatDateTime } from "../../lib/format";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 import { useRefreshStore } from "../../stores/refresh";
 import { useSessionStore } from "../../stores/session";
 
@@ -60,6 +61,20 @@ const canManage = computed(() => {
   if (session.snapshot.status !== "authenticated") return false;
   return session.snapshot.grants.some((grant) => grant.permission === "resource.manage");
 });
+
+// 登记表单的业务范围候选：resource.manage 授权范围，按名称展示
+const manageScopeChoices = computed(() => {
+  if (session.snapshot.status !== "authenticated") return [];
+  return scopeChoicesFor(session.snapshot.grants, session.snapshot.businessScopes, [
+    "resource.manage",
+  ]);
+});
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () =>
+    session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 
 onMounted(() => {
   query.syncFromQuery();
@@ -309,11 +324,25 @@ function rowHint(resource: Resource): string {
       <h2>登记资源</h2>
       <label>
         业务范围
-        <input
+        <select
           v-model="scopeId"
           data-field="scope-id"
           name="scope-id"
         >
+          <option
+            value=""
+            disabled
+          >
+            请选择业务范围
+          </option>
+          <option
+            v-for="choice in manageScopeChoices"
+            :key="choice.id"
+            :value="choice.id"
+          >
+            {{ choice.label }}
+          </option>
+        </select>
       </label>
       <label>
         名称
@@ -345,6 +374,13 @@ function rowHint(resource: Resource): string {
       >
         保存
       </button>
+      <p
+        v-if="directoryMissing"
+        role="alert"
+        data-field="scope-directory-missing"
+      >
+        {{ SCOPE_DIRECTORY_MISSING_HINT }}
+      </p>
     </form>
   </section>
 </template>

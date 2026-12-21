@@ -88,6 +88,7 @@ async function mountResources(fetchImpl: typeof fetch) {
       { permission: "resource.read", scope: SCOPE },
       { permission: "resource.manage", scope: SCOPE },
     ],
+    businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
     csrfToken: "csrf-token",
   };
   const api = createApiClient({

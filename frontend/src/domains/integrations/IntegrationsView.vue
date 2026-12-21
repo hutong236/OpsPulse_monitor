@@ -13,6 +13,8 @@ import PaginationBar from "../../components/PaginationBar.vue";
 import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
+import { useSessionStore } from "../../stores/session";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type IntegrationPage = components["schemas"]["IntegrationPage"];
 type Integration = components["schemas"]["IntegrationModel"];
@@ -26,6 +28,7 @@ type TestReceipt = components["schemas"]["TestReceiptModel"];
 
 const api = inject(apiClientKey, null);
 const confirm = useConfirm();
+const session = useSessionStore();
 const clusters = ref<Integration[]>([]);
 const loaded = ref(false);
 const failure = ref<ApiError | null>(null);
@@ -33,6 +36,17 @@ const selected = ref<Integration | null>(null);
 const targets = ref<Target[]>([]);
 
 const scopeId = ref("");
+// 登记集群/Alertmanager 与目标绑定的业务范围候选：integration.manage 授权范围，按名称展示
+const integrationScopeChoices = computed(() => {
+  if (session.snapshot.status !== "authenticated") return [];
+  return scopeChoicesFor(session.snapshot.grants, session.snapshot.businessScopes, [
+    "integration.manage",
+  ]);
+});
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () => session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
 const logicalSourceId = ref("");
 const clusterName = ref("");
 const queryEndpoint = ref("");
@@ -472,13 +486,33 @@ onMounted(() => {
       <h2>登记集群</h2>
       <label>
         业务范围
-        <input
+        <select
           v-model="scopeId"
           name="scope_id"
-          autocomplete="off"
           required
         >
+          <option
+            value=""
+            disabled
+          >
+            请选择业务范围
+          </option>
+          <option
+            v-for="choice in integrationScopeChoices"
+            :key="choice.id"
+            :value="choice.id"
+          >
+            {{ choice.label }}
+          </option>
+        </select>
       </label>
+      <p
+        v-if="directoryMissing"
+        role="alert"
+        data-field="scope-directory-missing"
+      >
+        {{ SCOPE_DIRECTORY_MISSING_HINT }}
+      </p>
       <label>
         逻辑来源
         <input

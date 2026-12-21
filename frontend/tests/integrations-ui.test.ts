@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../src/api/client";
 import { apiClientKey } from "../src/api/keys";
 import IntegrationsView from "../src/domains/integrations/IntegrationsView.vue";
+import { useSessionStore } from "../src/stores/session";
 
 const REQUEST_ID = "c869a915-e8e6-40a2-91ea-329e753da934";
 const SCOPE = "00000000-0000-4000-8000-0000000000a1";
@@ -70,15 +71,25 @@ describe("prometheus integration page", () => {
         });
       }),
     });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "接入管理员",
+      grants: [{ permission: "integration.manage", scope: SCOPE }],
+      businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
+      csrfToken: "csrf-token",
+    };
     const wrapper = mount(IntegrationsView, {
-      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+      global: { plugins: [pinia], provide: { [apiClientKey as symbol]: api } },
     });
     await flushPromises();
     expect(wrapper.text()).toContain("实验室集群");
     expect(wrapper.text()).toContain("epoch 3");
     expect(wrapper.text()).toContain("未就绪");
 
-    await wrapper.get("input[name='scope_id']").setValue(SCOPE);
+    await wrapper.get("select[name='scope_id']").setValue(SCOPE);
     await wrapper.get("input[name='logical_source_id']").setValue("lab.prom");
     await wrapper.get("input[name='cluster_name']").setValue("实验室集群");
     await wrapper.get("input[name='query_endpoint']").setValue("https://10.12.0.12:19090");
@@ -168,13 +179,23 @@ describe("prometheus integration page", () => {
         });
       }),
     });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.snapshot = {
+      status: "authenticated",
+      subject: "接入管理员",
+      grants: [{ permission: "integration.manage", scope: SCOPE }],
+      businessScopes: [{ id: SCOPE, name: "订单系统", code: "order-prod" }],
+      csrfToken: "csrf-token",
+    };
     const wrapper = mount(IntegrationsView, {
-      global: { plugins: [createPinia()], provide: { [apiClientKey as symbol]: api } },
+      global: { plugins: [pinia], provide: { [apiClientKey as symbol]: api } },
     });
     await flushPromises();
     await wrapper.get("li button").trigger("click");
     await flushPromises();
-    await wrapper.get("input[name='scope_id']").setValue(SCOPE);
+    await wrapper.get("select[name='scope_id']").setValue(SCOPE);
     await wrapper.get("input[name='instance']").setValue("10.12.0.12:19100");
     const mappingForm = wrapper.findAll("form").at(2);
     expect(mappingForm).toBeTruthy();

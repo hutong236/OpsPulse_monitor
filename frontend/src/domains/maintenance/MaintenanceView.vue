@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref } from "vue";
+import { computed, inject, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 
 import { ApiError } from "../../api/errors";
@@ -12,6 +12,7 @@ import { useConfirm } from "../../composables/useConfirm";
 import { useQueryWriteback } from "../../composables/useListQuery";
 import { useSessionStore } from "../../stores/session";
 import { formatDateTime } from "../../lib/format";
+import { SCOPE_DIRECTORY_MISSING_HINT, scopeChoicesFor } from "../../lib/scopes";
 
 type MaintenanceWindow = components["schemas"]["MaintenanceWindow"];
 type MaintenancePreview = components["schemas"]["MaintenancePreview"];
@@ -21,14 +22,27 @@ const route = useRoute();
 const session = useSessionStore();
 const confirm = useConfirm();
 
-function firstGrantedScope(): string {
+// 维护窗口按 maintenance.manage 授权；候选按名称展示
+const maintenanceScopeChoices = computed(() => {
   const snapshot = session.snapshot;
-  if (snapshot.status !== "authenticated") return "";
-  const grant = snapshot.grants.find((item) => item.permission === "maintenance.manage");
-  return grant?.scope ?? "";
+  if (snapshot.status !== "authenticated") return [];
+  return scopeChoicesFor(snapshot.grants, snapshot.businessScopes, ["maintenance.manage"]);
+});
+
+// 会话未返回范围目录（旧响应/降级）：提示刷新而不是回退裸 UUID
+const directoryMissing = computed(
+  () => session.snapshot.status === "authenticated" && session.snapshot.businessScopes === undefined,
+);
+
+function defaultMaintenanceScope(): string {
+  const requested = route.query.scope_id;
+  const candidates = maintenanceScopeChoices.value.map((choice) => choice.id);
+  // 合法深链按 UUID 回显；非法/越权参数不注入选项，回落到首个授权范围
+  if (typeof requested === "string" && candidates.includes(requested)) return requested;
+  return candidates[0] ?? "";
 }
 
-const scopeId = ref(String(route.query.scope_id ?? firstGrantedScope()));
+const scopeId = ref(defaultMaintenanceScope());
 useQueryWriteback({ scope_id: scopeId });
 const windows = ref<MaintenanceWindow[]>([]);
 const loaded = ref(false);
@@ -234,13 +248,21 @@ onMounted(() => {
       @submit.prevent="load()"
     >
       <label>
-        业务域 ID
-        <input
+        业务范围
+        <select
           v-model="scopeId"
           data-field="scope-id"
           name="scope-id"
-          placeholder="scope uuid…"
+          @change="load()"
         >
+          <option
+            v-for="choice in maintenanceScopeChoices"
+            :key="choice.id"
+            :value="choice.id"
+          >
+            {{ choice.label }}
+          </option>
+        </select>
       </label>
       <button
         type="submit"
@@ -248,6 +270,13 @@ onMounted(() => {
       >
         加载
       </button>
+      <p
+        v-if="directoryMissing"
+        role="alert"
+        data-field="scope-directory-missing"
+      >
+        {{ SCOPE_DIRECTORY_MISSING_HINT }}
+      </p>
     </form>
 
     <form

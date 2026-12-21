@@ -2330,6 +2330,31 @@
         "title": "BreakdownRow",
         "type": "object"
       },
+      "BusinessScopeModel": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "BusinessScopeModel",
+        "type": "object"
+      },
       "ChannelInfo": {
         "additionalProperties": false,
         "description": "渠道输出：引用为掩码（设计 02 credential_ref_masked），不套输入 pattern。",
@@ -5672,6 +5697,13 @@
             "title": "Auth Epoch",
             "type": "integer"
           },
+          "business_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessScopeModel"
+            },
+            "title": "Business Scopes",
+            "type": "array"
+          },
           "csrf_token": {
             "title": "Csrf Token",
             "type": "string"
@@ -5716,6 +5748,7 @@
           "display_name",
           "role_codes",
           "grants",
+          "business_scopes",
           "global_permissions",
           "landing_route",
           "auth_epoch",

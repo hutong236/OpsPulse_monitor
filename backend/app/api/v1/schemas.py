@@ -23,11 +23,18 @@ class GrantModel(ApiModel):
     scope_id: UUID
 
 
+class BusinessScopeModel(ApiModel):
+    id: UUID
+    code: str
+    name: str
+
+
 class PrincipalModel(ApiModel):
     user_id: UUID
     display_name: str
     role_codes: list[str]
     grants: list[GrantModel]
+    business_scopes: list[BusinessScopeModel]
     global_permissions: list[str]
     landing_route: str
     auth_epoch: int
